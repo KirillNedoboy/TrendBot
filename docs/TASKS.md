@@ -7,6 +7,8 @@ Current planning priority (2026-11-13; formal status current 2026-11-20): **15-m
 Audit checkpoint (2026-11-09): GOV-01.1 and GOV-01.2 are registered as P01-M03-T001/T002 and verified with native PowerShell 7. The 33 work items each map to one formal task; current graph has 19 phases, 43 milestones, 152 tasks, and no READY task. All 119 pre-existing task IDs, statuses, evidence, and P17 blockers remain preserved. Signal tasks remain BLOCKED pending dependencies and their independent authorizations; canonical source, runtime, and trading behavior are unchanged.
 
 
+Incident maintenance (2026-11-25), scoped to P16-M02-T004: the user authorized repair of the stalled existing Demo service without changing strategies or trading limits. A same-runtime Linux probe confirmed the missing managed-heap budget, and a copied-journal public-only run verified all 100 streams under the restored 1.5 GiB cap. Protected stopped-state backups passed integrity checks; the installed service was restarted with the cap. Live recovery observation is tracked in HANDOFF.md. Formal acceptance remains BLOCKED; no order or long-duration reliability claim follows from startup.
+
 | ID | Status | Dependencies | Goal / Scope | Requirements | Acceptance | Validation | Blockers / Evidence |
 |---|---|---|---|---|---|---|---|
 | P00-M01-T001 | DONE | — | Archive final source: copy the supplied 108-section specification verbatim | REQ-DOC-001 | Source file exists and is byte-preserved | SHA-256 source check | Evidence: canonical source hash recorded |

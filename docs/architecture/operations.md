@@ -872,6 +872,26 @@ before deployment; the prior 25-symbol Flow startup did not establish complete
 long-duration readiness. Installing services or sending Telegram messages is a
 separate operator action.
 
+### Bybit Demo service memory budget
+
+The continuously running `tradingbot-bybit-demo.service` sets
+`DOTNET_GCHeapHardLimit=0x60000000` (1,536 MiB). Environment-variable GC limits
+are hexadecimal and take effect only when the process starts. Keep this below
+`MemoryHigh=2G` to leave room for native allocations, thread stacks, sockets
+and file cache; `MemoryMax=2560M` remains the last-resort bound, not a working
+memory target. Without the explicit setting, .NET 10.0.12 under that cgroup
+allows 1,920 MiB for GC, leaving too little margin before kernel reclaim
+throttling. Do not raise the host or service limits merely to hide the stall.
+
+During incident recovery, preserve the public, execution and Telegram stores,
+check backup integrity, then verify the new process's heap environment,
+`memory.events`, `memory.pressure` and committed candle times. `active/running`
+alone does not establish progress. Restoring this Demo service can resume
+previously authorized Demo entries; do not alter its release-bound grant or
+trade limits as part of a memory repair. Fixed-start histories still grow:
+the heap cap addresses the observed GC/cgroup budget mismatch, not a promise
+of unlimited retention or indefinite operation on unchanged resources.
+
 ### Explicit Telegram delivery
 
 Telegram delivery is off unless `--telegram-state` is provided. Stop any

@@ -1,3 +1,58 @@
+## Bybit Demo memory-throttling incident (2026-11-25)
+
+- The existing process stopped making progress after the 2026-11-24 16:15 UTC
+  candle. At diagnosis its finalizer and background GC threads were in
+  `mem_cgroup_handle_over_high`; anonymous memory was about 2.0 GiB, cgroup
+  memory about 2.15 GiB, and `memory.high` events exceeded five million.
+  No OOM kill was recorded. The VPS had no swap and little spare memory.
+- The new Demo unit omitted the explicit 1.5 GiB managed-heap cap documented
+  for the previous public service. An isolated .NET 10.0.12 Linux probe under
+  the same `MemoryHigh=2G` / `MemoryMax=2560M` settings confirmed a default
+  GC budget of 1,920 MiB, versus 1,536 MiB with
+  `DOTNET_GCHeapHardLimit=0x60000000`. The default leaves only 128 MiB before
+  throttling for native allocations, stacks, sockets and file cache.
+- A 300-second local public-only run on copied server journals restored and
+  received all 100 streams, observed 25 close records, and completed all three
+  profiles with exit 0. Sampled peak working set was 1,609,568,256 bytes;
+  peak GC committed memory was 1,507,987,456 bytes. It used .NET 10.0.12,
+  the 1.5 GiB heap cap, no private credentials and no Telegram sender.
+- The user explicitly approved the exact repair and resumed existing Demo
+  operation. Ten stopped-state SQLite backups passed `quick_check` under
+  `/root/tradingbot-memory-20261125.9S0gsV/`. The old process still required
+  the existing 45-second forced-stop path (`Result=timeout`, status 9);
+  this is not proof that graceful shutdown is fixed.
+- The repository unit and installed unit now set the heap cap. The existing
+  immutable release, entry grant, encrypted credentials, strategies, journals,
+  Telegram state, `MemoryHigh` and `MemoryMax` were not replaced or relaxed.
+  Unit validation passed with the previously recorded unrelated world-writable
+  short-bot unit warning. The repaired service started at 07:49:21 UTC with
+  the exact heap environment confirmed in its new process.
+- The live 1,800-second observation recorded 100 initialization and 100
+  receiving events, 153 close records (67 at 15m, 64 at 30m and 22 at 1h),
+  and nine signal records. Committed candles advanced to 08:15 UTC at 15m
+  and 08:00 UTC at 30m/1h. The PID remained unchanged with zero restarts.
+  Sampled cgroup peak was 1,872,146,432 bytes; a subsequent kernel high-water
+  reading was 1,899,077,632 bytes, below `MemoryHigh`. All high/max/OOM
+  counters remained zero and recent full memory PSI averages were 0.00.
+- The first observation wrapper exited 1 because its `(symbol,timeframe)` set
+  collapsed the two independent 30m profiles: there are 75 such keys but 100
+  configured streams. Rechecking the retained result against the three
+  journal stream counts confirmed the 100 initialization/receiving events;
+  no service failure or second observation run was concealed.
+- Availability remains partial, not all-stream readiness: 90/100 streams had
+  a new committed live close at 08:20 UTC. ADA/ATOM/TRX 30m and 1h, plus
+  Flow APT 30m, still had old triggers and reconnect/stale diagnostics.
+  Public REST history backfilled without manufacturing live checkpoints.
+  No Demo intent/fill, private-stream fault or unmatched activity was recorded;
+  new entries remain subject to existing freshness/reconciliation guards.
+  This observation resolves the demonstrated memory-throttling stall, not
+  indefinite reliability, full upstream coverage or actual-order acceptance.
+  P16-M02-T004 remains BLOCKED on its existing acceptance issues.
+- A separate 45-second public WebSocket probe from the same VPS received
+  ADA 30m/1h, ATOM 30m and TRX 30m updates alongside the BTC control.
+  This does not prove receipt of their final closed bars and does not establish
+  an upstream outage as the cause of the remaining old live checkpoints.
+
 ## Current autonomous Demo deployment
 
 - The user waived waiting for an observed first order and explicitly approved
