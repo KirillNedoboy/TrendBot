@@ -56,6 +56,21 @@ public static class SignalOnlyCommand
             return await SignalRetrospectiveCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
         }
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "quality-diagnose")
+            return await SignalStageTwoAuditCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "market-study")
+            return await SignalMarketStudyCommand.RunAsync(args, output, error, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "economic-study")
+            return await SignalEconomicStudyCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "regime-coverage")
+            return await SignalRegimeCoverageCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "liquidity-chart")
+            return SignalLiquidityChartCommand.Run(args, output, error);
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

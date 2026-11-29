@@ -106,6 +106,35 @@ public sealed class SignalHoldingOutcomeTests
         Assert.False(observed.ActualExecutionObserved);
     }
 
+    [Fact]
+    public void LateClosedBarCannotMoveTrailingBeforeItsEvidenceIsAvailable()
+    {
+        List<ScreenerBar> bars = Enumerable.Range(0, 14).Select(index => Bar(index, 100m, 102m, 96m, 100m)).ToList();
+        ScreenerBar delayed = bars[13];
+        bars[13] = new(delayed.SourceId, delayed.Bar, delayed.QuoteVolume, new(At.AddHours(16)), new(At.AddHours(16)), delayed.StableSequence);
+        bars.Add(Bar(14, 100m, 102m, 95m, 100m));
+        ResearchHoldingTrace trace = SignalHoldingOutcomeObserver.ObserveWithTrace(Direction.Long, new(At.AddHours(13)),
+            94m, null, bars, Policy(ResearchHoldingExit.Trailing13));
+        Assert.Equal(ResearchHoldingState.Censored, trace.Outcome.State);
+        Assert.Equal(94m, trace.Outcome.LastStop);
+        Assert.Empty(trace.StopChanges);
+    }
+
+    [Fact]
+    public void RecordedTrailingChangesAreCausalMonotonicAndDoNotChangeTheLegacyOutcome()
+    {
+        List<ScreenerBar> bars = Enumerable.Range(0, 14).Select(index => Bar(index, 100m, 102m, 96m, 100m)).ToList();
+        bars.Add(Bar(14, 100m, 103m, 97m, 101m));
+        bars.Add(Bar(15, 101m, 110m, 95m, 100m));
+        ResearchHoldingPolicy policy = Policy(ResearchHoldingExit.Trailing13);
+        ResearchHoldingTrace trace = SignalHoldingOutcomeObserver.ObserveWithTrace(Direction.Long, new(At.AddHours(14)), 94m, null, bars, policy);
+        Assert.Equal(SignalHoldingOutcomeObserver.Observe(Direction.Long, new(At.AddHours(14)), 94m, null, bars, policy), trace.Outcome);
+        ResearchStopChange change = Assert.Single(trace.StopChanges);
+        Assert.Equal(96m, change.NextStop);
+        Assert.True(change.EvidenceAvailableAt.Value <= change.EffectiveAt.Value);
+        Assert.True(change.NextStop > change.PreviousStop);
+    }
+
     private static ScreenerBar Bar(int index, decimal open, decimal high, decimal low, decimal close)
     {
         UtcTimestamp start = new(At.AddHours(index)), end = new(start.Value.AddHours(1));

@@ -15,11 +15,28 @@ public sealed record ResearchHoldingOutcome(string PolicyVersion, ResearchHoldin
     public string ExcursionBasis { get; } = "whole-OHLC-bar-extremum-bounds;intrabar-exit-bar-can-include-post-exit-prices";
 }
 
+public sealed record ResearchStopChange(UtcTimestamp EffectiveAt, UtcTimestamp EvidenceAvailableAt,
+    string SourceEventId, decimal PreviousStop, decimal NextStop);
+public sealed record ResearchHoldingTrace(ResearchHoldingOutcome Outcome, ImmutableValueList<ResearchStopChange> StopChanges);
+
 /// <summary>OHLC path observations, not brokerage fills. Ambiguous ordering never becomes a profitable fill.</summary>
 public static class SignalHoldingOutcomeObserver
 {
     public static ResearchHoldingOutcome Observe(Direction direction, UtcTimestamp confirmedAt,
+        decimal initialStop, decimal? target, IReadOnlyList<ScreenerBar> bars, ResearchHoldingPolicy policy) =>
+        ObserveCore(direction, confirmedAt, initialStop, target, bars, policy, null);
+
+    public static ResearchHoldingTrace ObserveWithTrace(Direction direction, UtcTimestamp confirmedAt,
         decimal initialStop, decimal? target, IReadOnlyList<ScreenerBar> bars, ResearchHoldingPolicy policy)
+    {
+        List<ResearchStopChange> changes = [];
+        ResearchHoldingOutcome outcome = ObserveCore(direction, confirmedAt, initialStop, target, bars, policy, changes);
+        return new(outcome, new(changes));
+    }
+
+    private static ResearchHoldingOutcome ObserveCore(Direction direction, UtcTimestamp confirmedAt,
+        decimal initialStop, decimal? target, IReadOnlyList<ScreenerBar> bars, ResearchHoldingPolicy policy,
+        List<ResearchStopChange>? changes)
     {
         ArgumentNullException.ThrowIfNull(confirmedAt);
         ArgumentNullException.ThrowIfNull(bars);
@@ -46,7 +63,7 @@ public static class SignalHoldingOutcomeObserver
         if (policy.Exit is ResearchHoldingExit.FixedTarget or ResearchHoldingExit.PartialTargetTrailing13 && target is null)
             return Result(ResearchHoldingState.Rejected, null, "fixed-structural-target-unavailable");
         decimal remaining = 1m, realized = 0m;
-        bool reverseAtNextOpen = false;
+        UtcTimestamp? reverseAvailableAt = null;
         mae = 0m;
         mfe = 0m;
         for (int index = first; index < bars.Count; index++)
@@ -59,10 +76,11 @@ public static class SignalHoldingOutcomeObserver
             decimal openReturn = Signed(bar.Bar.Open.Value - entry.Value) / entry.Value * 100m;
             mae = decimal.Min(mae.Value, openReturn);
             mfe = decimal.Max(mfe.Value, openReturn);
-            if (bar.Bar.OpenTime.Value >= entered.Value + policy.MaximumHold || reverseAtNextOpen)
+            bool reverseAtThisOpen = reverseAvailableAt is not null && bar.Bar.OpenTime.Value >= reverseAvailableAt.Value;
+            if (bar.Bar.OpenTime.Value >= entered.Value + policy.MaximumHold || reverseAtThisOpen)
             {
                 exited = bar.Bar.OpenTime;
-                return Close(bar.Bar.Open.Value, reverseAtNextOpen ? "reverse-55-next-open" : "declared-time-exit-next-open");
+                return Close(bar.Bar.Open.Value, reverseAtThisOpen ? "reverse-55-next-open" : "declared-time-exit-next-open");
             }
             // Only the previous closed bar may alter the stop effective at this open.
             if (index > first && policy.Exit is ResearchHoldingExit.Trailing13 or ResearchHoldingExit.Trailing21 or ResearchHoldingExit.PartialTargetTrailing13)
@@ -70,9 +88,15 @@ public static class SignalHoldingOutcomeObserver
                 int period = policy.Exit == ResearchHoldingExit.Trailing21 ? 21 : 13;
                 ScreenerBar previous = bars[index - 1];
                 (decimal? lower, decimal? upper) = DonchianFlowSignalEvaluator.PriorChannel(bars, index, period,
-                    new(previous.ClosedValueAvailableAt, previous.StableSequence));
+                    new(bar.Bar.OpenTime, previous.StableSequence));
                 decimal? update = longSide ? lower : upper;
-                if (update is > 0m) stop = longSide ? decimal.Max(stop!.Value, update.Value) : decimal.Min(stop!.Value, update.Value);
+                if (update is > 0m)
+                {
+                    decimal before = stop!.Value;
+                    stop = longSide ? decimal.Max(before, update.Value) : decimal.Min(before, update.Value);
+                    if (stop != before && changes is not null)
+                        changes.Add(new(bar.Bar.OpenTime, previous.ClosedValueAvailableAt, previous.Bar.EventId, before, stop.Value));
+                }
             }
             decimal open = bar.Bar.Open.Value;
             bool openStop = longSide ? open <= stop : open >= stop;
@@ -104,7 +128,8 @@ public static class SignalHoldingOutcomeObserver
             {
                 (decimal? lower, decimal? upper) = DonchianFlowSignalEvaluator.PriorChannel(bars, index, 55,
                     new(bar.ClosedValueAvailableAt, bar.StableSequence));
-                reverseAtNextOpen = longSide ? lower is { } l && bar.Bar.Low.Value < l : upper is { } u && bar.Bar.High.Value > u;
+                if (longSide ? lower is { } l && bar.Bar.Low.Value < l : upper is { } u && bar.Bar.High.Value > u)
+                    reverseAvailableAt ??= bar.ClosedValueAvailableAt;
             }
         }
         exited = bars[^1].CloseTime;

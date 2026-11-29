@@ -1,0 +1,22 @@
+{
+  "version": "unapproved-economic-scenario-v1",
+  "initialEquityUsdt": 1000,
+  "maximumGrossNotionalUsdt": 1000,
+  "maximumPositions": 2,
+  "maximumLossUsdt": 100,
+  "maximumDrawdownUsdt": 100,
+  "perCandidateRiskFraction": 0.005,
+  "maximumCandidateNotionalUsdt": 100,
+  "assumedTickSize": 0.1,
+  "assumedQuantityStep": 0.01,
+  "assumedMinimumQuantity": 0.01,
+  "assumedMinimumNotionalUsdt": 5,
+  "makerFeeRate": 0.0002,
+  "takerFeeRate": 0.0004,
+  "bidAskSpreadPrice": 0.02,
+  "adverseSlippagePrice": 0.02,
+  "executionLatency": "00:00:00.250",
+  "fundingMode": "assumeNoPayment",
+  "assumeNativeQuantityIsLinearBase": true,
+  "maximumObservations": 500000
+}

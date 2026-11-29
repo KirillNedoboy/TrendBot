@@ -1,0 +1,64 @@
+{
+  "version": "market-volume-development-v1",
+  "symbol": "BNBUSDT",
+  "utcDate": "2023-08-13",
+  "decisionAt": {
+    "value": "2023-08-13T23:00:00+00:00"
+  },
+  "modeledHistoricalLatency": "00:00:00.250",
+  "quantityInterpretation": "native-source-quantity-not-observed-base-or-notional",
+  "archiveBounds": {
+    "maxRows": 500000,
+    "maxCompressedBytes": 33554432,
+    "maxDecompressedBytes": 134217728,
+    "maxCsvLineCharacters": 4096,
+    "httpDeadline": "00:00:30"
+  },
+  "volume": {
+    "formatVersion": 1,
+    "formulaVersion": "development-native-trades-v1",
+    "anchorPolicy": "utcDay",
+    "rollingWindow": "01:00:00",
+    "footprintInterval": "00:30:00",
+    "cvdRollingWindow": "01:00:00",
+    "tickSize": 0.1,
+    "valueAreaFraction": 0.7,
+    "maximumInputRecords": 500000,
+    "cvdResetPolicy": "resetAtWindowStart",
+    "initialCvd": null,
+    "hvnMinimumVolume": null,
+    "lvnMaximumVolume": null,
+    "divergenceMinimumPriceChange": null,
+    "divergenceMinimumCvdChange": null,
+    "stackedImbalanceMinimumNormalizedDelta": null,
+    "stackedImbalanceMinimumConsecutiveBins": null,
+    "exhaustionMaximumDirectionalVolume": null,
+    "exhaustionMinimumPriceMove": null,
+    "absorptionMinimumVolume": null,
+    "absorptionMaximumPriceMove": null
+  },
+  "observationsPath": "artifacts/signal-quality-retrospective-compute-v3/observations.json",
+  "observationsSha256": "33de57242f8f86b2e3582e3afdbae18b123c0d12561631c3847fa1c11eda76a6",
+  "entryVersions": [
+    "baseline-FlowAtrRecovery-v1",
+    "reversal-FlowAtrRecovery-v1",
+    "baseline-FlowStochasticRecovery-v1",
+    "structural-FlowStochasticRecovery-v1",
+    "baseline-DonchianFlowBreakout-v1",
+    "baseline-FailedBreakoutReclaim-v1",
+    "structural-FailedBreakoutReclaim-v1",
+    "baseline-BoundaryRejection-v1",
+    "structural-BoundaryRejection-v1",
+    "donchian-structural-space-v1"
+  ],
+  "setupTimeframes": [
+    "30m",
+    "1h"
+  ],
+  "maximumCandidates": 100,
+  "savedDecisionPath": "artifacts/signal-quality-retrospective-compute-v3/decisions/narrow-range/BNBUSDT/1h/94526d76965f699edd846515c21f1836ba9b243516f612c8f49f15e9288b2101.json",
+  "savedDecisionSha256": "adc4236d48976797c129f5fb6fdbe3e3c6350108fea31874fcca11c31095cef7",
+  "frozenStudyDirectory": "artifacts/signal-quality-retrospective-compute-v3",
+  "klineArchiveDirectory": "artifacts/signal-quality-retrospective-v1/archives",
+  "existingTradeArchiveDirectory": "artifacts/signal-market-stage-two-v1/raw"
+}

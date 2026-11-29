@@ -868,6 +868,36 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   intrabar ambiguity, overlap/conflict, deterministic replay/chart and no Demo
   effects. Frozen OOS and promotion criteria are never synthesized from tests.
 
+### P15-M05 — Public market data and modeled economic research
+
+- Scope: stage two of the current local `промт.txt`; preserve P15-M04 baseline
+  and existing Demo state. The source/capability audit is
+  `research/MARKET_ECONOMICS_STAGE_TWO.md`.
+- `P15-M05-T001`: audit/reuse the already existing local signal-quality checkpoint;
+  do not duplicate its commit or include unrelated dirty work.
+- `P15-M05-T002`: full saved-data geometry, matched-exit and source/Lane B/C audit.
+- `P15-M05-T003`: bounded official public archive normalization, checksums,
+  immutable manifests, native units and modeled-vs-observed availability.
+- `P15-M05-T004`: explicit modeled execution costs, fills, funding and portfolio
+  limits/equity; historical actual net remains a separate unknown.
+- `P15-M05-T005`: causal Delta/CVD, trade profile/VWAP/footprint and named
+  configurable microstructure hypotheses, without replacing Flow baselines.
+- `P15-M05-T006`: frozen common-cohort feature ablations and independent entry/exit
+  comparisons for Donchian, Failed Breakout Reclaim, Boundary Rejection, Flow
+  Stochastic and Flow ATR; retain adverse outcomes and empty cohorts.
+- `P15-M05-T007`: derivatives and synchronized-book analytics/visualization software;
+  reuse the existing reconstruction and label synthetic resource probes explicitly.
+- `P15-M05-T008`: preregistration, saved-evidence panels, targeted regression,
+  actual offline/public smoke and operator handoff.
+- `P15-M05-T009`: separately evaluate representative regime coverage and truly
+  untouched confirmation under approved criteria; incomplete evidence cannot
+  become a profitable-strategy or production-acceptance claim.
+- `P15-M05-T010`: a separate observed historical L2 acquisition/replay and resource
+  gate. Missing anonymous source/schema/access stays BLOCKED; a fixture heatmap
+  does not satisfy historical coverage or 25-symbol capacity.
+- Keep existing immutable manifest/OOS journals, capture and execution state
+  machines authoritative. No new execution grant, Telegram send, deploy or push.
+
 ## Phase 16 — Paper/Test Environment
 
 ### P16-M01 — Local paper simulation

@@ -53,6 +53,30 @@ point-in-time cost/fill/venue/account and untouched regime-coverage prerequisite
 Negative comparisons are retained. Neither fewer signals nor higher conditional
 gross return/win rate supplies an approval threshold or an execution exit policy.
 
+## Market data and economic research amendment — 2026-11-29
+
+The current local `промт.txt` authorizes bounded stage-two public-data and
+economic research, not deployment or new Demo/live orders. Its capability,
+source/terms and evidence audit is
+[MARKET_ECONOMICS_STAGE_TWO.md](research/MARKET_ECONOMICS_STAGE_TWO.md).
+The previous signal-quality revision is already checkpointed locally as
+`f1cee34e50680507439034dad3630e63b68a786d`; unrelated dirty work is preserved.
+
+Reuse Lane B/C capture, source quality, frozen replay, shared risk and separate
+fill boundaries. Trade-derived CVD/profile/footprint are independent features,
+not renamed OHLC Flow. Preserve native quantity, base, quote and notional units;
+unknown source units or original availability cannot become observed facts.
+Model scenario costs/fills/account equity separately from actual historical
+net metrics. A print or limit touch is not a guaranteed fill. No overlapping
+independent returns may be summed into an account curve.
+
+Old viewed OOS is development evidence. Freeze single-factor hypotheses,
+same-entry exit comparisons, coverage and scenario assumptions before new
+evaluation. Confirmation/promotion stays blocked on unapproved economic
+criteria and missing PIT data. No source archive's free access or source-code
+license implies permission for commercial/production data use. No provider,
+authentication, active state, journal, grant or canonical-source change follows.
+
 ## Bybit demo execution amendment — 2026-11-20
 
 The user authorized a separate Bybit Demo Trading executor for the selected

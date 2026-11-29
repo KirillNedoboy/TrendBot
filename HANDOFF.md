@@ -1,3 +1,55 @@
+## Stage-two market data and economic research (2026-11-29)
+
+- Current task: local `промт.txt`, stage two. The user explicitly granted a new
+  one-request Sol implementation exception; permanent roles/auth are unchanged.
+- The previous signal-quality checkpoint already exists locally:
+  `f1cee34e50680507439034dad3630e63b68a786d` (69 files). Do not duplicate that
+  commit or include unrelated dirty LimitedLive/operations work.
+- P15-M05 tracks the isolated implementation. Full input/capability/source/terms
+  audit: `docs/research/MARKET_ECONOMICS_STAGE_TWO.md`.
+- Full 111.8 MB report and 78.4 MB observations were parsed. Counts match:
+  432 cells, 93 exclusions, 31369 observations, 27600 unique, 3769 repeated;
+  18875 ordered reference geometries, 8167 rejected and 558 unknown.
+  All original aggregate historical net/PnL/drawdown values remain null.
+- The current overwritten prompt is not the old prompt. Previous requirements
+  remain traceable through the checkpoint, P15-M04 and SIGNAL_QUALITY_AUDIT.md.
+- Engineering P15-M05-T001 through T008 is implemented and checked; untouched
+  economic confirmation T009 and real historical L2 capture T010 remain BLOCKED.
+- Actual official BNBUSDT 2023-08-13 archive: 64757 aggregate trades, 897165 ZIP
+  bytes; SHA-256 028fd3de3b0857649581997eec0f6202c40aba7d0f747366df1a471bd862f2ba.
+  Independent 24-hour kline buy/sell sums match exactly; PIT units/latency remain
+  explicit scenario assumptions, not observed account or instrument facts.
+- Current outputs: artifacts/signal-quality-stage-two-audit-checked-v2,
+  artifacts/signal-market-stage-two-checked-v3 (29 candidates, 70 ablation rows,
+  40 own-cut entry/exit rows, two matched detectors, eight stop amendments),
+  artifacts/signal-economic-stage-two-checked-v3 (70 separate scenario portfolios),
+  and artifacts/signal-regime-stage-two-v1 (eight six-day cells, zero exclusions).
+  The five-family shortlist includes Donchian, Failed Breakout Reclaim, Boundary
+  Rejection, Flow Stochastic and Flow ATR. Six empty declared entry/TF cohorts are
+  explicit; no trial, exit or volume feature is approved from this tiny day.
+- Baseline Donchian/Boundary fixed scenario net is negative; Failed Breakout has
+  only two positive closed scenario observations; open Flow paths remain UNKNOWN.
+  Full audit contradicts the blanket farther-structural-stop explanation: selected
+  targets are much closer relative to risk, with rejected/unknown denominators.
+- Saved Core/volume panels, a closed trailing21 path and the explicitly synthetic
+  L2 heatmap were inspected in Chromium. L2 source context is visible.
+  artifacts/signal-liquidity-stage-two-final-synthetic is ONLY a fixture/resource
+  proof, not historical market coverage. Its temporary probe code was removed.
+- Last relevant checks: zero-warning Release builds; locked restores for four
+  affected test projects; selected Core 21/21, Infrastructure 9/9, Replay 27/27,
+  Integration 17/17; after last cohort/identity edits the affected tests passed 6/6.
+  Final formatting/docs result and source/output bindings:
+  artifacts/signal-stage-two-verification.json. Reproduction, formulas, limits,
+  measured resources, source terms and negative findings are documented in
+  docs/research/MARKET_ECONOMICS_STAGE_TWO.md.
+- Existing study/OOS journals are preserved. The new development manifest freezes
+  hashes/trials before feature calculation but its independent-confirmation gate
+  stays UNKNOWN until approved precision/economic/split criteria and PIT inputs
+  exist. No unseen confirmation was viewed and no numeric trading threshold was
+  invented or activated.
+- Never deploy, restart the active bot, reuse its stores, read private keys,
+  send Telegram, mutate orders/account/protection/grants or push for this task.
+
 ## Signal quality revision (2026-11-28)
 
 - Full requirements: local `промт.txt`. The user granted Sol a one-request

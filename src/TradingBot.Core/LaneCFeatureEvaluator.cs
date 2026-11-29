@@ -3,11 +3,25 @@ using System.Text;
 
 namespace TradingBot.Core;
 
+public sealed record LaneCBookFrame(UtcTimestamp EventTime, UtcTimestamp ReceiveTime, UtcTimestamp AvailabilityTime,
+    long StableSequence, ImmutableValueList<BookLevel> Bids, ImmutableValueList<BookLevel> Asks);
+public sealed record LaneCFeatureHistoryResult(LaneCFeatureResult Feature, ImmutableValueList<LaneCBookFrame> Books);
+
 /// <summary>Reconstructs captured depth and computes causal, threshold-explicit features.</summary>
 public static class LaneCFeatureEvaluator
 {
     public static LaneCFeatureResult Evaluate(LaneCFeatureInput input,
-        LaneCFeatureConfiguration configuration)
+        LaneCFeatureConfiguration configuration) => EvaluateCore(input, configuration, null);
+
+    public static LaneCFeatureHistoryResult EvaluateWithHistory(LaneCFeatureInput input, LaneCFeatureConfiguration configuration)
+    {
+        List<LaneCBookFrame> frames = [];
+        LaneCFeatureResult feature = EvaluateCore(input, configuration, frames);
+        return new(feature, new(frames));
+    }
+
+    private static LaneCFeatureResult EvaluateCore(LaneCFeatureInput input, LaneCFeatureConfiguration configuration,
+        List<LaneCBookFrame>? frames)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -171,6 +185,11 @@ public static class LaneCFeatureEvaluator
         {
             windowBooks = [bookViews[^1]];
         }
+        if (frames is not null)
+            foreach (BookView view in windowBooks)
+                frames.Add(new(view.EventTime, view.ReceiveTime, view.AvailabilityTime, view.StableSequence,
+                    new(view.Bids.OrderByDescending(pair => pair.Key).Select(pair => new BookLevel(new(pair.Key), new(pair.Value)))),
+                    new(view.Asks.OrderBy(pair => pair.Key).Select(pair => new BookLevel(new(pair.Key), new(pair.Value))))));
 
         if (!bookReady || windowBooks.Length == 0)
         {

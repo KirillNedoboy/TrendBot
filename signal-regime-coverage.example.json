@@ -1,0 +1,18 @@
+{
+  "version": "expanded-frozen-regime-coverage-v1",
+  "frozenStudyDirectory": "artifacts/signal-quality-retrospective-compute-v3",
+  "klineArchiveDirectory": "artifacts/signal-quality-retrospective-v1/archives",
+  "symbols": [
+    "BNBUSDT",
+    "BTCUSDT"
+  ],
+  "timeframes": [
+    "30m",
+    "1h"
+  ],
+  "periods": [
+    "wide-range",
+    "narrow-range"
+  ],
+  "maximumCells": 8
+}
