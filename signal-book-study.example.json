@@ -1,0 +1,13 @@
+{
+  "version": "bybit-native-book-development-v1",
+  "venue": "bybit-linear",
+  "symbol": "BNBUSDT",
+  "utcDate": "2023-08-13",
+  "archivePath": "artifacts/bybit-l2-source-probe-v1/2023-08-13_BNBUSDT_ob500.data.zip",
+  "archiveSha256": "07ead0e0eba4e905a3a1b694e4d9b34350f424218cd74f3216ba7c622b949ea3",
+  "windowDuration": "00:00:05",
+  "modeledAvailabilityLatency": "00:00:00.250",
+  "maximumSamples": 100,
+  "topN": 10,
+  "midBandPriceDistance": 0.5
+}

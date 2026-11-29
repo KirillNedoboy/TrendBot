@@ -10,6 +10,8 @@ public enum CaptureRecordKind
     Diagnostic
 }
 
+public enum CaptureDepthSequenceModel { BinanceRangeChain, BybitMonotonicUpdate }
+
 /// <summary>Exchange sequence and local recovery identity for captured depth.</summary>
 public sealed record CaptureDepthMetadata
 {
@@ -23,9 +25,13 @@ public sealed record CaptureDepthMetadata
 
     public bool IsSnapshot { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CaptureDepthSequenceModel SequenceModel { get; }
+
     [JsonConstructor]
     public CaptureDepthMetadata(long firstUpdateId, long finalUpdateId,
-        long? previousUpdateId, long recoveryGeneration, bool isSnapshot)
+        long? previousUpdateId, long recoveryGeneration, bool isSnapshot,
+        CaptureDepthSequenceModel sequenceModel = CaptureDepthSequenceModel.BinanceRangeChain)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(firstUpdateId);
         ArgumentOutOfRangeException.ThrowIfLessThan(finalUpdateId, firstUpdateId);
@@ -35,6 +41,10 @@ public sealed record CaptureDepthMetadata
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(recoveryGeneration);
+        ContractGuard.RequireDefined(sequenceModel, nameof(sequenceModel));
+        if (sequenceModel == CaptureDepthSequenceModel.BybitMonotonicUpdate
+            && (firstUpdateId != finalUpdateId || previousUpdateId is not null || !isSnapshot && finalUpdateId == 1))
+            throw new ArgumentException("Bybit depth preserves native update IDs without a fabricated range or previous ID.");
         if (isSnapshot && previousUpdateId is not null)
         {
             throw new ArgumentException("A depth snapshot has no previous update ID.",
@@ -46,6 +56,7 @@ public sealed record CaptureDepthMetadata
         PreviousUpdateId = previousUpdateId;
         RecoveryGeneration = recoveryGeneration;
         IsSnapshot = isSnapshot;
+        SequenceModel = sequenceModel;
     }
 }
 

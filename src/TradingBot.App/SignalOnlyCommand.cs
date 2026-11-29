@@ -71,6 +71,9 @@ public static class SignalOnlyCommand
         if (args.Length >= 2 && args[0] == CommandName && args[1] == "liquidity-chart")
             return SignalLiquidityChartCommand.Run(args, output, error);
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "book-study")
+            return SignalBookStudyCommand.Run(args, output, error, cancellationToken);
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

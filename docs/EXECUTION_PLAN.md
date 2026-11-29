@@ -892,9 +892,10 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
 - `P15-M05-T009`: separately evaluate representative regime coverage and truly
   untouched confirmation under approved criteria; incomplete evidence cannot
   become a profitable-strategy or production-acceptance claim.
-- `P15-M05-T010`: a separate observed historical L2 acquisition/replay and resource
-  gate. Missing anonymous source/schema/access stays BLOCKED; a fixture heatmap
-  does not satisfy historical coverage or 25-symbol capacity.
+- `P15-M05-T010`: separate observed historical L2 acquisition/replay and resource
+  gate. A bounded native Bybit archive proof is now measured; original receive
+  availability, Binance book coverage and commercial reuse remain unknown.
+  A fixture or a different venue cannot satisfy independent economic confirmation.
 - Keep existing immutable manifest/OOS journals, capture and execution state
   machines authoritative. No new execution grant, Telegram send, deploy or push.
 

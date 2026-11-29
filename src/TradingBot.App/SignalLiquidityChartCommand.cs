@@ -65,6 +65,10 @@ public static class SignalLiquidityChartCommand
             decimal low = levels.Min(level => level.Price.Value), high = levels.Max(level => level.Price.Value);
             if (low == high) { low -= 0.5m; high += 0.5m; }
             decimal maximum = levels.Max(level => level.Quantity.Value);
+            decimal[] prices = levels.Select(level => level.Price.Value).Distinct().Order().ToArray();
+            decimal spacing = high - low;
+            for (int index = 1; index < prices.Length; index++) spacing = Math.Min(spacing, prices[index] - prices[index - 1]);
+            double cellHeight = Math.Min(6d, (double)(spacing / (high - low)) * 370d);
             DateTimeOffset start = books[0].AvailabilityTime.Value;
             double seconds = Math.Max(1d, (evidence.Cursor.AsOf.Value - start).TotalSeconds);
             foreach (LaneCBookFrame book in books)
@@ -76,7 +80,7 @@ public static class SignalLiquidityChartCommand
                     foreach (BookLevel level in side)
                     {
                         double y = 465d - (double)((level.Price.Value - low) / (high - low)) * 370d;
-                        root.Add(new XElement(Svg + "rect", A("x", x), A("y", y - 3), A("width", 3), A("height", 6),
+                        root.Add(new XElement(Svg + "rect", A("x", x), A("y", y - cellHeight / 2d), A("width", 3), A("height", cellHeight),
                             new XAttribute("fill", color), A("opacity", maximum == 0m ? 0d : 0.15d + 0.85d * (double)(level.Quantity.Value / maximum)),
                             new XElement(Svg + "title", $"available={book.AvailabilityTime.Value:O}; price={P(level.Price.Value)}; quantity={P(level.Quantity.Value)}; seq={book.StableSequence}")));
                     }

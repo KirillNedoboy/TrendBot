@@ -13,8 +13,9 @@
   All original aggregate historical net/PnL/drawdown values remain null.
 - The current overwritten prompt is not the old prompt. Previous requirements
   remain traceable through the checkpoint, P15-M04 and SIGNAL_QUALITY_AUDIT.md.
-- Engineering P15-M05-T001 through T008 is implemented and checked; untouched
-  economic confirmation T009 and real historical L2 capture T010 remain BLOCKED.
+- Engineering P15-M05-T001 through T008 is implemented and checked. T010 now also
+  has a real bounded Bybit historical L2 proof; economic confirmation T009 remains
+  BLOCKED on approved criteria and untouched sufficient PIT evidence.
 - Actual official BNBUSDT 2023-08-13 archive: 64757 aggregate trades, 897165 ZIP
   bytes; SHA-256 028fd3de3b0857649581997eec0f6202c40aba7d0f747366df1a471bd862f2ba.
   Independent 24-hour kline buy/sell sums match exactly; PIT units/latency remain
@@ -35,6 +36,25 @@
   L2 heatmap were inspected in Chromium. L2 source context is visible.
   artifacts/signal-liquidity-stage-two-final-synthetic is ONLY a fixture/resource
   proof, not historical market coverage. Its temporary probe code was removed.
+- Observed L2 continuation: official anonymous metadata API resolved
+  artifacts/bybit-l2-source-probe-v1/2023-08-13_BNBUSDT_ob500.data.zip
+  (4149905 bytes; SHA-256 07ead0e0eba4e905a3a1b694e4d9b34350f424218cd74f3216ba7c622b949ea3).
+  Native book-study validates 189479 raw rows and replays 34 real messages over
+  the declared five-second prefix. Final outputs:
+  artifacts/signal-book-stage-two-observed-v3. Original availability remains
+  UNKNOWN/modeled and source is Bybit, not Binance; no matching trades were
+  loaded, so WarmingUp/InsufficientCoverage is retained rather than faking Ready.
+  Five next-UTC-day raw rows remain recorded outside the prefix. Native Bybit
+  update semantics are explicit without invented contiguous/previous IDs.
+- Continuation checks: Core capture/reconstruction 14/14, Infrastructure native
+  archive/Parquet/manifests/quality 19/19, Integration chart/capture callers 7/7;
+  native archive/restart regressions 4/4 and dense rendering 3/3; Release builds
+  zero-warning. Current continuation verification/source bindings:
+  artifacts/signal-stage-two-native-book-verification.json.
+  Actual CLI exited 0, corrected native heatmap inspected in Chromium; 1751.63 ms
+  wall, 123.46 MiB peak. A 500-level density overlap was corrected rather than
+  accepting the first visually saturated chart. New profile:
+  signal-book-study.example.json. No production/live-data capacity claim.
 - Last relevant checks: zero-warning Release builds; locked restores for four
   affected test projects; selected Core 21/21, Infrastructure 9/9, Replay 27/27,
   Integration 17/17; after last cohort/identity edits the affected tests passed 6/6.

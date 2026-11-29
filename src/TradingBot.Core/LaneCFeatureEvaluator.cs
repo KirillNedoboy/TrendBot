@@ -52,6 +52,7 @@ public static class LaneCFeatureEvaluator
         bool sequenceGap = false;
         bool conflict = false;
         long lastUpdateId = -1;
+        CaptureDepthSequenceModel? sequenceModel = null;
 
         foreach (CaptureEnvelope envelope in eligible)
         {
@@ -120,6 +121,13 @@ public static class LaneCFeatureEvaluator
                 AddReason(reasons, "depth-sequence-metadata-missing");
                 continue;
             }
+            if (sequenceModel is { } activeModel && activeModel != metadata.SequenceModel)
+            {
+                conflict = true;
+                AddReason(reasons, "depth-source-sequence-model-conflict");
+                break;
+            }
+            sequenceModel = metadata.SequenceModel;
 
             if (metadata.IsSnapshot)
             {
@@ -138,9 +146,9 @@ public static class LaneCFeatureEvaluator
                     continue;
                 }
 
-                if (metadata.PreviousUpdateId is long previous
-                        && previous != lastUpdateId
-                    || metadata.FirstUpdateId > checked(lastUpdateId + 1))
+                if (metadata.SequenceModel == CaptureDepthSequenceModel.BinanceRangeChain
+                    && (metadata.PreviousUpdateId is long previous && previous != lastUpdateId
+                        || metadata.FirstUpdateId > checked(lastUpdateId + 1)))
                 {
                     bookReady = false;
                     sequenceGap = true;

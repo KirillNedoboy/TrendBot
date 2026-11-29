@@ -27,6 +27,28 @@ public sealed class SignalMicrostructureChartTests
     }
 
     [Fact]
+    public void DenseNativePriceLevelsDoNotOverlapAndEraseQuantityIntensity()
+    {
+        UtcTimestamp time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        BookLevel[] bids = Enumerable.Range(0, 500).Select(index => new BookLevel(new(100m - index / 100m), new(1m))).ToArray();
+        BookDelta depth = new("dense", new("SYNTHETICUSDT"), time, bids, [new(new(101m), new(2m))]);
+        CaptureEnvelope record = CaptureEnvelope.FromMarketEvent("dense-synthetic", 1, depth, time, time, 1,
+            new("synthetic", "depth", null, depth.EventId, null, new([]), new(1, 1, null, 1, true)));
+        LiquidityHistoryAnalysisResult evidence = LiquidityHistoryAnalytics.Calculate(
+            new(new("SYNTHETICUSDT"), new[] { record }, new(new(time.Value.AddSeconds(1)), 1), "synthetic-dense-geometry-only"),
+            new("dense-test", new("dense-test", TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), 1, 2), 1m, 2));
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        XElement chart = XElement.Parse(SignalLiquidityChartCommand.Render(evidence, Hash(CoreJsonSerializer.Serialize(evidence))));
+        var cells = chart.Descendants(ns + "rect").Select(element => (
+            Y: double.Parse(element.Attribute("y")!.Value, System.Globalization.CultureInfo.InvariantCulture),
+            Height: double.Parse(element.Attribute("height")!.Value, System.Globalization.CultureInfo.InvariantCulture))).OrderBy(cell => cell.Y).ToArray();
+        Assert.Equal(501, cells.Length);
+        Assert.All(cells, cell => Assert.True(cell.Height > 0d));
+        for (int index = 1; index < cells.Length; index++)
+            Assert.True(cells[index - 1].Y + cells[index - 1].Height <= cells[index].Y + 0.002d);
+    }
+
+    [Fact]
     public async Task LiquidityCliBindsTheHashAndPreservesExistingContent()
     {
         string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
