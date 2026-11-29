@@ -4,6 +4,210 @@ The target deployment is a Linux VPS managed by systemd. Logs are structured JSO
 
 Docker, Kafka, Kubernetes, and ML are outside V1 scope. Secrets must come from the environment or a secret store and must never enter source, logs, docs, or test fixtures.
 
+## Signal-quality revision compatibility
+
+The isolated revision is tracked in P15-M04 and
+`../research/SIGNAL_QUALITY_AUDIT.md`. No active release or grant is changed by
+local source edits. Existing strategy formulas/configurations remain research
+baselines, not newly validated trading plans.
+
+Ordered scenario `Observe` inputs consume no setup but recognize passive expiry
+on diagnostic/no-setup cuts; they do not synthesize fills or wall-clock events.
+Telegram retains Continued and OverlapLinked in the source journal/outbox, but
+marks their unsent delivery rows Suppressed with zero new transport attempts.
+Pending or leased diagnostic rows can be suppressed; Sending, acknowledged and
+ambiguous rows retain their delivery history. Cancellation and expiry remain
+separate scenario events, not execution/position-close evidence.
+
+Suppressed is a new terminal delivery status and Observe is a new input kind.
+Keep a consistent pre-cutover backup and compatible binary: older binaries need
+not understand newly written enum values. Do not downgrade in place, reset
+delivery state, replay historical messages or alter a running Demo service.
+
+### Offline quality-study and chart export
+
+`signal-only quality-study --config <baseline-public.json> --policy
+<quality-policy.json> --output <isolated-directory>` is a separate, bounded
+offline sidecar. Use a consistent local copy of the existing native ledger,
+signal journal and original public configuration. Both stores open read-only;
+the composition root rejects every HTTP request. It does not run the market
+feed, initialize private state, read credentials or send Telegram messages.
+Never point output at a trading-state file or reuse an output directory for
+changed study/configuration versions.
+
+`signal-quality.shadow.example.json` deliberately leaves trading thresholds,
+regime tuning, costs, funding and venue ticks unknown. Supply only researched,
+versioned values; fixture numbers are not production recommendations.
+`MaximumReceipts` is per stream and `MaximumDecisions` is per run. Exceeding
+either bound fails the study instead of silently dropping observations.
+
+The sidecar reconstructs each baseline candidate at its original availability
+cursor through NativePublicKlineFeed, verifies source revision hashes and the
+consumer's exact profile/configuration hash, then saves hashed immutable
+decision JSON, SVG and a compact Telegram text export. A matching version name
+alone does not permit different indicator settings.
+Re-running identical input is idempotent; a changed existing artifact fails
+closed. Files are flushed and atomically renamed; `study.json` is written last.
+Interrupted runs may leave valid individual artifacts but no complete study.
+No chart work occurs in the serial ingestion consumer.
+
+SVG is a Telegram **document**, not a natively supported Telegram photo.
+The exporter never sends it. Separate execution/management/closure formatters
+require confirmed position facts; passive cancellation/expiry is not a close.
+Historical baselines do not store a separate live setup-detection receipt.
+The sidecar can now reconstruct the detector's exact source event from pinned
+Core calculations and saves event ID, close, effective availability, sequence
+and `causal-core-replay` provenance separately from anchor and confirmation.
+Structural breach/breakout, Flow extreme and compression use their own start
+bar; one-bar Boundary/Center/Donchian detection can coincide with confirmation.
+The chart labels this clock `Core replay`, never an observed live processing
+time. Unsupported or unmatched detectors remain UNKNOWN.
+
+This command is a candidate-filter/plan study, **not** an independent replay of
+all revised entry and exit algorithms, a frozen OOS comparison or an execution
+approval. Its summary therefore keeps comparison/profitability UNKNOWN.
+The ten Donchian studies, extended trend exits, cross-signal portfolio
+arbitration and promotion remain separately gated in P15-M04; fewer accepted
+candidates do not establish an improvement. The active baseline capture/Demo
+selection is unchanged. No automatic publication/execution cutover is implied.
+
+### Frozen retrospective research
+
+`signal-only quality-replay` is a separate bounded public archive/replay command,
+not an online ingestion hook, service rollout or order executor:
+
+```powershell
+& $dotnet src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll `
+  signal-only quality-replay --request signal-quality.retrospective.example.json `
+  --output artifacts/signal-quality-retrospective-new
+```
+
+Use a new output directory. The request freezes the existing 25-symbol shortlist,
+seven named historical windows, 7-day warmup, separate 24-hour validation/OOS
+entry windows, a label-availability embargo and 96-hour follow-up. Period names
+are predeclared selection labels, not proof that every bar has that regime.
+The shadow 14/2 regime model is an explicit unapproved observation experiment;
+it is not a profitable threshold or automatic veto.
+
+Only official native 15m/30m/1h/4h monthly Binance USD-M ZIPs and CHECKSUMs are
+requested. Archives are hash-verified, bounded and never extracted to arbitrary
+paths. Missing 404 cells remain exclusions, not fabricated zero-volume history
+or listing dates. Actual retrieval and exchange inclusive-close clocks are
+stored separately; receive/availability at exclusive close and zero processing
+latency are retrospective models, not measurements of historical live latency.
+No API credential or private endpoint is used.
+
+All data/configuration/code hashes, entry/exit trials and temporal split manifests
+are written before evaluation. Existing frozen replay and OOS-view mechanisms
+are used; the shared sibling `.signal-retrospective-oos-views` journal prevents
+silently treating the same OOS inputs as unseen under another study. Never
+delete/reset that journal to tune on held-out results. A failed/changed study
+does not erase its first view.
+
+Outputs include raw archive receipts, exact frozen replay inputs, OOS views,
+compact independent observations, restart checkpoints, representative saved
+Core-evidence SVG/JSON, and `report.json`/`report.md`. Zero-signal trials are
+retained. Baseline formulas are not overwritten or enabled in Demo.
+This path is descriptive research, not an accepted promotion experiment:
+all axes are reported; no post-OOS winner selection or IID significance claim.
+Actual spread/depth, historical venue filters, fees/funding/fills and account
+allocation remain unknown where unavailable. Net PnL/account drawdown are not
+manufactured by adding overlapping independent trade returns.
+
+If a frozen calculation stops, retain its original archives, manifests, engine
+snapshot and sibling first-view journal. A computation-only amendment can reuse
+that exact study offline, with a **new** output directory:
+
+```powershell
+& $dotnet src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll `
+  signal-only quality-replay --frozen artifacts/signal-quality-retrospective-v1 `
+  --output artifacts/signal-quality-retrospective-compute-v3
+```
+
+This path verifies original binary/configuration/dataset/trial bindings and an
+already recorded view by the same study. It cannot fetch replacement archives,
+register a fresh OOS view or change entry/exit hypotheses. The separate
+`computation-amendment.json` identifies the new engine and explicitly denies a
+fresh-OOS or promotion claim. Never delete a partial directory to make it look
+unseen. Per-cell observations/checkpoints remain available if calculation stops.
+
+Calculation uses exact causal Core prefix/ATR caches, with ordinary-calculator
+fallback for non-native clocks, gaps and uncertain prefixes. Saved charts retain
+actual Core calculations in a 180-bar visible window, extended to setup detection
+where necessary, and the full frozen dataset hash. At most one first-in-frozen-
+order representative per entry trial/setup TF is exported; this is not winner
+selection. Every candidate and all five exit observations remain in compact
+records; `diagnostics/` retains all-bar quality/regime/rejection counts.
+
+Baseline observations are formula candidates, not reconstructed live admission:
+historical OI, prints, spread/depth and original Lane B/C veto evidence are absent.
+Ambiguous/unknown fractions are reported with denominators; no unresolved path
+is silently assigned zero return. Missing economic/account inputs remain UNKNOWN.
+
+### Isolated chart publication
+
+`signal-only quality-telegram` consumes the completed study and existing source
+journal; it is not an ingestion hook or a Demo execution command. It requires
+one explicit symbol, setup TF, family and variant. The following local preview
+reads no credentials, sends nothing and creates no delivery database:
+
+```powershell
+$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
+& $dotnet src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll `
+  signal-only quality-study --config signal-only.public.example.json `
+  --policy signal-quality.shadow.example.json `
+  --output artifacts/signal-quality-preview
+& $dotnet src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll `
+  signal-only quality-telegram --config signal-only.public.example.json `
+  --study artifacts/signal-quality-preview --variant structural-plan-shadow-v1 `
+  --delivery-state artifacts/signal-quality-preview-delivery/telegram.sqlite `
+  --symbol BTCUSDT --timeframe 15m --family CenterRetest --dry-run
+```
+
+An unchanged rerun is idempotent. Never overwrite an earlier study after a
+calculation/renderer change; use another directory. The supplied example policy
+is intentionally unapproved, so a zero-eligible preview is normal.
+
+The distinct `--confirm-publish-research` final flag is an external-send path:
+use it only after explicit authorization for the exact destination and scope.
+No real send was performed for P15-M04. Credentials use the existing secret
+loader and are never written into artifacts. Even that path reads no credentials
+when the selected scope has no Ready decision.
+
+Publication requires one dedicated **shared** delivery SQLite file per
+destination across all qualified family/TF workers, never a native/input,
+signal or legacy delivery database. A version-2 destination-owner file pins the
+destination; separate immutable scope grants pin configuration, economics,
+variant and symbol/TF/family. A new scope requires its own exact authorization
+and does not inherit an old grant. Older grant-only files are not silently reused.
+Per-outbox bindings pin decision, document, caption and destination before
+Sending. The SVG must exactly match the saved Core evidence. Missing/unready
+plans and repeated/overlap events are durably Suppressed, not silently converted
+to trade alerts.
+
+The existing lease/attempt/receipt state machine handles `sendDocument`:
+acknowledgment is durable, 429 uses bounded retry, lost/ambiguous responses become
+terminal UnknownDelivery with no blind resend. Request/connect timeouts and a
+bounded dispatch loop keep this worker separate from serial market processing.
+There is no inbound Telegram order control or inherited execution permission.
+
+Qualified delivery schema 2 adds a publication-identity index; schema 1 upgrades
+transactionally without deleting attempts, receipts or ambiguous states. Use
+consistent backups and compatible binaries; do not downgrade a written store.
+`structural-anchor-publication-v1` keys the instrument/venue, confirmed Core
+invalidation-level identity and its structural role activation, not strategy
+name, oscillation timestamp or message text. Claim and Sending are atomic.
+The first durable eligible attempt owns that opportunity; concurrent duplicate
+families/versions become Suppressed with zero attempts. Retry/unknown recovery
+cannot transfer ownership. Different confirmed anchors remain independent,
+as selected by the user; independent research signals are never removed.
+Cancellation/expiry from a suppressed non-owner is not published as if that
+source had produced the original alert. This is an idempotency index on the
+existing outbox, not another trading lifecycle or portfolio authorization.
+
+
+
+
 ## Bybit Demo executor
 
 `bybit-demo.example.json` contains the user's selected 250 USDT target notional,

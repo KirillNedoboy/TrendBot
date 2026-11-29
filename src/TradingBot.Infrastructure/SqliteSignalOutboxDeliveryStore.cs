@@ -7,9 +7,9 @@ using TradingBot.Core;
 namespace TradingBot.Infrastructure;
 
 /// <summary>Durable claim, attempt, and receipt journal for committed signal outbox rows.</summary>
-public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
+public sealed partial class SqliteSignalOutboxDeliveryStore : IDisposable
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private readonly string _databasePath;
     private readonly int _commandTimeoutSeconds;
 
@@ -54,7 +54,7 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
             SELECT EXISTS (
                 SELECT 1 FROM telegram_outbox_delivery
                 WHERE stream_id = $stream_id COLLATE BINARY
-                  AND status NOT IN ('Acknowledged', 'UnknownDelivery', 'PermanentFailure', 'RetryExhausted', 'Expired')
+                  AND status NOT IN ('Acknowledged', 'UnknownDelivery', 'PermanentFailure', 'RetryExhausted', 'Expired', 'Suppressed')
             ) OR EXISTS (
                 SELECT 1 FROM signal_journal.signal_journal_outbox AS o
                 LEFT JOIN telegram_outbox_delivery AS d
@@ -94,6 +94,7 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
             signals, policy);
         RecoverExpiredLeases(connection, transaction, streamId, committed.Outbox,
             signals, committed.Signals, utcNow);
+        SuppressResearchEvents(connection, transaction, streamId, committed.Outbox);
         ExpireUnsentRows(connection, transaction, streamId, utcNow);
 
         DateTimeOffset? rateLimitUntil = ReadRateLimit(connection, transaction);
@@ -155,9 +156,37 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
         return null;
     }
 
+    /// <summary>Closes a currently owned unsent lease without creating a transport attempt.</summary>
+    public bool SuppressUnsent(SignalOutboxLease lease, SignalOutboxDeliveryPolicy policy,
+        DateTimeOffset now, string reasonCode)
+    {
+        ValidateLease(lease);
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reasonCode);
+        if (reasonCode.Length > 128 || reasonCode.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '-'))
+            throw new ArgumentException("Suppression requires a bounded diagnostic code.", nameof(reasonCode));
+        using SqliteConnection connection = OpenConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+        EnsurePolicy(connection, transaction, policy);
+        DeliveryRow row = RequireLeaseRow(connection, transaction, lease);
+        if (row.Status != SignalOutboxDeliveryStatus.Leased || row.LeaseExpiresAt is null || row.LeaseExpiresAt <= now.ToUniversalTime())
+        {
+            transaction.Commit();
+            return false;
+        }
+        SetTerminalState(connection, transaction, lease.StreamId, lease.Item.OutboxId,
+            SignalOutboxDeliveryStatus.Suppressed, reasonCode, null, lease.LeaseToken);
+        transaction.Commit();
+        return true;
+    }
+
     /// <summary>Durably marks the point after which a crash makes delivery ambiguous.</summary>
     public bool BeginAttempt(SignalOutboxLease lease,
-        SignalOutboxDeliveryPolicy policy, DateTimeOffset now)
+        SignalOutboxDeliveryPolicy policy, DateTimeOffset now) =>
+        BeginAttemptCore(lease, policy, now, null, null);
+
+    private bool BeginAttemptCore(SignalOutboxLease lease, SignalOutboxDeliveryPolicy policy,
+        DateTimeOffset now, string? destinationHash, string? opportunityId)
     {
         ValidateLease(lease);
         ArgumentNullException.ThrowIfNull(policy);
@@ -179,6 +208,15 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
             SetTerminalState(connection, transaction, lease.StreamId,
                 lease.Item.OutboxId, SignalOutboxDeliveryStatus.Expired,
                 "message-expired", null);
+            transaction.Commit();
+            return false;
+        }
+
+        if (destinationHash is not null && opportunityId is not null
+            && !ClaimPublication(connection, transaction, lease, destinationHash, opportunityId))
+        {
+            SetTerminalState(connection, transaction, lease.StreamId, lease.Item.OutboxId,
+                SignalOutboxDeliveryStatus.Suppressed, "structural-opportunity-already-owned", null, lease.LeaseToken);
             transaction.Commit();
             return false;
         }
@@ -446,8 +484,24 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
                     "The SQLite file changed while the Telegram delivery journal was initialized.");
             }
             CreateSchema(connection, transaction);
+            CreatePublicationSchema(connection, transaction);
             SetUserVersion(connection, transaction, SchemaVersion);
             transaction.Commit();
+        }
+        else if (version == 1)
+        {
+            using SqliteTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+            long currentVersion = ReadUserVersion(connection, transaction);
+            if (currentVersion == 1)
+            {
+                ValidateSchema(connection, transaction, includePublication: false);
+                CreatePublicationSchema(connection, transaction);
+                SetUserVersion(connection, transaction, SchemaVersion);
+            }
+            else if (currentVersion != SchemaVersion)
+                throw new InvalidDataException("The delivery schema changed incompatibly during migration.");
+            transaction.Commit();
+            ValidateSchema(connection);
         }
         else if (version != SchemaVersion)
         {
@@ -502,9 +556,10 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
         ) WITHOUT ROWID;
         """);
 
-    private static void ValidateSchema(SqliteConnection connection)
+    private static void ValidateSchema(SqliteConnection connection, SqliteTransaction? transaction = null,
+        bool includePublication = true)
     {
-        (string Table, string[] Columns)[] expected =
+        List<(string Table, string[] Columns)> expected =
         [
             ("telegram_delivery_policy", ["singleton", "max_attempts", "max_age_ticks",
                 "initial_backoff_ticks", "max_backoff_ticks", "lease_duration_ticks",
@@ -517,9 +572,13 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
             ("telegram_delivery_receipts", ["stream_id", "outbox_id", "attempt_number",
                 "receipt_id", "receipt_status", "receipt_json"])
         ];
+        if (includePublication)
+            expected.Add(("telegram_publication_opportunities",
+                ["destination_hash", "opportunity_id", "stream_id", "outbox_id", "signal_id"]));
         foreach ((string table, string[] columns) in expected)
         {
             using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = $"PRAGMA table_info({table});";
             using SqliteDataReader reader = command.ExecuteReader();
             List<string> actual = [];
@@ -535,6 +594,7 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
         }
 
         using SqliteCommand tablesCommand = connection.CreateCommand();
+        tablesCommand.Transaction = transaction;
         tablesCommand.CommandText = """
             SELECT name FROM sqlite_master
             WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
@@ -675,6 +735,26 @@ public sealed class SqliteSignalOutboxDeliveryStore : IDisposable
             insert.Parameters.AddWithValue("$created_at_ticks", ToTicks(createdAt));
             insert.Parameters.AddWithValue("$expires_at_ticks", ToTicks(expiresAt));
             insert.ExecuteNonQuery();
+        }
+    }
+
+    private static void SuppressResearchEvents(SqliteConnection connection,
+        SqliteTransaction transaction, string streamId,
+        IEnumerable<SignalJournalOutboxItem> outbox)
+    {
+        foreach (SignalJournalOutboxItem item in outbox)
+        {
+            if (item.ScenarioEvent.Kind is not (SignalScenarioEventKind.Continued
+                or SignalScenarioEventKind.OverlapLinked))
+            {
+                continue;
+            }
+            DeliveryRow? row = FindDelivery(connection, transaction, streamId, item.OutboxId);
+            if (row?.Status is SignalOutboxDeliveryStatus.Pending or SignalOutboxDeliveryStatus.Leased)
+            {
+                SetTerminalState(connection, transaction, streamId, item.OutboxId,
+                    SignalOutboxDeliveryStatus.Suppressed, "research-event-not-a-new-signal", null);
+            }
         }
     }
 

@@ -132,6 +132,30 @@ or author-verified equivalence. The two profiles have independent journals.
 The profile and its research-only exit assumptions are described in
 [operations](docs/architecture/operations.md#hourly-donchian-flow-research-profile).
 
+## Qualified signal research
+
+Baseline profiles above remain versioned controls. The independent structural
+revision is isolated; it does not inherit Demo permits or replace active services.
+No qualified scenario is a normal result.
+
+```powershell
+& $dotnet $app signal-only quality-replay `
+  --request .\signal-quality.retrospective.example.json `
+  --output .\artifacts\signal-quality-retrospective-new
+```
+
+This bounded public-only command verifies official archive checksums, freezes
+entry/exit trials and validation/OOS inputs before causal replay, and exports
+comparisons plus saved Core-evidence charts. It sends no messages or orders.
+Gross OHLC price-reference observations are not net executed PnL; missing
+costs, liquidity, venue rules or approved admission remain `UNKNOWN`.
+See [research operation and artifacts](docs/architecture/operations.md#frozen-retrospective-research).
+
+The completed seven-window descriptive study covers 432 available cells and
+31,369 observations; improvement and net profitability are **not established**.
+See [actual comparisons and remaining gates](docs/research/SIGNAL_QUALITY_AUDIT.md#completed-retrospective-results).
+Experimental publication/execution remains fail-closed without approved policy/data.
+
 ## Current state
 
 - SDK: .NET 10.0.401, pinned in [`global.json`](global.json); target `net10.0`.

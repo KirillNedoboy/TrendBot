@@ -41,6 +41,21 @@ public static class SignalOnlyCommand
             return SignalOpportunityReportCommand.Run(args, output, error);
         }
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "quality-study")
+        {
+            return SignalQualityStudyCommand.Run(args, output, error, cancellationToken);
+        }
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "quality-telegram")
+        {
+            return await SignalQualityTelegramCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "quality-replay")
+        {
+            return await SignalRetrospectiveCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+        }
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

@@ -5,7 +5,8 @@ namespace TradingBot.Core;
 public enum SignalScenarioInputKind
 {
     Confirm,
-    Invalidate
+    Invalidate,
+    Observe
 }
 
 public enum SignalScenarioEpisodeState
@@ -82,9 +83,12 @@ public sealed record SignalScenarioRearmPolicy
 
     public bool RequiresNewAnchor { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IndependentStructuralAnchors { get; }
+
     [JsonConstructor]
     public SignalScenarioRearmPolicy(int formatVersion, string policyVersion,
-        TimeSpan? minimumAfterTerminal, bool requiresNewAnchor)
+        TimeSpan? minimumAfterTerminal, bool requiresNewAnchor, bool independentStructuralAnchors = false)
     {
         if (formatVersion != CurrentFormatVersion)
         {
@@ -103,6 +107,7 @@ public sealed record SignalScenarioRearmPolicy
         PolicyVersion = policyVersion;
         MinimumAfterTerminal = minimumAfterTerminal;
         RequiresNewAnchor = requiresNewAnchor;
+        IndependentStructuralAnchors = independentStructuralAnchors;
     }
 }
 
@@ -325,7 +330,7 @@ public sealed record SignalScenarioInput
                     nameof(anchor));
             }
         }
-        else
+        else if (kind == SignalScenarioInputKind.Invalidate)
         {
             if (anchor is not null)
             {
@@ -336,6 +341,10 @@ public sealed record SignalScenarioInput
 
             SignalContractHash.RequireSha256(targetSignalId!, nameof(targetSignalId));
             ContractGuard.RequireText(reasonCode!, nameof(reasonCode));
+        }
+        else if (anchor is not null || targetSignalId is not null || reasonCode is not null)
+        {
+            throw new ArgumentException("Observation input cannot confirm or invalidate a setup.");
         }
 
         SignalContractHash.RequireSha256(inputHash, nameof(inputHash));
@@ -372,6 +381,11 @@ public sealed record SignalScenarioInput
         UtcTimestamp availabilityTime, long stableSequence) => Create(streamId,
             eventId, SignalScenarioInputKind.Invalidate, null, targetSignalId,
             reasonCode, eventTime, availabilityTime, stableSequence);
+
+    public static SignalScenarioInput Observe(string streamId, string eventId,
+        UtcTimestamp eventTime, UtcTimestamp availabilityTime, long stableSequence) =>
+        Create(streamId, eventId, SignalScenarioInputKind.Observe, null, null, null,
+            eventTime, availabilityTime, stableSequence);
 
     private static SignalScenarioInput Create(string streamId, string eventId,
         SignalScenarioInputKind kind, SignalScenarioAnchor? anchor,

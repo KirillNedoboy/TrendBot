@@ -261,6 +261,49 @@ public sealed class SignalScenarioProjectionTests
             SignalScenarioProjectionSnapshot>(altered.ToJsonString()));
     }
 
+    [Fact]
+    public void NoSetupObservationExpiresOnceAndSurvivesRestartWithoutRearming()
+    {
+        SignalScenarioProjectionEngine engine = new(Policies(lifetime: TimeSpan.FromMinutes(5)));
+        SignalScenarioProjectionSnapshot created = engine.Apply(engine.CreateInitialSnapshot(),
+            Confirm("confirmed", Anchor("structural-anchor"), 10, 10)).NextSnapshot;
+        SignalScenarioInput observation = SignalScenarioInput.Observe("public", "no-setup",
+            AtMinute(15), AtMinute(15), 11);
+        SignalScenarioProjectionSnapshot restored =
+            CoreJsonSerializer.Deserialize<SignalScenarioProjectionSnapshot>(
+                CoreJsonSerializer.Serialize(created));
+        SignalScenarioProjectionTransition expiry = engine.Apply(restored, observation);
+
+        Assert.Equal(SignalScenarioEpisodeState.Expired, Assert.Single(expiry.NextSnapshot.Episodes).State);
+        Assert.Equal(SignalScenarioEventKind.Expired, Assert.Single(expiry.EmittedEvents).Kind);
+        Assert.Equal(CoreJsonSerializer.Serialize(engine.Apply(created, observation).NextSnapshot),
+            CoreJsonSerializer.Serialize(expiry.NextSnapshot));
+        SignalScenarioProjectionSnapshot reopened =
+            CoreJsonSerializer.Deserialize<SignalScenarioProjectionSnapshot>(
+                CoreJsonSerializer.Serialize(expiry.NextSnapshot));
+        Assert.Equal(SignalScenarioTransitionStatus.Duplicate, engine.Apply(reopened, observation).Status);
+        Assert.Empty(engine.Apply(reopened, SignalScenarioInput.Observe("public", "still-no-setup",
+            AtMinute(16), AtMinute(16), 12)).EmittedEvents);
+        Assert.Equal(SignalScenarioTransitionStatus.Rejected, engine.Apply(reopened,
+            Confirm("same-opportunity", Anchor("structural-anchor"), 16, 12)).Status);
+    }
+
+    [Fact]
+    public void ExplicitIndependentAnchorPolicyKeepsDistinctOpportunitiesAndDeduplicatesEachAfterRestart()
+    {
+        SignalScenarioPolicySet original = Policies();
+        SignalScenarioPolicySet independent = new(1, original.Expiry,
+            new(1, "independent-structural-anchor-fixture-v1", TimeSpan.Zero, true, true), original.Invalidation);
+        SignalScenarioProjectionEngine engine = new(independent);
+        SignalScenarioProjectionTransition first = engine.Apply(engine.CreateInitialSnapshot(), Confirm("first", Anchor("anchor-a"), 2, 2));
+        SignalScenarioProjectionTransition next = engine.Apply(first.NextSnapshot, Confirm("second", Anchor("anchor-b"), 3, 3));
+        Assert.Equal(SignalScenarioEventKind.AlertCreated, Assert.Single(next.EmittedEvents).Kind);
+        Assert.Equal(2, next.NextSnapshot.Episodes.Count);
+        SignalScenarioProjectionSnapshot reopened = CoreJsonSerializer.Deserialize<SignalScenarioProjectionSnapshot>(CoreJsonSerializer.Serialize(next.NextSnapshot));
+        Assert.Equal(SignalScenarioTransitionStatus.Continued, engine.Apply(reopened, Confirm("third", Anchor("anchor-a"), 4, 4)).Status);
+        Assert.False(original.Rearm!.IndependentStructuralAnchors);
+    }
+
     private static SignalScenarioPolicySet Policies(TimeSpan? lifetime = null,
         TimeSpan? rearmDelay = null, bool cancelOnExplicitInvalidation = true,
         bool cancelOnOppositeDirection = true) => new(

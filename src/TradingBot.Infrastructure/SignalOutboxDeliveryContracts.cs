@@ -11,7 +11,8 @@ public enum SignalOutboxDeliveryStatus
     UnknownDelivery,
     PermanentFailure,
     RetryExhausted,
-    Expired
+    Expired,
+    Suppressed
 }
 
 public enum SignalOutboxFailureKind

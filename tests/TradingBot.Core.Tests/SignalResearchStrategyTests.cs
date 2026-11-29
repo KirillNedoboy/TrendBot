@@ -25,6 +25,8 @@ public sealed class SignalResearchStrategyTests
                 && item.Direction == (shortDirection ? Direction.Short : Direction.Long));
         Assert.Equal(bars[1].Bar.EventId, candidate.AnchorBar.Bar.EventId);
         Assert.Equal(bars[^1].Bar.EventId, candidate.SignalBar.Bar.EventId);
+        Assert.Equal(bars[4], candidate.SetupDetectionBar);
+        Assert.NotEqual(candidate.AnchorBar.Bar.EventId, candidate.SetupDetectionBar.Bar.EventId);
     }
 
     [Fact]
@@ -104,6 +106,8 @@ public sealed class SignalResearchStrategyTests
                 && item.Direction == (shortDirection ? Direction.Short : Direction.Long));
         Assert.Equal(bars[1].Bar.EventId, candidate.AnchorBar.Bar.EventId);
         Assert.Equal(bars[^1].Bar.EventId, candidate.SignalBar.Bar.EventId);
+        Assert.Equal(bars[4], candidate.SetupDetectionBar);
+        Assert.True(candidate.SetupDetectionBar.ClosedValueAvailableAt.Value < candidate.SignalBar.ClosedValueAvailableAt.Value);
     }
 
     [Fact]
@@ -163,6 +167,19 @@ public sealed class SignalResearchStrategyTests
         }
         Assert.InRange(value, expected - 0.00001m, expected + 0.00001m);
         Assert.DoesNotContain(evaluation.Candidates, item => item.Family != family);
+        ImmutableValueList<SignalIndicatorPoint> trace = SignalResearchStrategyEvaluator.TraceIndicators(Context(bars), policy, family, out SignalResearchStrategyCandidate? traced);
+        Assert.Equal(bars[family == SetupType.FlowRsiRecovery ? 2 : 1], candidate.SetupDetectionBar);
+        Assert.Equal(candidate, traced);
+        Assert.Equal(value, trace[^1].Value);
+        Assert.Equal(bars[^1].Bar.EventId, trace[^1].SourceEventId);
+        ScreenerBar[] earlyMetadata = bars.Select(bar => new ScreenerBar(bar.SourceId, bar.Bar, bar.QuoteVolume,
+            bar.Bar.OpenTime, bar.Bar.OpenTime, bar.StableSequence)).ToArray();
+        ImmutableValueList<SignalIndicatorPoint> earlyTrace = SignalResearchStrategyEvaluator.TraceIndicators(Context(earlyMetadata), policy, family,
+            out SignalResearchStrategyCandidate? earlyCandidate);
+        Assert.NotNull(earlyCandidate);
+        Assert.True(earlyCandidate.SetupDetectionBar.ClosedValueAvailableAt.Value >= earlyCandidate.SetupDetectionBar.CloseTime.Value);
+        Assert.Equal(value, earlyTrace[^1].Value);
+        Assert.All(earlyTrace, point => Assert.True(point.AvailableAt.Value >= point.ClosedAt.Value));
     }
 
     [Fact]
@@ -209,6 +226,7 @@ public sealed class SignalResearchStrategyTests
             item => item.Family == SetupType.VolatilityCompressionExpansion);
         Assert.Equal(Direction.Long, candidate.Direction);
         Assert.Equal(bars[4].Bar.EventId, candidate.AnchorBar.Bar.EventId);
+        Assert.Equal(bars[4], candidate.SetupDetectionBar);
     }
 
     [Fact]

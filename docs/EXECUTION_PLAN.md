@@ -825,6 +825,49 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
 - Tasks: `P15-M03-T001` SR-01.1 profile; `P15-M03-T002` SR-01.2 signal contracts; `P15-M03-T003` SR-01.3 scenario lifecycle; `P15-M03-T004` SR-02.1 close-aware replay; `P15-M03-T005` SR-02.2 timeframe identity; `P15-M03-T006` SR-02.3 public feed; `P15-M03-T007` SR-02.4 intake recovery; `P15-M03-T008` SR-02.5 coverage; `P15-M03-T009` SR-03.1 passive setup projection; `P15-M03-T010` SR-03.2 atomic signal persistence; `P15-M03-T011` SR-03.3 public composition root; `P15-M03-T012` SR-04.1 JSON/console; `P15-M03-T013` SR-04.2 durable Telegram; `P15-M03-T014` SR-04.3 delivery proof; `P15-M03-T015` SR-05.1 frozen study; `P15-M03-T016` SR-05.2 outcomes; `P15-M03-T017` SR-05.3 opportunity report; `P15-M03-T018` SR-06.1 run envelope; `P15-M03-T019` SR-06.2 prospective parity; `P15-M03-T020` SR-08.1 baseline checks; `P15-M03-T021` SR-08.2 handoff; `P15-M03-T022` SR-07.1 controls; `P15-M03-T023` SR-07.2 R1; `P15-M03-T024` SR-07.3 R2; `P15-M03-T025` SR-07.4 Flow formulas; `P15-M03-T026` SR-07.5 Flow timing; `P15-M03-T027` SR-07.6 timeframe studies; `P15-M03-T028` SR-07.7 OB/POC; `P15-M03-T029` SR-07.8 Lane B/C; `P15-M03-T030` SR-07.9 S6; `P15-M03-T031` SR-07.10 routing/ML.
 
 
+### P15-M04 — Qualified signal research revision
+
+- Scope: the full 2026-11-28 request, source audit and baseline fingerprints in
+  `research/SIGNAL_QUALITY_AUDIT.md`; no active Demo/deployment mutation.
+- `P15-M04-T001`: source audit, baseline and registered dependency/rollback plan.
+- `P15-M04-T002`: durable lifecycle observation/expiry and publication semantics.
+- `P15-M04-T003`: causal local/HTF structure, precise BOS/CHoCH, shadow regimes.
+- `P15-M04-T004`: structural plans, tick/venue/risk/cost validation and unknown
+  policy execution isolation; no invented profitable thresholds.
+- `P15-M04-T005`: independent strategy versions and frozen comparative research,
+  including all ten Donchian dimensions and separate Flow recovery contexts.
+- `P15-M04-T006`: evidence-based asynchronous chart export and compact typed
+  notifications, preserving independent research and ambiguous-delivery state.
+- `P15-M04-T007`: targeted end-to-end regression/replay/build/smoke and operator
+  handoff; statistical Unknown is distinct from software acceptance.
+- `P15-M04-T008`: export the exact Core setup-detection event independently from
+  anchor and confirmation, with explicit reconstructed-clock provenance and
+  causal validation; no baseline formula or execution grant change.
+- `P15-M04-T009`: preserve directional close quality, candle/reference/invalidation/
+  obstacle ATR distances as causal observations, without adding admission thresholds.
+- `P15-M04-T010`: atomic structural-anchor publication deduplication across
+  independently retained family/TF records, shared delivery state and recovery.
+- `P15-M04-T011`: independently evaluated revised family/Donchian entry and
+  fixed/partial/trailing/reverse-channel exit experiments; no baseline overwrite.
+- `P15-M04-T012`: checksum-verified retrospective archive capture, predeclared
+  splits/trials, frozen replay and descriptive per-period/TF/symbol/regime reports.
+- `P15-M04-T013`: remove repeated causal ATR and full-history hashing/serialization,
+  verify unchanged baseline outputs on bounded vectors, and resume identical
+  frozen studies with an explicit computation amendment and retained OOS views.
+- `P15-M04-T014`: separately predeclare untouched confirmation data, verified
+  regime coverage and research-approved net economics/venue/account criteria;
+  current descriptive results do not supply missing thresholds or execution grants.
+- `P15-M04-T015`: verify existing fail-closed account/venue and explicit exit
+  semantics, known-cost/unknown-account statistic branches, and bounded Core
+  width diagnostics in the already viewed range windows; no threshold tuning.
+- Rollback: retain baseline formula/config identities and stores; use new
+  research identities/directories. Stop only the isolated research process.
+  Never reset historical journals or automatically migrate a live strategy.
+- Required evidence: duplicate/new anchor/restart/expiry/invalidation, open and
+  delayed HTF/pivots/gaps, invalid/near targets, net economics/tick symmetry,
+  intrabar ambiguity, overlap/conflict, deterministic replay/chart and no Demo
+  effects. Frozen OOS and promotion criteria are never synthesized from tests.
+
 ## Phase 16 — Paper/Test Environment
 
 ### P16-M01 — Local paper simulation

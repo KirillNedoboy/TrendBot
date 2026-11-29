@@ -5,7 +5,8 @@ public static partial class SignalResearchStrategyEvaluator
     private static void EvaluateWavesAndCompression(ScreenerBar[] bars,
         PriceContextFeatureConfiguration configuration, SignalResearchStrategyPolicy policy,
         bool stochasticEnabled, bool rsiEnabled, bool atrEnabled, bool compressionEnabled,
-        List<SignalResearchStrategyCandidate> candidates, List<string> unknown)
+        List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
+        List<SignalIndicatorPoint>? trace = null)
     {
         int period = policy.FlowLookbackBars;
         int[] highs = new int[bars.Length];
@@ -97,6 +98,13 @@ public static partial class SignalResearchStrategyEvaluator
                 atr.Observe(atrRaw, bar, current, policy,
                     SetupType.FlowAtrRecovery, "flow-atr-recovery-v1", candidates);
             }
+            if (trace is not null)
+            {
+                decimal? observed = stochasticEnabled ? stochastic.LastValue : rsiEnabled ? rsi.LastValue : atr.LastValue;
+                string name = stochasticEnabled ? "Flow Stochastic" : rsiEnabled ? "Flow RSI" : "Flow ATR";
+                trace.Add(new SignalIndicatorPoint(name, bar.Bar.EventId, bar.CloseTime,
+                    bar.ClosedValueAvailableAt, bar.StableSequence, observed));
+            }
             if (compressionConfigured)
             {
                 decimal? centerValue = center.Add(close);
@@ -161,7 +169,7 @@ public static partial class SignalResearchStrategyEvaluator
         {
             candidates.Add(Candidate(SetupType.VolatilityCompressionExpansion, direction.Value,
                 "volatility-compression-expansion-v1", anchor, signal,
-                compressedWidth, anchor.Bar.EventId, "compressed-width", currentWidth));
+                compressedWidth, anchor, "compressed-width", currentWidth));
         }
     }
 
@@ -172,6 +180,7 @@ public static partial class SignalResearchStrategyEvaluator
         private int _count;
         private decimal _sum;
         private decimal _value;
+        public readonly decimal Value => _value;
 
         public decimal? Add(decimal value)
         {
@@ -199,6 +208,7 @@ public static partial class SignalResearchStrategyEvaluator
         private ScreenerBar? _longAnchor;
         private ScreenerBar? _shortAnchor;
         public bool IsReady { get; private set; }
+        public readonly decimal? LastValue => IsReady ? _smooth.Value : null;
 
         public void Observe(decimal? raw, ScreenerBar bar, bool current,
             SignalResearchStrategyPolicy policy, SetupType family, string version,
@@ -227,7 +237,7 @@ public static partial class SignalResearchStrategyEvaluator
                 if (current && wave < policy.FlowUpperExtreme)
                 {
                     candidates.Add(Candidate(family, Direction.Long, version,
-                        _longAnchor, bar, policy.FlowLowerExtreme, _longAnchor.Bar.EventId,
+                        _longAnchor, bar, policy.FlowLowerExtreme, _longAnchor,
                         "extreme", wave.Value));
                 }
                 _longAnchor = null;
@@ -241,7 +251,7 @@ public static partial class SignalResearchStrategyEvaluator
                 if (current && wave > policy.FlowLowerExtreme)
                 {
                     candidates.Add(Candidate(family, Direction.Short, version,
-                        _shortAnchor, bar, policy.FlowUpperExtreme, _shortAnchor.Bar.EventId,
+                        _shortAnchor, bar, policy.FlowUpperExtreme, _shortAnchor,
                         "extreme", wave.Value));
                 }
                 _shortAnchor = null;

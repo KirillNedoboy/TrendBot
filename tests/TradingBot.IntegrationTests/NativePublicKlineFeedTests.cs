@@ -1148,6 +1148,107 @@ public sealed class NativePublicKlineFeedTests
             persisted.Signal.Identity.SetupEventId);
         Assert.Equal(triggerEventId, persisted.Signal.ReferencePrice.EventId);
         Assert.Equal(SignalEvidenceState.Complete, persisted.Evidence.State);
+        if (laneMode == "legacy")
+        {
+            using TemporaryLedger configPath = new();
+            using TemporaryLedger policyPath = new();
+            SignalOnlyConfiguration config = new(["BTCUSDT"], inputDatabase.Path, journalDatabase.Path, profile, CreateScenarioPolicies());
+            File.WriteAllText(configPath.Path, config.ToJson());
+            SignalEconomicsPolicy economics = new("fixture-unapproved", false, null, null, null,
+                null, null, null, null, null, null, FundingCostApplicability.Unknown, null, null);
+            SignalQualityStudyPolicy policy = new(1, "isolated-shadow-research", "fixture-study",
+                new("fixture-unknown-regime", null, null), economics,
+                new Dictionary<string, ResearchVenueRules>(StringComparer.Ordinal) { ["BTCUSDT"] = new("BINANCE_USDM", 0.1m) },
+                new([new("structural-fixture-v1", SignalQualityHypothesis.StructuralPlan),
+                    new("donchian-not-applicable", SignalQualityHypothesis.DonchianCloseConfirmation),
+                    new("flow-not-applicable", SignalQualityHypothesis.FlowTrendPullback)]), 10, 1000);
+            File.WriteAllText(policyPath.Path, CoreJsonSerializer.Serialize(policy));
+            string destination = configPath.Path + ".quality";
+            string[] arguments = ["signal-only", "quality-study", "--config", configPath.Path,
+                "--policy", policyPath.Path, "--output", destination];
+            string before = CoreJsonSerializer.Serialize(snapshot);
+            try
+            {
+                using StringWriter studyOutput = new(), studyError = new();
+                Assert.Equal(0, await SignalOnlyCommand.RunAsync(arguments, studyOutput, studyError,
+                    TestContext.Current.CancellationToken));
+                Assert.Empty(studyError.ToString());
+                SignalQualityStudySummary summary = CoreJsonSerializer.Deserialize<SignalQualityStudySummary>(studyOutput.ToString().Trim());
+                Assert.Equal(1, summary.BaselineUniqueSignals);
+                Assert.Equal(1, summary.Decisions);
+                Assert.Equal(0, summary.Ready);
+                Assert.False(summary.AutomaticExecutionAllowed);
+                SignalQualityCell cell = Assert.Single(summary.Cells);
+                Assert.Equal(SetupType.CenterRetest, cell.Family);
+                Assert.Equal("15m", cell.SetupTimeframe);
+                Assert.Equal("structural-fixture-v1", cell.Variant);
+                using StringWriter previewOutput = new(), previewError = new();
+                string previewState = configPath.Path + ".publication.sqlite";
+                Assert.Equal(0, await SignalOnlyCommand.RunAsync(
+                    ["signal-only", "quality-telegram", "--config", configPath.Path, "--study", destination,
+                     "--variant", "structural-fixture-v1", "--delivery-state", previewState, "--symbol", "BTCUSDT",
+                     "--timeframe", "15m", "--family", "CenterRetest", "--dry-run"],
+                    previewOutput, previewError, TestContext.Current.CancellationToken));
+                using JsonDocument preview = JsonDocument.Parse(previewOutput.ToString());
+                Assert.Equal(0, preview.RootElement.GetProperty("eligible").GetInt32());
+                Assert.False(preview.RootElement.GetProperty("credentialsRead").GetBoolean());
+                Assert.Equal(0, preview.RootElement.GetProperty("sent").GetInt32());
+                Assert.False(File.Exists(previewState));
+                using TemporaryLedger differentConfig = new();
+                System.Text.Json.Nodes.JsonNode changed = System.Text.Json.Nodes.JsonNode.Parse(config.ToJson())!;
+                System.Text.Json.Nodes.JsonNode indicators = changed["profile"]!["indicators"]!;
+                indicators["channelWidthMultiplier"] = indicators["channelWidthMultiplier"]!.GetValue<decimal>() + 1m;
+                File.WriteAllText(differentConfig.Path, changed.ToJsonString());
+                string incompatibleOutput = destination + ".incompatible";
+                using StringWriter incompatibleLog = new(), incompatibleError = new();
+                Assert.Equal(1, await SignalOnlyCommand.RunAsync(
+                    ["signal-only", "quality-study", "--config", differentConfig.Path, "--policy", policyPath.Path, "--output", incompatibleOutput],
+                    incompatibleLog, incompatibleError, TestContext.Current.CancellationToken));
+                Assert.False(Directory.Exists(incompatibleOutput));
+                string artifact = Assert.Single(Directory.GetFiles(destination, "*.json"),
+                    path => !path.EndsWith("study.json", StringComparison.Ordinal));
+                SignalQualityDecision decision = CoreJsonSerializer.Deserialize<SignalQualityDecision>(File.ReadAllText(artifact));
+                Assert.Equal(persisted.Signal.RecordHash, decision.Evidence.Baseline.RecordHash);
+                Assert.Equal(persisted.Evidence.Provenance.DecisionCut, decision.Evidence.Local.Timeline.Cursor);
+                Assert.Equal(triggerEventId, decision.Evidence.Local.Timeline.Frames[^1].Bar.Bar.EventId);
+                Assert.False(decision.AutomaticExecutionAllowed);
+                SignalSetupDetection detection = Assert.IsType<SignalSetupDetection>(decision.Evidence.SetupDetection);
+                Assert.Equal(triggerEventId, detection.SourceEventId);
+                Assert.Equal(evaluation.Input.SetupBars[^1].ClosedValueAvailableAt, detection.AvailableAt);
+                Assert.Equal("causal-core-replay", detection.ClockBasis);
+                Assert.NotEqual(persisted.Signal.Identity.SetupEventId, detection.SourceEventId);
+                Assert.Throws<ArgumentException>(() => SignalQualityDecision.Create(decision.Evidence with
+                {
+                    SetupDetection = detection with { AvailableAt = new UtcTimestamp(detection.AvailableAt.Value.AddHours(1)) }
+                }));
+                Assert.Throws<JsonException>(() => CoreJsonSerializer.Deserialize<SignalRecord>(File.ReadAllText(artifact)));
+                System.Xml.Linq.XDocument svg = System.Xml.Linq.XDocument.Load(Path.ChangeExtension(artifact, ".svg"));
+                Assert.Equal("111", Assert.Single(svg.Descendants(), element =>
+                    (string?)element.Attribute("data-type") == "Entry").Attribute("data-price")!.Value);
+                Assert.Equal(detection.AvailableAt.Value,
+                    DateTimeOffset.Parse(Assert.Single(svg.Descendants(), element =>
+                        (string?)element.Attribute("data-type") == "setup detected (Core replay)").Attribute("data-available-at")!.Value,
+                        System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Equal(before, CoreJsonSerializer.Serialize(journal.Read("binance-usdm-native-kline:BTCUSDT")));
+                studyOutput.GetStringBuilder().Clear();
+                Assert.Equal(0, await SignalOnlyCommand.RunAsync(arguments, studyOutput, studyError,
+                    TestContext.Current.CancellationToken));
+                Assert.Equal(summary.DecisionHashes, CoreJsonSerializer.Deserialize<SignalQualityStudySummary>(studyOutput.ToString().Trim()).DecisionHashes);
+                using SqliteNativeBarInputLedger readOnly = SqliteNativeBarInputLedger.OpenReadOnly(inputDatabase.Path);
+                NativeBarInputLedgerSnapshot boundedInput = readOnly.ReadBounded(feed.StreamId, 1000);
+                Assert.Throws<InvalidDataException>(() => readOnly.ReadBounded(feed.StreamId, boundedInput.Receipts.Count - 1));
+                NativeBarInputLedgerReceipt original = boundedInput.Receipts[0];
+                Assert.Throws<InvalidOperationException>(() => readOnly.Append(feed.StreamId, original));
+                File.AppendAllText(artifact, "tampered");
+                using StringWriter tamperedOutput = new(), tamperedError = new();
+                Assert.Equal(1, await SignalOnlyCommand.RunAsync(arguments, tamperedOutput, tamperedError,
+                    TestContext.Current.CancellationToken));
+            }
+            finally
+            {
+                if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            }
+        }
         if (laneMode == "confirmed")
         {
             Assert.Equal(SignalEvidenceRecord.MultiLaneFormatVersion, persisted.Evidence.FormatVersion);

@@ -347,6 +347,16 @@ public sealed record ScreenerBar : ScreenerCausalObservation
     [JsonIgnore]
     public Price Close => Bar.Close;
 
+    [JsonIgnore]
+    public UtcTimestamp ClosedValueAvailableAt
+    {
+        get
+        {
+            UtcTimestamp available = AvailabilityTime.Value >= CloseTime.Value ? AvailabilityTime : CloseTime;
+            return available.Value >= EventTime.Value ? available : EventTime;
+        }
+    }
+
     public ScreenerBar(string sourceId, Bar bar, decimal quoteVolume,
         UtcTimestamp receiveTime, UtcTimestamp availabilityTime, long stableSequence)
         : this(sourceId, bar, quoteVolume, receiveTime, availabilityTime, stableSequence, true)

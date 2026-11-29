@@ -217,6 +217,7 @@ public sealed record SignalProvenance
     public const int CurrentFormatVersion = 1;
     public const int MultiTimeframeFormatVersion = 2;
     public const int SetupOnlyFormatVersion = 3;
+    public const int HtfDonchianFormatVersion = 4;
 
     public int FormatVersion { get; }
 
@@ -236,7 +237,7 @@ public sealed record SignalProvenance
         CausalEventCursor higherTimeframeCut,
         ImmutableValueList<SignalInputReference> inputReferences)
     {
-        if (formatVersion is not (CurrentFormatVersion or MultiTimeframeFormatVersion or SetupOnlyFormatVersion))
+        if (formatVersion is not (CurrentFormatVersion or MultiTimeframeFormatVersion or SetupOnlyFormatVersion or HtfDonchianFormatVersion))
         {
             throw new ArgumentOutOfRangeException(nameof(formatVersion), formatVersion,
                 "The signal provenance format version is unsupported.");
@@ -312,7 +313,8 @@ public sealed record SignalProvenance
             || formatVersion != SetupOnlyFormatVersion
                 && (PublicSignalTimeframes.ContextForSetup(setupTimeframe) != contextTimeframe
                     || formatVersion == CurrentFormatVersion
-                        && (setupTimeframe != "15m" || contextTimeframe != "1h")))
+                        && (setupTimeframe != "15m" || contextTimeframe != "1h"))
+            || formatVersion == HtfDonchianFormatVersion && setupTimeframe is not ("30m" or "1h"))
         {
             throw new ArgumentException("The setup and context timeframes are inconsistent.",
                 nameof(inputReferences));
@@ -341,6 +343,12 @@ public sealed record SignalProvenance
         return new SignalProvenance(version, profileVersion, profileConfigurationHash,
             decisionCut, higherTimeframeCut, references);
     }
+
+    public static SignalProvenance CreateWithHtfDonchian(string profileVersion,
+        string profileConfigurationHash, CausalEventCursor decisionCut,
+        CausalEventCursor higherTimeframeCut, IEnumerable<SignalInputReference> inputReferences) =>
+        new(HtfDonchianFormatVersion, profileVersion, profileConfigurationHash,
+            decisionCut, higherTimeframeCut, new(inputReferences));
 
     private static bool IsEligible(SignalInputReference reference,
         CausalEventCursor cut) =>
@@ -474,7 +482,7 @@ public sealed record SignalEvidenceRecord
         if (!StringComparer.Ordinal.Equals(SignalId, identity.SignalId)
             || !StringComparer.Ordinal.Equals(identity.ProfileVersion,
                 Provenance.ProfileVersion)
-            || (Provenance.FormatVersion == SignalProvenance.SetupOnlyFormatVersion)
+            || (Provenance.FormatVersion is SignalProvenance.SetupOnlyFormatVersion or SignalProvenance.HtfDonchianFormatVersion)
                 != (identity.Family == SetupType.DonchianFlowBreakout)
             || Provenance.InputReferences.Any(reference =>
                 reference.Role == SignalInputRole.Setup

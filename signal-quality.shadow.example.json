@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "mode": "isolated-shadow-research",
+  "studyVersion": "signal-quality-candidate-study-v1",
+  "regime": {
+    "version": "market-regime-shadow-unapproved-v1",
+    "lookbackBars": null,
+    "confirmationBars": null
+  },
+  "economics": {
+    "version": "net-economics-unapproved-v1",
+    "researchApproved": false,
+    "minimumNetPotentialPercent": null,
+    "minimumNetRiskReward": null,
+    "maximumRiskDistancePercent": null,
+    "entryFeePercent": null,
+    "exitFeePercent": null,
+    "roundTripSpreadPercent": null,
+    "entrySlippagePercent": null,
+    "targetExitSlippagePercent": null,
+    "stopExitSlippagePercent": null,
+    "fundingApplicability": "unknown",
+    "targetFundingCostPercent": null,
+    "stopFundingCostPercent": null
+  },
+  "venueRules": {},
+  "variants": [
+    { "version": "structural-plan-shadow-v1", "hypothesis": "structuralPlan" },
+    { "version": "flow-trend-pullback-shadow-v1", "hypothesis": "flowTrendPullback" },
+    { "version": "flow-countertrend-reversal-shadow-v1", "hypothesis": "flowCounterTrendReversal" },
+    { "version": "donchian-close-confirmation-shadow-v1", "hypothesis": "donchianCloseConfirmation" }
+  ],
+  "maximumDecisions": 2000,
+  "maximumReceipts": 5000
+}

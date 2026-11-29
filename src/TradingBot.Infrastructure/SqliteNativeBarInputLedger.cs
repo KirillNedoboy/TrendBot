@@ -45,13 +45,15 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
     private readonly string _databasePath;
     private readonly int _commandTimeoutSeconds;
     private readonly long? _maximumDatabaseBytes;
+    private readonly bool _readOnly;
 
     private SqliteNativeBarInputLedger(string databasePath, int commandTimeoutSeconds,
-        long? maximumDatabaseBytes)
+        long? maximumDatabaseBytes, bool readOnly = false)
     {
         _databasePath = databasePath;
         _commandTimeoutSeconds = commandTimeoutSeconds;
         _maximumDatabaseBytes = maximumDatabaseBytes;
+        _readOnly = readOnly;
     }
 
     public static SqliteNativeBarInputLedger Open(string databasePath,
@@ -81,16 +83,41 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
         return new SqliteNativeBarInputLedger(fullPath, commandTimeoutSeconds, maximumDatabaseBytes);
     }
 
+    public static SqliteNativeBarInputLedger OpenReadOnly(string databasePath,
+        int commandTimeoutSeconds = 30)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commandTimeoutSeconds);
+        string fullPath = Path.GetFullPath(databasePath);
+        if (!File.Exists(fullPath)) throw new FileNotFoundException("The native ledger does not exist.", fullPath);
+        using SqliteConnection connection = OpenRawConnection(fullPath, commandTimeoutSeconds, SqliteOpenMode.ReadOnly);
+        connection.Open();
+        if (ReadUserVersion(connection) != SchemaVersion)
+            throw new InvalidDataException("Unsupported native ledger schema.");
+        ValidateSchema(connection);
+        return new(fullPath, commandTimeoutSeconds, null, readOnly: true);
+    }
+
     /// <summary>Reads and validates the complete append-only stream snapshot.</summary>
-    public NativeBarInputLedgerSnapshot Read(string streamId)
+    public NativeBarInputLedgerSnapshot Read(string streamId) => ReadCore(streamId, null);
+
+    public NativeBarInputLedgerSnapshot ReadBounded(string streamId, int maximumReceipts)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumReceipts);
+        return ReadCore(streamId, maximumReceipts);
+    }
+
+    private NativeBarInputLedgerSnapshot ReadCore(string streamId, int? maximumReceipts)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
         using SqliteConnection connection = OpenConnection();
-        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: true);
         NativeBarInputLedgerCheckpoint checkpoint = ReadCheckpoint(connection, transaction,
             streamId);
+        if (maximumReceipts is { } limit && checkpoint.LastIntakeSequence > limit)
+            throw new InvalidDataException("Native receipt bound exceeded.");
         List<NativeBarInputLedgerReceipt> receipts = ReadReceipts(connection, transaction,
-            streamId);
+            streamId, maximumReceipts);
         ValidateSnapshot(checkpoint, receipts);
         transaction.Commit();
         return new NativeBarInputLedgerSnapshot(checkpoint,
@@ -105,6 +132,7 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
         ArgumentNullException.ThrowIfNull(receipt);
+        if (_readOnly) throw new InvalidOperationException("A read-only native ledger cannot accept receipts.");
         ValidateReceipt(receipt);
 
         using SqliteConnection connection = OpenConnection();
@@ -192,12 +220,12 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
     }
 
     private static SqliteConnection OpenRawConnection(string databasePath,
-        int commandTimeoutSeconds)
+        int commandTimeoutSeconds, SqliteOpenMode mode = SqliteOpenMode.ReadWriteCreate)
     {
         SqliteConnectionStringBuilder builder = new()
         {
             DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = mode,
             Pooling = false,
             DefaultTimeout = commandTimeoutSeconds
         };
@@ -207,7 +235,7 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
     private SqliteConnection OpenConnection()
     {
         SqliteConnection connection = OpenRawConnection(_databasePath,
-            _commandTimeoutSeconds);
+            _commandTimeoutSeconds, _readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate);
         try
         {
             connection.Open();
@@ -215,7 +243,7 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
             {
                 SqliteBoundedStorage.Configure(connection, maximum);
             }
-            else
+            else if (!_readOnly)
             {
                 ConfigureDurability(connection);
             }
@@ -390,7 +418,7 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
     }
 
     private static List<NativeBarInputLedgerReceipt> ReadReceipts(
-        SqliteConnection connection, SqliteTransaction transaction, string streamId)
+        SqliteConnection connection, SqliteTransaction transaction, string streamId, int? maximumReceipts = null)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -407,6 +435,8 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
         using SqliteDataReader reader = command.ExecuteReader();
         while (reader.Read())
         {
+            if (maximumReceipts is { } limit && receipts.Count >= limit)
+                throw new InvalidDataException("Native receipt bound exceeded.");
             receipts.Add(ReadReceipt(reader));
         }
 

@@ -6,6 +6,53 @@ This document is the indexed product/system specification for TradingBot. The ve
 
 Build a C#/.NET 10 modular monolith for autonomous, deterministic, multi-lane intraday trading research and eventual execution on Binance USD-M perpetual futures. The system must support one Core decision path for replay, backtest, shadow, paper, limited-live, and production modes, with explicit gates before real orders.
 
+## Signal quality revision — 2026-11-28
+
+The user authorized the staged audit and isolated research implementation in
+`промт.txt`, with a one-request Sol execution exception; permanent model roles
+are unchanged. The [source audit](research/SIGNAL_QUALITY_AUDIT.md) freezes the
+existing five-profile baseline and separates confirmed defects from hypotheses.
+New strategies/configurations/releases inherit no existing Demo execution grant.
+Do not change the active deployment, account settings, protection or journals.
+
+Qualified signals require a causal setup/confirmation, local structure and closed
+HTF context (15m/1h, 30m/1h, 1h/4h), specific tick-valid structural SL/TP,
+invalidation and a versioned cost-aware trade plan. Reject wrong-side or
+insufficient structural targets instead of extending them to a risk multiple.
+Cost estimates distinguish entry/target/stop fees, spread, slippage and applicable
+funding. Net potential is an unlevered price-equivalent return relative to entry,
+not margin/account return or a guaranteed fill. Unknown policies/costs/metadata
+remain Unknown and cannot authorize experimental automatic execution.
+
+Regimes (up/down/range/compression/transition/unknown), volatility and liquidity
+start as per-instrument/timeframe shadow evidence; family/regime mappings are
+research hypotheses, not automatic vetoes. Preserve independent family records,
+but distinguish a new publication from continuations and execution/management/
+closure notices. Existing lifecycle, replay, risk and journal boundaries remain.
+Charts must use saved causal evidence/Core calculations, not visual-only
+indicators or future pivots; export work stays off market ingestion.
+
+Compare independently versioned Donchian, Flow and holding-trend exits on the
+same frozen inputs, retaining rejected/unknown/overlapping opportunities and
+cost/fill ambiguity. Missing multi-regime data or approval thresholds is not
+evidence of improved profitability. Nautilus remains an optional independent
+architecture/checker reference, not a required dependency or language migration.
+
+The user subsequently selected structural-anchor opportunity identity: different
+confirmed structural anchors remain separate opportunities; repeated confirmations
+of one anchor are deduplicated without deleting family/TF research records.
+The user also approved retrospective public Binance OHLCV with modeled close-time
+availability, provided inputs/versions/splits are frozen before evaluation.
+Actual retrieval time, unavailable historical latency/spread/depth, ambiguous
+fills and unknown costs remain explicit. This approval authorizes research data
+collection/comparison, not publication, economic thresholds or execution.
+
+The completed descriptive study and engineering acceptance are distinct from
+promotion. `P15-M04-T014` records the unresolved approved-economic-policy,
+point-in-time cost/fill/venue/account and untouched regime-coverage prerequisites.
+Negative comparisons are retained. Neither fewer signals nor higher conditional
+gross return/win rate supplies an approval threshold or an execution exit policy.
+
 ## Bybit demo execution amendment — 2026-11-20
 
 The user authorized a separate Bybit Demo Trading executor for the selected

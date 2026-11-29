@@ -21,6 +21,14 @@ public sealed class DonchianFlowSignalEvaluatorTests
         Assert.Equal(1.1m, result.VolumeMean);
         Assert.True(result.FastWma > result.SlowWma);
         Assert.True(result.SignalBar!.Close.Value < result.Upper55);
+        ImmutableValueList<SignalIndicatorPoint> trace = DonchianFlowSignalEvaluator.TraceIndicators(bars, Cursor(bars[^1]), Policy);
+        Assert.Equal(result.FastWma, Assert.Single(trace, point => point.Name == "Flow WMA9").Value);
+        Assert.Equal(result.SlowWma, Assert.Single(trace, point => point.Name == "Flow WMA34").Value);
+        ScreenerBar[] earlyMetadata = bars.Select(bar => new ScreenerBar(bar.SourceId, bar.Bar, bar.QuoteVolume,
+            bar.Bar.OpenTime, bar.Bar.OpenTime, bar.StableSequence)).ToArray();
+        ImmutableValueList<SignalIndicatorPoint> earlyTrace = DonchianFlowSignalEvaluator.TraceIndicators(earlyMetadata, Cursor(earlyMetadata[^1]), Policy);
+        Assert.Equal(result.FastWma, Assert.Single(earlyTrace, point => point.Name == "Flow WMA9").Value);
+        Assert.All(earlyTrace, point => Assert.Equal(point.ClosedAt, point.AvailableAt));
     }
 
     [Fact]
@@ -122,6 +130,40 @@ public sealed class DonchianFlowSignalEvaluatorTests
         ScreenerBar[] unsupported = Enumerable.Range(0, 56)
             .Select(index => Bar(index, 100m, 102m, 98m, 101m, 1m, 15)).ToArray();
         Assert.Equal(DonchianFlowSignalState.UnknownQuality, Evaluate(unsupported).State);
+    }
+
+    [Fact]
+    public void ResearchAxesKeepLegacyFormulaAndDistinguishWickCloseAndPriceWma()
+    {
+        ScreenerBar[] bars = History();
+        bars[^1] = Bar(55, 100m, 104m, 98m, 101m, 3m);
+        DonchianResearchPolicy original = new("flow-wick-fixture", DonchianTrendModel.LiquidityFlow,
+            DonchianEntryTrigger.WickBreak, Policy.BodyFloor, 13);
+        Assert.Equal(Evaluate(bars), DonchianFlowSignalEvaluator.EvaluateVariant(bars, Cursor(bars[^1]), original));
+        Assert.Equal(Direction.Long, Evaluate(bars).Direction);
+        Assert.Null(DonchianFlowSignalEvaluator.EvaluateVariant(bars, Cursor(bars[^1]),
+            original with { Trigger = DonchianEntryTrigger.ClosedBreak }).Direction);
+        DonchianResearchPolicy price = original with { TrendModel = DonchianTrendModel.PriceWma };
+        Assert.Null(DonchianFlowSignalEvaluator.EvaluateVariant(bars, Cursor(bars[^1]), price).Direction);
+        bars[^1] = Bar(55, 100m, 104m, 98m, 103m, 3m);
+        DonchianFlowSignalResult result = DonchianFlowSignalEvaluator.EvaluateVariant(bars, Cursor(bars[^1]), price);
+        Assert.Equal(101.4m, result.FastWma);
+        Assert.Equal((101m * 595m + 68m) / 595m, result.SlowWma);
+        Assert.Equal(Direction.Long, result.Direction);
+    }
+
+    [Fact]
+    public void VariantChartShowsActualFlowOrPriceWmaRatherThanBaselineSubstitution()
+    {
+        ScreenerBar[] bars = History();
+        bars[^1] = Bar(55, 100m, 104m, 98m, 101m, 3m);
+        DonchianResearchPolicy flow = new("flow-chart-fixture", DonchianTrendModel.LiquidityFlow,
+            DonchianEntryTrigger.WickBreak, Policy.BodyFloor, 13);
+        var original = DonchianFlowSignalEvaluator.TraceVariantIndicators(bars, Cursor(bars[^1]), flow);
+        var price = DonchianFlowSignalEvaluator.TraceVariantIndicators(bars, Cursor(bars[^1]),
+            flow with { TrendModel = DonchianTrendModel.PriceWma });
+        Assert.Equal(131.3m, original.Single(point => point.Name == "Flow WMA9").Value);
+        Assert.Equal(101m, price.Single(point => point.Name == "Price WMA9").Value);
     }
 
     private static ScreenerBar[] History() => Enumerable.Range(0, 56)

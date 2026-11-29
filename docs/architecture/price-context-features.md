@@ -8,6 +8,104 @@ conservative structural warmup recovery; neither is a default or a
 strategy-validation result. All versions read no clock, network, persistence,
 or execution state.
 
+## Isolated signal-quality evidence
+
+`CalculateStructureTimeline` exposes the existing structural transitions for
+either native setup history or native HTF history. Its channel is calculated
+from that same history; callers cannot accidentally attach local ATR to HTF.
+`MarketStructureEvaluator` names consecutive same-kind swings HH/HL/LH/LL
+(strict comparisons; equal anchors remain explicit). HH+HL is Up, LH+LL Down,
+equal/mixed expanding or contracting extremes Range; insufficient pairs Unknown.
+These are versioned research definitions, not validated profitability labels.
+
+A buffered closed-price break of pre-bar structure is BOS when it agrees with
+the previously available swing direction, CHoCH when it opposes it, otherwise
+Break. RoleReversal is emitted only when the actual Core post-bar slot has
+changed role. A later closed bar intersecting the frozen zone and holding the
+anchor is a first Retest; a subsequent opposite buffered close is Reclaim.
+Neither wick-only crossing nor a pivot confirmed on the breaking bar is
+retroactively used as pre-bar structure.
+
+Zones retain extremum, confirmation and availability separately. Role
+availability is a separate timestamp/sequence: a broken resistance cannot be
+painted as historical support before its actual reversal. Core also exports
+its ATR-channel trace and prior-bar Donchian 13/21/34/55/89/144 evidence.
+The SVG renderer projects those values; it does not calculate indicators.
+
+Derived structure/channel/oscillator points use `ClosedValueAvailableAt`, the
+maximum of raw availability, event time and bar close. Raw receipt metadata is
+preserved unchanged; a timestamp just before exchange close cannot expose a
+finished plotted value early. Closed-bar prefix and delayed-pivot fixtures cover
+this boundary. Seed-loaded structure starts at its actual availability rather
+than being back-painted onto historical extrema.
+
+`MarketRegimeProjector` is partitioned by instrument/TF and explicit policy,
+requires distinct closed-bar confirmations, preserves pending state across
+serialization and rejects duplicate/conflicting/late progression. Compression
+is a strict new normalized-width minimum over the declared prior window;
+trend requires matching swing direction and center slope. Trend efficiency,
+normalized ATR and nullable spread/depth remain separate observations.
+Unapproved/missing window or confirmation parameters produce Unknown.
+No strategy veto or order authorization consumes this shadow classification.
+
+`StructuralTradePlanEvaluator` takes only causally eligible active zones.
+The local opposite-side zone supplies the structural stop; the nearest
+forward local/HTF obstacle supplies the target. A zone straddling entry is
+not skipped for a more attractive target. Stop rounding increases modeled
+risk; target rounding never increases modeled reward. Unknown venue ticks,
+costs, applicable funding or unapproved economic limits cannot become Ready.
+Net R/R divides target net return by stop distance **plus stop-side costs**.
+Exit fees scale with exit/entry notional. Every percentage is an unleveraged
+price-equivalent percentage of entry, not margin/equity/account performance.
+The detached research contract cannot be passed as a SignalRecord/order.
+
+`SignalQualityEvaluator` is a detached candidate-filter experiment, not a new
+execution profile or an independent entry/exit backtest. Flow pullback and
+countertrend reversal have different versioned hypotheses. Pullback requires a
+reaction at pre-bar local structure, matching HTF swing direction and intact
+eligible HTF support/resistance at both the local entry and latest closed HTF
+price. A stale HH/HL label cannot admit LONG after that HTF support has broken;
+SHORT is symmetric. Countertrend requires opposing HTF and a local confirmed
+CHoCH instead. Regime remains an observation, not a universal hard trend gate.
+Unknown local/HTF structure and mismatched current-bar entry references stay
+Unknown. The offline sidecar verifies the original consumer's configuration
+hash before reconstructing indicators.
+
+`SignalResearchStrategyCandidate.SetupDetectionBar` retains the actual Core
+detector's start independently from pivot anchor and confirmation: breach for
+reclaim, breakout for retest, first oscillator extreme for Flow, compressed bar
+for expansion. This transient field is excluded from legacy candidate JSON;
+baseline formula/reason strings are unchanged. The Flow trace API returns its
+current candidate from the same wave pass rather than recalculating oscillators.
+
+The offline sidecar saves a typed `SignalSetupDetection` with source event ID,
+close, effective availability, stable sequence and explicit `causal-core-replay`
+clock basis. Quality construction requires exact equality with a saved causal
+local frame; future, foreign or changed timestamps are rejected. Boundary and
+Center use replayed Core confirmation evidence; the pinned close-only Donchian
+journal identifies its trigger, not its prior channel anchor. Setup detection
+can legitimately coincide with confirmation for one-bar families.
+This is reconstructed algorithmic evidence, not an invented live receipt.
+Unknown/unmatched detectors remain Unknown. Optional null evidence is omitted
+so older detached records retain their canonical representation.
+
+### Entry-quality observations
+
+`SignalEntryGeometryEvaluator` saves directional close location (0..1), candle
+range/setup ATR and signed entry-to-reference, stop and nearest-obstacle ATR
+distances. References are family-specific: actual channel center/boundary,
+pre-bar structural reaction level, frozen setup pivot, compressed-bar boundary
+or prior Donchian 55. These are observations, not an added admission filter.
+Negative entry distance remains negative when a wick breakout closes inside.
+Missing/zero ATR, unavailable references and absent structural plans retain
+nullable values and explicit reasons. Future Donchian levels are excluded;
+no absolute-value conversion, ATR stop substitute or numeric threshold fills
+the gaps. Values are stored in hashed decision evidence, not recalculated by
+the renderer.
+
+
+
+
 ## Causal histories and provenance
 
 The input contains independent closed-bar histories for setup and HTF
@@ -147,3 +245,89 @@ All outputs retain state, nullable values, warmup counts, completeness,
 canonical provenance, and stable reasons. Strict `CoreJsonSerializer` output
 round-trips without unknown properties. This contract adds no strategy,
 risk, execution, ranking, or persistence behavior.
+
+## Independent structural setup research
+
+`RevisedSignalSetupEvaluator` consumes the same closed Core local/HTF timelines,
+not a renderer's indicator reconstruction. Its snapshot contains only pending
+pattern evidence: detected/extreme bars, frozen level/opportunity anchor,
+retest bounds, compression width, causal cursor and duplicate-input hash.
+It is not a second order/position lifecycle. Confirmed events feed the existing
+`SignalScenarioProjectionEngine`; Observe advances expiry even without a setup.
+The explicit `IndependentStructuralAnchors` rearm policy permits distinct
+confirmed anchors while retaining same-anchor suppression after restart/terminal.
+Legacy policy JSON omits the false flag and keeps family-level rearm unchanged.
+
+- Boundary rejection: a closed boundary touch/reclaim plus reaction at a
+  pre-bar confirmed structural level; range/aligned context or confirmed CHoCH.
+- Center retest: closed center reaction at local structure in intact matching HTF.
+- Failed breakout/reclaim: closed buffered structural breach, then later closed
+  reclaim; stop behind the observed false-break extreme plus the configured
+  wick buffer. Reclaim is not inferred from an oscillator.
+- Breakout/retest/continuation: buffered closed structural break, later price
+  retest, then close beyond that retest's extreme; breaking the retest invalidates
+  the pending entry. Stop belongs to that retest, not a universal ATR substitute.
+- Flow ATR/Stochastic/RSI: a pre-existing structural level and an actual extreme,
+  recovery into the interior and a later closed price reaction. Trend pullback
+  requires intact matching HTF structure; countertrend reversal separately
+  requires opposing HTF and local confirmed CHoCH since detection.
+- Compression/expansion: a newly compressed actual channel width relative to
+  the configured past window, then expansion and close beyond the frozen range.
+- Donchian: original described Flow versus price-WMA, wick versus close,
+  immediate versus later retest, HTF alignment, bodyFloor and stop 13/21/34 are
+  separate trial versions. The opportunity anchor is confirmed local structure;
+  the stop source is separately retained. Rolling channel extrema do not create
+  new opportunity identities merely because another candle closed.
+
+Every buffered synthetic structural observation becomes available at the
+confirmation bar where its ATR/buffer is known; older extreme timestamps do not
+backdate that availability. Gaps reset pending patterns; duplicates are inert,
+conflicting identities and late cuts cannot advance state, expiry is explicit.
+No regime label by itself is a publication trigger.
+
+`StructuralTradePlanEvaluator` shares stop/nearest-obstacle selection with
+unrounded `ObserveGeometry`. The latter explicitly has `IsVenueValidated=false`
+and never grants an order or publication admission. Donchian 89/144 are additional
+actual Core obstacles, not permission to skip a nearer local/HTF zone.
+`EvaluateCurrent` omits only historical Donchian plotting points; current channel
+values, extrema sources, structure and cuts equal full evidence. Saved chart
+exports request full history from that same Core timeline.
+
+HTF-aware Donchian research uses provenance format 4 with actual closed context
+references; original format-3 setup-only records remain unchanged. All source
+and derived structural references carry causal times/sequences and hashes.
+Qualified publication additionally requires a fresh actual spread/depth
+observation. OHLCV and estimated spread costs do not satisfy that requirement;
+order-size, account budget and private execution gates remain separate.
+
+## Exact offline prefix caching and visible evidence
+
+`CausalAtrIndex` shares one identical SMA/RMA operation sequence across monotone
+causal pivot prefixes; delayed/reordered eligibility or arithmetic overflow uses
+the original per-cut kernel. No pivot is exposed before its right confirmation
+window. Eight original public-contract JSON hashes cover both ATR modes.
+
+`MarketStructureSeries` caches full actual Core calculations only for contiguous
+native closed bars with equal event/receive/availability/close clocks. Each cut
+still selects confirmed pivots/events, actual prefix zones and channel provenance;
+future/noneligible reasons and completeness match the ordinary calculator.
+`At` matches a full input with future/noneligible diagnostics; `ObservedAt`
+matches the already received replay-consumer prefix and does not invent future-
+archive diagnostics. The retrospective consumer uses the latter. Both paths
+are compared against ordinary Core at closed local and HTF cuts.
+Warmup, uncertain/inverted levels, unsupported clocks and future data-quality
+problems use ordinary per-cut calculation. This is an offline acceleration, not
+permission to use modeled clocks in live ingestion.
+
+New shadow-regime snapshots identify `regime-used-inputs-v1` fingerprints of the
+actual scalar features and efficiency history used by classification. Legacy
+snapshots without that field retain their original full-evidence fingerprint,
+including omission of the new optional channel ATR field. Neither classification
+nor persistence recovery is silently migrated to another input-hash convention.
+
+`SignalDecisionVisibleEvidence` trims plotting history, not indicator computation:
+the chart keeps actual Core levels/trace points and current scalar evidence.
+`SignalEvidenceWindow` binds visible starts to the full frozen dataset hash.
+Donchian price-WMA variants plot actual price WMA, not substituted baseline Flow.
+The compact window is display evidence, never a new replay dataset or a source
+from which to recompute recursive indicators.

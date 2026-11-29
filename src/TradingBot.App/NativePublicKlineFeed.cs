@@ -243,6 +243,15 @@ public sealed class NativePublicKlineFeed
         TimeProvider? timeProvider = null) =>
         RestoreFromLedgerCore(restClient, symbol, profile, ledger, timeProvider, true);
 
+    internal static NativePublicKlineFeed RestoreFromSnapshot(IBinancePublicRestClient restClient,
+        string symbol, PublicSignalProfileConfiguration profile, NativeBarInputLedgerSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        NativePublicKlineFeed feed = new(restClient, symbol, profile, TimeProvider.System, null, null, null, false);
+        feed.RestoreSnapshot(snapshot);
+        return feed;
+    }
+
     private static NativePublicKlineFeed RestoreFromLedgerCore(
         IBinancePublicRestClient restClient, string symbol,
         PublicSignalProfileConfiguration profile, SqliteNativeBarInputLedger ledger,
@@ -322,7 +331,11 @@ public sealed class NativePublicKlineFeed
             return;
         }
 
-        NativeBarInputLedgerSnapshot snapshot = _ledger.Read(_sourceId);
+        RestoreSnapshot(_ledger.Read(_sourceId));
+    }
+
+    private void RestoreSnapshot(NativeBarInputLedgerSnapshot snapshot)
+    {
         foreach (NativeBarInputLedgerReceipt receipt in snapshot.Receipts)
         {
             LedgerKlinePayload payload = DeserializeLedgerPayload(receipt.PayloadJson);
@@ -901,7 +914,7 @@ public sealed class NativePublicKlineFeed
                 && bar.StableSequence <= sequence)
             .ToArray();
 
-    private static PriceContextFeatureConfiguration CreatePriceConfiguration(
+    internal static PriceContextFeatureConfiguration CreatePriceConfiguration(
         PublicSignalTimeframeConfiguration? setup,
         PublicSignalTimeframeConfiguration? context,
         PublicSignalIndicatorConfiguration? indicators) => new(

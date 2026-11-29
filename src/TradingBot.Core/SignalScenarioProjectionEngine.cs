@@ -61,6 +61,8 @@ public sealed class SignalScenarioProjectionEngine
             SignalScenarioInputKind.Confirm => Confirm(episodes, events, emitted, input),
             SignalScenarioInputKind.Invalidate => Invalidate(episodes, events,
                 emitted, input),
+            SignalScenarioInputKind.Observe => (SignalScenarioTransitionStatus.Applied,
+                "scenario-observed"),
             _ => (SignalScenarioTransitionStatus.Rejected, "unsupported-input-kind")
         };
 
@@ -144,7 +146,9 @@ public sealed class SignalScenarioProjectionEngine
                 "same-logical-scenario");
         }
 
-        SignalScenarioEpisode[] sameDirection = episodes.Where(episode =>
+        // Legacy family-level rearm remains unchanged. The explicit research policy
+        // scopes terminal/rearm guards to the structural identity already checked above.
+        SignalScenarioEpisode[] sameDirection = _policies.Rearm!.IndependentStructuralAnchors ? [] : episodes.Where(episode =>
             episode.Identity.InstrumentId == identity.InstrumentId
             && episode.Identity.Family == identity.Family
             && episode.Identity.Direction == identity.Direction).ToArray();

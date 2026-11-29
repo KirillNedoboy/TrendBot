@@ -8,7 +8,7 @@ namespace TradingBot.Core;
 /// The calculator has no clock, I/O, persistence, ranking, or execution side
 /// effects. Setup and HTF histories are evaluated independently.
 /// </summary>
-public static class PriceContextFeatureCalculator
+public static partial class PriceContextFeatureCalculator
 {
     public const string CurrentAlgorithmVersion = "price-context-v2";
 
@@ -79,10 +79,12 @@ public static class PriceContextFeatureCalculator
         }
         else
         {
+            CausalAtrIndex? atrIndex = !blockedByQuality && HasAtrConfiguration(configuration)
+                ? new(setup.Bars, configuration.AtrPeriod!.Value, configuration.AtrMode!.Value) : null;
             pivots = CalculatePivots(setup.Bars, cursor, configuration, blockedByQuality,
-                reasons);
+                reasons, atrIndex);
             StructuralComputation structural = CalculateStructuralLevels(setup.Bars, cursor,
-                configuration, blockedByQuality, reasons);
+                configuration, blockedByQuality, reasons, atrIndex: atrIndex);
             levels = structural.Output;
             channel = CalculateChannel(setup.Bars, configuration, blockedByQuality, reasons);
             localTrend = CalculateLocalTrend(setup.Bars, channel, reasons);
@@ -96,6 +98,54 @@ public static class PriceContextFeatureCalculator
             blockedByQuality, reasons);
         return new PriceContextFeatureResult(configuration, input, cursor, quality, pivots,
             levels, channel, localTrend, htfContext, vwap, poc);
+    }
+
+    public static PriceContextStructureTimeline CalculateStructureTimeline(
+        PriceContextFeatureInput input, CausalEventCursor cursor,
+        PriceContextFeatureConfiguration configuration, bool higherTimeframe)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(cursor);
+        ArgumentNullException.ThrowIfNull(configuration);
+        List<string> reasons = [];
+        string timeframe = higherTimeframe ? input.HtfTimeframe : input.SetupTimeframe;
+        PreparedHistory history = PrepareHistory(
+            higherTimeframe ? input.HtfBars : input.SetupBars,
+            higherTimeframe ? input.HtfHistoryStart : input.SetupHistoryStart,
+            timeframe, cursor, reasons);
+        List<string> configurationReasons = ValidateConfiguration(input, configuration);
+        if (configurationReasons.Count != 0)
+        {
+            return new(input.InstrumentId, timeframe,
+                configuration.AlgorithmVersion?.Value ?? "unknown", cursor,
+                PriceContextFeatureState.UnknownConfiguration,
+                UnknownChannel(PriceContextFeatureState.UnknownConfiguration,
+                    configuration, history.Bars.Length, configurationReasons), new([]), new([]), new([]),
+                new(configurationReasons));
+        }
+        if (history.HistoryStartAfterCursor)
+        {
+            return new(input.InstrumentId, timeframe, configuration.AlgorithmVersion!.Value,
+                cursor, PriceContextFeatureState.UnknownInput,
+                UnknownChannel(PriceContextFeatureState.UnknownInput,
+                    configuration, history.Bars.Length, ["history-start-after-cursor"]), new([]), new([]), new([]),
+                new(["history-start-after-cursor"]));
+        }
+        bool blocked = HasBlockingQuality(reasons);
+        CausalAtrIndex? atrIndex = !blocked && HasAtrConfiguration(configuration)
+            ? new(history.Bars, configuration.AtrPeriod!.Value, configuration.AtrMode!.Value) : null;
+        StructuralComputation structure = CalculateStructuralLevels(history.Bars, cursor,
+            configuration, blocked, reasons, includeClosingConfirmations: true, atrIndex);
+        PriceContextConfirmedPivots pivots = CalculatePivots(history.Bars, cursor,
+            configuration, blocked, reasons, atrIndex);
+        List<PriceContextChannelPoint> channelTrace = [];
+        PriceContextChannel channel = CalculateChannel(history.Bars, configuration, blocked, reasons, channelTrace);
+        return new(input.InstrumentId, timeframe, configuration.AlgorithmVersion!.Value,
+            cursor, structure.Output.State, channel, new(channelTrace),
+            new(structure.Steps.Select(static step => new PriceContextStructureFrame(step.Bar,
+                step.Before.Support, step.Before.Resistance, step.After.Support,
+                step.After.Resistance, step.Before.IsCertain, step.After.IsCertain))),
+            pivots.Pivots, new(structure.Output.Reasons));
     }
 
     private static List<string> ValidateConfiguration(PriceContextFeatureInput input,
@@ -470,7 +520,7 @@ public static class PriceContextFeatureCalculator
 
     private static PriceContextConfirmedPivots CalculatePivots(ScreenerBar[] bars,
         CausalEventCursor cursor, PriceContextFeatureConfiguration configuration,
-        bool blockedByQuality, IEnumerable<string> inputReasons)
+        bool blockedByQuality, IEnumerable<string> inputReasons, CausalAtrIndex? atrIndex = null)
     {
         int left = ValidPositive(configuration.PivotLeft);
         int right = ValidPositive(configuration.PivotRight);
@@ -499,13 +549,13 @@ public static class PriceContextFeatureCalculator
         List<PriceContextPivotEvidence> evidence = [];
         bool atrConfigurationValid = HasAtrConfiguration(configuration);
         bool bufferConfigurationValid = configuration.LevelBufferMultiplier is > 0m;
+        if (atrConfigurationValid) atrIndex ??= new(bars, configuration.AtrPeriod!.Value, configuration.AtrMode!.Value);
         foreach (PivotCandidate candidate in candidates)
         {
             decimal? atr = null;
             if (atrConfigurationValid)
             {
-                atr = TryAtrAt(bars, candidate.VisibleAt, candidate.ConfirmationSequence,
-                    configuration.AtrPeriod!.Value, configuration.AtrMode!.Value,
+                atr = atrIndex!.TryAt(candidate.VisibleAt, candidate.ConfirmationSequence,
                     out decimal value) ? value : null;
             }
 
@@ -540,7 +590,8 @@ public static class PriceContextFeatureCalculator
 
     private static StructuralComputation CalculateStructuralLevels(ScreenerBar[] bars,
         CausalEventCursor cursor, PriceContextFeatureConfiguration configuration,
-        bool blockedByQuality, IEnumerable<string> inputReasons)
+        bool blockedByQuality, IEnumerable<string> inputReasons, bool includeClosingConfirmations = false,
+        CausalAtrIndex? atrIndex = null)
     {
         int left = ValidPositive(configuration.PivotLeft);
         int right = ValidPositive(configuration.PivotRight);
@@ -578,6 +629,7 @@ public static class PriceContextFeatureCalculator
             configuration.AlgorithmVersion?.Value, BranchRecoveryAlgorithmVersion)
             ? new BranchingLevels(pivots) : null;
         ScreenerBar[] orderedBars = OrderByCausalClose(bars);
+        atrIndex ??= new(bars, configuration.AtrPeriod!.Value, configuration.AtrMode!.Value);
         int nextCandidate = 0;
 
         void RegisterCandidates(CausalKey threshold, bool includeEqual)
@@ -591,8 +643,7 @@ public static class PriceContextFeatureCalculator
                     break;
                 }
 
-                decimal? atr = TryAtrAt(bars, candidate.VisibleAt, candidate.ConfirmationSequence,
-                    configuration.AtrPeriod!.Value, configuration.AtrMode!.Value,
+                decimal? atr = atrIndex.TryAt(candidate.VisibleAt, candidate.ConfirmationSequence,
                     out decimal value) ? value : null;
                 decimal? buffer = atr.HasValue
                     && TryMultiply(atr.Value, configuration.LevelBufferMultiplier!.Value,
@@ -664,6 +715,8 @@ public static class PriceContextFeatureCalculator
                 ApplyBreakWithUncertainty(bar, active);
             else
                 ApplyBreak(bar, active);
+            if (includeClosingConfirmations)
+                RegisterCandidates(CausalKey.ForBar(bar), includeEqual: true);
             steps.Add(new StructuralStep(bar, before, active.Clone()));
 
             if (barIndex + 1 < orderedBars.Length)
@@ -724,7 +777,7 @@ public static class PriceContextFeatureCalculator
 
     private static PriceContextChannel CalculateChannel(ScreenerBar[] bars,
         PriceContextFeatureConfiguration configuration, bool blockedByQuality,
-        IEnumerable<string> inputReasons)
+        IEnumerable<string> inputReasons, List<PriceContextChannelPoint>? trace = null)
     {
         int centerPeriod = ValidPositive(configuration.CenterPeriod);
         int widthPeriod = ValidPositive(configuration.ChannelWidthPeriod);
@@ -780,6 +833,20 @@ public static class PriceContextFeatureCalculator
             {
                 atr = AtrValue(causalBars, widthPeriod, configuration.AtrMode!.Value);
                 halfWidth = checked(atr.Value * configuration.ChannelWidthMultiplier!.Value);
+                if (trace is not null)
+                {
+                    decimal[] atrs = MovingAverageSeries(TrueRanges(causalBars), widthPeriod,
+                        configuration.AtrMode == PriceContextAtrMode.Rma
+                            ? PriceContextMovingAverageKind.Rma : PriceContextMovingAverageKind.Sma);
+                    for (int index = required - 1; index < causalBars.Length; index++)
+                    {
+                        decimal width = checked(atrs[index] * configuration.ChannelWidthMultiplier!.Value);
+                        ScreenerBar bar = causalBars[index];
+                        trace.Add(new(bar.Bar.EventId, bar.CloseTime, bar.ClosedValueAvailableAt,
+                            bar.StableSequence, centers[index], checked(centers[index] - width),
+                            checked(centers[index] + width), atrs[index]));
+                    }
+                }
             }
             else
             {
@@ -1488,12 +1555,23 @@ public static class PriceContextFeatureCalculator
             case PriceContextMovingAverageKind.Ema:
             case PriceContextMovingAverageKind.Rma:
                 {
+                    decimal sum = 0m;
+                    decimal divisor = kind == PriceContextMovingAverageKind.Rma ? period : period + 1m;
+                    decimal factor = kind == PriceContextMovingAverageKind.Rma ? 0m : checked(2m / divisor);
                     for (int index = 0; index < values.Length; index++)
                     {
-                        result[index] = index < period - 1
-                            ? RollingIndicatorMath.Mean(values[..(index + 1)])
-                            : RollingIndicatorMath.RecursiveMean(values[..(index + 1)], period,
-                                isRma: kind == PriceContextMovingAverageKind.Rma);
+                        if (index < period)
+                        {
+                            sum = checked(sum + values[index]);
+                            result[index] = checked(sum / (index + 1));
+                        }
+                        else
+                        {
+                            decimal adjustment = kind == PriceContextMovingAverageKind.Rma
+                                ? checked((values[index] - result[index - 1]) / divisor)
+                                : checked(factor * (values[index] - result[index - 1]));
+                            result[index] = checked(result[index - 1] + adjustment);
+                        }
                     }
 
                     break;

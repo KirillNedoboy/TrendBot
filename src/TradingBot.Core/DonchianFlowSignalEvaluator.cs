@@ -40,7 +40,7 @@ public sealed record DonchianFlowSignalResult(
     string? UnknownReason);
 
 /// <summary>Closed-bar hypothesis based on the author's public description.</summary>
-public static class DonchianFlowSignalEvaluator
+public static partial class DonchianFlowSignalEvaluator
 {
     private const int ChannelBars = 55;
     private const int NormalizationBars = 10;
@@ -49,8 +49,56 @@ public static class DonchianFlowSignalEvaluator
     private const int VolumeBars = 20;
     private const int RequiredBars = ChannelBars + 1;
 
+    public static ImmutableValueList<SignalIndicatorPoint> TraceIndicators(
+        IReadOnlyList<ScreenerBar> bars, CausalEventCursor cursor, DonchianFlowSignalPolicy policy) =>
+        TraceCoreIndicators(bars, cursor, policy, DonchianTrendModel.LiquidityFlow, DonchianEntryTrigger.WickBreak);
+
+    public static ImmutableValueList<SignalIndicatorPoint> TraceVariantIndicators(
+        IReadOnlyList<ScreenerBar> bars, CausalEventCursor cursor, DonchianResearchPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        ContractGuard.RequireDefined(policy.TrendModel, nameof(policy));
+        ContractGuard.RequireDefined(policy.Trigger, nameof(policy));
+        return TraceCoreIndicators(bars, cursor, new(policy.BodyFloor), policy.TrendModel, policy.Trigger);
+    }
+
+    private static ImmutableValueList<SignalIndicatorPoint> TraceCoreIndicators(IReadOnlyList<ScreenerBar> bars,
+        CausalEventCursor cursor, DonchianFlowSignalPolicy policy, DonchianTrendModel trend, DonchianEntryTrigger trigger)
+    {
+        ArgumentNullException.ThrowIfNull(bars);
+        ArgumentNullException.ThrowIfNull(cursor);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (policy.BodyFloor <= 0m) return new([]);
+        List<SignalIndicatorPoint> trace = [];
+        int invalidThrough = -1;
+        for (int end = 0; end < bars.Count; end++)
+        {
+            ScreenerBar bar = bars[end];
+            TimeSpan duration = bar.CloseTime.Value - bar.Bar.OpenTime.Value;
+            if (!bar.IsEligible(cursor) || bar.InstrumentId != bars[0].InstrumentId
+                || duration != TimeSpan.FromMinutes(30) && duration != TimeSpan.FromHours(1)
+                || end > 0 && (bars[end - 1].CloseTime.Value != bar.Bar.OpenTime.Value
+                    || bars[end - 1].CloseTime.Value - bars[end - 1].Bar.OpenTime.Value != duration))
+                invalidThrough = end;
+            if (end < ChannelBars || invalidThrough >= end - ChannelBars) continue;
+            DonchianFlowSignalResult result;
+            try { result = Calculate(bars, end, policy.BodyFloor, cursor, trend, trigger); }
+            catch (OverflowException) { continue; }
+            UtcTimestamp available = bar.ClosedValueAvailableAt;
+            trace.Add(new(trend == DonchianTrendModel.PriceWma ? "Price WMA9" : "Flow WMA9", bar.Bar.EventId, bar.CloseTime, available,
+                bar.StableSequence, result.FastWma));
+            trace.Add(new(trend == DonchianTrendModel.PriceWma ? "Price WMA34" : "Flow WMA34", bar.Bar.EventId, bar.CloseTime, available,
+                bar.StableSequence, result.SlowWma));
+        }
+        return new(trace);
+    }
+
     public static DonchianFlowSignalResult Evaluate(IReadOnlyList<ScreenerBar> bars,
-        CausalEventCursor cursor, DonchianFlowSignalPolicy policy)
+        CausalEventCursor cursor, DonchianFlowSignalPolicy policy) =>
+        EvaluateCore(bars, cursor, policy, DonchianTrendModel.LiquidityFlow, DonchianEntryTrigger.WickBreak);
+
+    private static DonchianFlowSignalResult EvaluateCore(IReadOnlyList<ScreenerBar> bars,
+        CausalEventCursor cursor, DonchianFlowSignalPolicy policy, DonchianTrendModel trendModel, DonchianEntryTrigger trigger)
     {
         ArgumentNullException.ThrowIfNull(bars);
         ArgumentNullException.ThrowIfNull(cursor);
@@ -94,11 +142,11 @@ public static class DonchianFlowSignalEvaluator
 
         try
         {
-            return Calculate(bars, end, policy.BodyFloor, cursor);
+            return Calculate(bars, end, policy.BodyFloor, cursor, trendModel, trigger);
         }
         catch (OverflowException)
         {
-            (decimal? lower, decimal? upper) = Channel(bars, end, ChannelBars, cursor);
+            (decimal? lower, decimal? upper) = PriorChannel(bars, end, ChannelBars, cursor);
             return new DonchianFlowSignalResult(DonchianFlowSignalState.UnknownOverflow,
                 null, bars[end], null, null, upper, lower, null, null, null,
                 null, null, null, null, null, null, null, null, "flow-arithmetic-overflow");
@@ -106,7 +154,9 @@ public static class DonchianFlowSignalEvaluator
     }
 
     private static DonchianFlowSignalResult Calculate(IReadOnlyList<ScreenerBar> bars,
-        int end, decimal bodyFloor, CausalEventCursor cursor)
+        int end, decimal bodyFloor, CausalEventCursor cursor,
+        DonchianTrendModel trendModel = DonchianTrendModel.LiquidityFlow,
+        DonchianEntryTrigger trigger = DonchianEntryTrigger.WickBreak)
     {
         ScreenerBar upper = bars[end - ChannelBars];
         ScreenerBar lower = upper;
@@ -122,46 +172,54 @@ public static class DonchianFlowSignalEvaluator
             }
         }
 
-        Span<decimal> flows = stackalloc decimal[SlowBars + NormalizationBars - 1];
-        int start = end - flows.Length + 1;
-        decimal rolling = 0m;
-        decimal slowNumerator = 0m;
-        decimal fastNumerator = 0m;
-        for (int index = 0; index < flows.Length; index++)
+        decimal fast, slow;
+        if (trendModel == DonchianTrendModel.PriceWma)
         {
-            ScreenerBar bar = bars[start + index];
-            decimal body = Math.Abs(checked(bar.Bar.Close.Value - bar.Bar.Open.Value));
-            decimal flow = checked(bar.Bar.Volume.Value / Math.Max(body, bodyFloor));
-            flows[index] = flow;
-            rolling = checked(rolling + flow);
-            if (index >= NormalizationBars)
+            decimal fastNumerator = 0m, slowNumerator = 0m;
+            for (int weight = 1; weight <= SlowBars; weight++)
             {
-                rolling = checked(rolling - flows[index - NormalizationBars]);
+                decimal price = bars[end - SlowBars + weight].Close.Value;
+                slowNumerator = checked(slowNumerator + checked(price * weight));
+                if (weight > SlowBars - FastBars)
+                    fastNumerator = checked(fastNumerator + checked(price * (weight - (SlowBars - FastBars))));
             }
-            if (index < NormalizationBars - 1)
-            {
-                continue;
-            }
-            decimal meanFlow = rolling / NormalizationBars;
-            if (meanFlow == 0m)
-            {
-                return new DonchianFlowSignalResult(DonchianFlowSignalState.UnknownZeroDenominator,
-                    null, bars[end], upper, lower, upper.Bar.High.Value, lower.Bar.Low.Value,
-                    null, null, null, null, null, null, null, null, null, null, null,
-                    "flow-average-zero");
-            }
-
-            int slowWeight = index - NormalizationBars + 2;
-            decimal normalized = checked((flow / meanFlow) * bar.Bar.Close.Value);
-            slowNumerator = checked(slowNumerator + checked(normalized * slowWeight));
-            if (slowWeight > SlowBars - FastBars)
-            {
-                fastNumerator = checked(fastNumerator + checked(normalized * (slowWeight - (SlowBars - FastBars))));
-            }
+            fast = fastNumerator / (FastBars * (FastBars + 1) / 2);
+            slow = slowNumerator / (SlowBars * (SlowBars + 1) / 2);
         }
-
-        decimal fast = fastNumerator / (FastBars * (FastBars + 1) / 2);
-        decimal slow = slowNumerator / (SlowBars * (SlowBars + 1) / 2);
+        else
+        {
+            Span<decimal> flows = stackalloc decimal[SlowBars + NormalizationBars - 1];
+            int start = end - flows.Length + 1;
+            decimal rolling = 0m;
+            decimal slowNumerator = 0m;
+            decimal fastNumerator = 0m;
+            for (int index = 0; index < flows.Length; index++)
+            {
+                ScreenerBar bar = bars[start + index];
+                decimal body = Math.Abs(checked(bar.Bar.Close.Value - bar.Bar.Open.Value));
+                decimal flow = checked(bar.Bar.Volume.Value / Math.Max(body, bodyFloor));
+                flows[index] = flow;
+                rolling = checked(rolling + flow);
+                if (index >= NormalizationBars)
+                    rolling = checked(rolling - flows[index - NormalizationBars]);
+                if (index < NormalizationBars - 1) continue;
+                decimal meanFlow = rolling / NormalizationBars;
+                if (meanFlow == 0m)
+                {
+                    return new DonchianFlowSignalResult(DonchianFlowSignalState.UnknownZeroDenominator,
+                        null, bars[end], upper, lower, upper.Bar.High.Value, lower.Bar.Low.Value,
+                        null, null, null, null, null, null, null, null, null, null, null,
+                        "flow-average-zero");
+                }
+                int slowWeight = index - NormalizationBars + 2;
+                decimal normalized = checked((flow / meanFlow) * bar.Bar.Close.Value);
+                slowNumerator = checked(slowNumerator + checked(normalized * slowWeight));
+                if (slowWeight > SlowBars - FastBars)
+                    fastNumerator = checked(fastNumerator + checked(normalized * (slowWeight - (SlowBars - FastBars))));
+            }
+            fast = fastNumerator / (FastBars * (FastBars + 1) / 2);
+            slow = slowNumerator / (SlowBars * (SlowBars + 1) / 2);
+        }
         decimal volumeSum = 0m;
         for (int index = end - VolumeBars + 1; index <= end; index++)
         {
@@ -170,15 +228,15 @@ public static class DonchianFlowSignalEvaluator
         decimal volumeMean = volumeSum / VolumeBars;
         ScreenerBar signal = bars[end];
         bool confirmedVolume = signal.Bar.Volume.Value > checked(1.5m * volumeMean);
-        bool brokeUpper = signal.Bar.High.Value > upper.Bar.High.Value;
-        bool brokeLower = signal.Bar.Low.Value < lower.Bar.Low.Value;
+        bool brokeUpper = (trigger == DonchianEntryTrigger.ClosedBreak ? signal.Close.Value : signal.Bar.High.Value) > upper.Bar.High.Value;
+        bool brokeLower = (trigger == DonchianEntryTrigger.ClosedBreak ? signal.Close.Value : signal.Bar.Low.Value) < lower.Bar.Low.Value;
         Direction? direction = brokeUpper && brokeLower ? null
             : confirmedVolume && fast > slow && brokeUpper ? Direction.Long
             : confirmedVolume && fast < slow && brokeLower ? Direction.Short : null;
-        (decimal? lower13, decimal? upper13) = Channel(bars, end, 13, cursor);
-        (decimal? lower21, decimal? upper21) = Channel(bars, end, 21, cursor);
-        (decimal? lower89, decimal? upper89) = Channel(bars, end, 89, cursor);
-        (decimal? lower144, decimal? upper144) = Channel(bars, end, 144, cursor);
+        (decimal? lower13, decimal? upper13) = PriorChannel(bars, end, 13, cursor);
+        (decimal? lower21, decimal? upper21) = PriorChannel(bars, end, 21, cursor);
+        (decimal? lower89, decimal? upper89) = PriorChannel(bars, end, 89, cursor);
+        (decimal? lower144, decimal? upper144) = PriorChannel(bars, end, 144, cursor);
         return new DonchianFlowSignalResult(DonchianFlowSignalState.Ready, direction,
             signal, upper, lower, upper.Bar.High.Value, lower.Bar.Low.Value,
             fast, slow, volumeMean, lower13, upper13, lower21, upper21,
@@ -186,30 +244,6 @@ public static class DonchianFlowSignalEvaluator
             brokeUpper && brokeLower ? "simultaneous-opposite-breakouts" : null);
     }
 
-    private static (decimal? Lower, decimal? Upper) Channel(IReadOnlyList<ScreenerBar> bars,
-        int end, int period, CausalEventCursor cursor)
-    {
-        if (end < period)
-        {
-            return (null, null);
-        }
-        decimal low = decimal.MaxValue;
-        decimal high = decimal.MinValue;
-        TimeSpan duration = bars[end].Bar.CloseTime.Value - bars[end].Bar.OpenTime.Value;
-        for (int index = end - period; index < end; index++)
-        {
-            ScreenerBar bar = bars[index];
-            if (!bar.IsEligible(cursor) || bar.InstrumentId != bars[end].InstrumentId
-                || bar.Bar.CloseTime.Value - bar.Bar.OpenTime.Value != duration
-                || bar.Bar.CloseTime.Value != bars[index + 1].Bar.OpenTime.Value)
-            {
-                return (null, null);
-            }
-            low = Math.Min(low, bar.Bar.Low.Value);
-            high = Math.Max(high, bar.Bar.High.Value);
-        }
-        return (low, high);
-    }
 
     private static DonchianFlowSignalResult Unknown(DonchianFlowSignalState state, string reason) =>
         new(state, null, null, null, null, null, null, null, null, null,

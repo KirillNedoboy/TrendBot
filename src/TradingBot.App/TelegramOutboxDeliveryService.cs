@@ -10,7 +10,7 @@ using TradingBot.Infrastructure;
 namespace TradingBot.App;
 
 /// <summary>One-message, output-only dispatcher for committed signal outbox rows.</summary>
-public sealed class TelegramOutboxDeliveryService
+public sealed partial class TelegramOutboxDeliveryService
 {
     private readonly SqliteSignalJournalStore _signalJournal;
     private readonly SqliteSignalOutboxDeliveryStore _deliveryStore;
@@ -430,6 +430,22 @@ internal static class TelegramBotApiClient
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    public static async Task<TelegramSendResult> SendDocumentAsync(HttpClient httpClient,
+        string botToken, string chatId, string caption, byte[] document, string fileName,
+        CancellationToken cancellationToken)
+    {
+        if (caption.Length > 1024) throw new ArgumentException("Telegram document caption exceeds 1024 characters.", nameof(caption));
+        using HttpRequestMessage request = new(HttpMethod.Post, string.Concat(ApiEndpoint, botToken, "/sendDocument"));
+        MultipartFormDataContent content = new();
+        request.Content = content;
+        content.Add(new StringContent(chatId, Encoding.UTF8), "chat_id");
+        content.Add(new StringContent(caption, Encoding.UTF8), "caption");
+        ByteArrayContent attachment = new(document);
+        attachment.Headers.ContentType = new MediaTypeHeaderValue("image/svg+xml");
+        content.Add(attachment, "document", fileName);
+        return await SendRequestAsync(httpClient, request, cancellationToken).ConfigureAwait(false);
+    }
+
     public static async Task<TelegramSendResult> SendMessageAsync(
         HttpClient httpClient, string botToken, string chatId, string text,
         CancellationToken cancellationToken)
@@ -440,6 +456,12 @@ internal static class TelegramBotApiClient
         request.Content = new StringContent(JsonSerializer.Serialize(
             new TelegramSendMessage(chatId, text), RequestJsonOptions),
             Encoding.UTF8, "application/json");
+        return await SendRequestAsync(httpClient, request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<TelegramSendResult> SendRequestAsync(HttpClient httpClient,
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
 
         HttpResponseMessage response;
         try

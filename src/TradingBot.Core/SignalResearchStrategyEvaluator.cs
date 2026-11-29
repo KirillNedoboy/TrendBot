@@ -5,6 +5,7 @@ namespace TradingBot.Core;
 /// <summary>A causally anchored research-only candidate at one closed bar.</summary>
 public sealed record SignalResearchStrategyCandidate(SetupType Family, Direction Direction,
     string AlgorithmVersion, ScreenerBar AnchorBar, ScreenerBar SignalBar,
+    [property: System.Text.Json.Serialization.JsonIgnore] ScreenerBar SetupDetectionBar,
     ImmutableValueList<string> Reasons);
 
 /// <summary>Additional candidates and unavailable-input diagnostics for one cut.</summary>
@@ -166,7 +167,7 @@ public static partial class SignalResearchStrategyEvaluator
                     {
                         candidates.Add(Candidate(SetupType.FailedBreakoutReclaim, direction,
                             "failed-breakout-reclaim-v1", anchor.PivotBar, bar,
-                            anchor.Anchor, episode.StartEventId!));
+                            anchor.Anchor, episode.StartBar!));
                     }
                     episode = default;
                 }
@@ -184,7 +185,7 @@ public static partial class SignalResearchStrategyEvaluator
                 && bar.Bar.High.Value > available.Anchor;
         if (breached)
         {
-            episode = new StructuralEpisode(available, index, bar.Bar.EventId, 0, 0m);
+            episode = new StructuralEpisode(available, index, bar, 0, 0m);
         }
     }
 
@@ -224,7 +225,7 @@ public static partial class SignalResearchStrategyEvaluator
                     {
                         candidates.Add(Candidate(SetupType.BreakoutRetestContinuation, direction,
                             "breakout-retest-continuation-v1", anchor.PivotBar, bar,
-                            anchor.Anchor, episode.StartEventId!));
+                            anchor.Anchor, episode.StartBar!));
                     }
                     episode = default;
                 }
@@ -240,35 +241,35 @@ public static partial class SignalResearchStrategyEvaluator
             : previous.Close.Value >= available.Anchor && bar.Close.Value < available.Anchor;
         if (broke)
         {
-            episode = new StructuralEpisode(available, index, bar.Bar.EventId, 0, 0m);
+            episode = new StructuralEpisode(available, index, bar, 0, 0m);
         }
     }
 
     private static SignalResearchStrategyCandidate Candidate(SetupType family,
         Direction direction, string version, ScreenerBar anchor, ScreenerBar signal,
-        decimal reference, string triggeringEventId, string referenceKind = "level",
+        decimal reference, ScreenerBar detection, string referenceKind = "level",
         decimal? observedValue = null)
     {
         List<string> reasons =
         [
             $"strategy:{version}",
             $"{referenceKind}:{reference.ToString(CultureInfo.InvariantCulture)}",
-            $"trigger:{triggeringEventId}"
+            $"trigger:{detection.Bar.EventId}"
         ];
         if (observedValue is { } value)
         {
             reasons.Add($"observed-value:{value.ToString(CultureInfo.InvariantCulture)}");
         }
         return new SignalResearchStrategyCandidate(family, direction, version,
-            anchor, signal, new ImmutableValueList<string>(reasons));
+            anchor, signal, detection, new ImmutableValueList<string>(reasons));
     }
 
     private struct StructuralEpisode(PriceContextPivotEvidence anchor, int startIndex,
-        string startEventId, int phase, decimal retestExtreme)
+        ScreenerBar startBar, int phase, decimal retestExtreme)
     {
         public PriceContextPivotEvidence? Anchor = anchor;
         public int StartIndex = startIndex;
-        public string? StartEventId = startEventId;
+        public ScreenerBar? StartBar = startBar;
         public int Phase = phase;
         public decimal RetestExtreme = retestExtreme;
     }

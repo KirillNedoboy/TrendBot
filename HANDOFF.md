@@ -1,3 +1,139 @@
+## Signal quality revision (2026-11-28)
+
+- Full requirements: local `промт.txt`. The user granted Sol a one-request
+  implementation exception; permanent model roles/authentication are unchanged.
+- Audit: `docs/research/SIGNAL_QUALITY_AUDIT.md`, all nine families and five
+  profiles, formula/config source fingerprints captured at baseline `ff1988c`.
+  Canonical FINAL_TECH_SPEC remains untouched. P15-M04 tracks the isolated work.
+- Corrected lifecycle: diagnostic/no-setup Observe advances passive expiry.
+  Continued/OverlapLinked research events remain immutable; their unsent delivery
+  becomes Suppressed without a transport attempt. Existing Sending/unknown/ack
+  history is never reset. No parallel execution lifecycle was introduced.
+- Core now exports actual local/HTF structure and channel/oscillator traces,
+  confirmed swing/zone/break/retest evidence, shadow regimes with persisted
+  hysteresis and detached structural/net-economics plans. Flow pullback needs
+  intact matching HTF structure, not only a lagging HH/HL label; reversal is a
+  separate hypothesis. No unapproved regime veto or economic default was added.
+- `signal-only quality-study` reads bounded native/journal snapshots read-only,
+  verifies original profile hash and source revisions, and exports immutable
+  JSON/SVG/text. It is a baseline candidate-filter study, NOT an independent
+  revised-entry/exit backtest or frozen OOS comparison. The type cannot authorize
+  orders; all automatic execution remains false.
+- `signal-only quality-telegram` is an explicit, single-scope separate worker:
+  Ready-only SVG documents, exact saved-evidence checks, immutable publication
+  grant/payload/destination binding and existing durable delivery recovery.
+  Lost responses remain terminal UnknownDelivery. No real message was sent.
+  Dry-run reads no credentials and creates no delivery state.
+- Actual final local export:
+  `artifacts/signal-quality-entry-geometry-1896126107/study.json`: one BTCUSDT
+  CenterRetest 15m/1h baseline candidate, one applicable decision, Ready 0,
+  Rejected 0, Unknown 1; no invented SL/TP or approval. Its actual SVG was viewed
+  in Chromium. Publication dry-run returned eligible 0/sent 0/credentialsRead
+  false; no delivery DB was created. An older export rejected changed effective
+  close timestamps as designed; it was not overwritten.
+- Latest checks: locked restore passed earlier with unchanged packages; Core
+  and Integration Release builds have zero warnings/errors. Relevant Core
+  profile 114/114, Telegram/journal 63/63, persistence/recovery 10/10 and selected
+  native/offline/Donchian/timeframe callers 16/16 passed (selections overlap).
+  Core setup-clock changes passed the 114-case profile. Entry-geometry changes
+  passed the 63/16 caller profiles, zero-warning Release build and scoped format.
+  Documentation graph/hash verification uses `tools/validate-docs.ps1`.
+  Earlier unsupported runner/host/zero-selection mistakes
+  and a timed-out broad feed run are not passing evidence. Direct xUnit uses
+  `-class` OR `-method`; different filter types intersect. Set DOTNET_ROOT and
+  DOTNET_HOST_PATH to the pinned user-local SDK for child CLI tests.
+- T008 adds typed causal setup detection independent from structural anchor:
+  exact breach/breakout/extreme/compression start bars from Core, no oscillator
+  recalculation in the renderer, and explicit `causal-core-replay` provenance.
+  Actual CenterRetest detection/confirmation is 14:45 UTC; the older anchor is
+  distinct. Future-clock tampering is rejected and source journal hash unchanged.
+  Unknown/unmatched historical detectors remain Unknown; no live receipt is
+  invented. T006 chart/transport and T008 engineering acceptance are complete.
+- T009 stores family-specific close quality, candle/reference/stop/obstacle ATR
+  geometry in hashed evidence without adding arbitrary filters. Negative
+  Donchian distance inside the channel is retained; future levels and missing
+  ATR cannot become fabricated values. The initial new Donchian fixture was
+  corrected to native 30m/setup-only provenance; production guards were unchanged.
+- T010 completes structural-anchor publication deduplication. Delivery schema
+  1->2 retains attempts/receipts; atomic opportunity claim + Sending suppresses
+  competing family/version publications without removing research records.
+  Shared destination-owner and per-scope version-2 grants permit one isolated
+  delivery database across authorized workers. A genuine new anchor remains
+  eligible after prior acknowledgment or unknown delivery. No real send.
+  Release build: zero warnings; Telegram/journal 66/66, consumer/replay 8/8,
+  scoped format PASS. The first migration fixture exposed its own pooled
+  temporary connection; Pooling=False fixed cleanup without global pool changes.
+- The user approved structural-anchor opportunity equivalence and retrospective
+  public OHLCV with explicit modeled close availability. Binance REST returned
+  HTTP 451 here; the official data.binance.vision archive/checksum is reachable.
+  No region proxy, authentication or provider configuration was changed.
+- T011 independent algorithms are implemented and checked, not merely candidate
+  filtering: serializable pending patterns, structural confirmation and stops,
+  HTF-aware Donchian provenance format 4, independently versioned entry axes and
+  fixed/partial/trailing13/21/reverse55 holding observations. Existing scenario
+  projection owns confirmed episodes. Explicit independent-anchor rearm is
+  opt-in; legacy JSON/default behavior is unchanged. Intrabar ambiguity is not
+  assigned an optimistic ordering; trailing cannot widen the stop.
+- Qualified publication now also requires actual fresh spread/depth evidence;
+  estimated costs or OHLCV cannot substitute for a book observation. Older
+  Ready artifacts without this evidence cannot silently acquire the new
+  admission. No account budget, order-size sufficiency or execution authority
+  is inferred from publication readiness.
+- Latest continuation: Release Core/Replay/Integration builds passed with zero
+  warnings; Core 113/113, Integration 66/66, native consumer 8/8 and holding
+  replay 5/5 passed. Scoped format and targeted locked restores passed.
+- T012 capture/freeze succeeded; 93 missing archive cells are explicit. The first
+  compute stopped after three BTC profiles (286 observations), not a full report:
+  repeated pivot-prefix ATR/full-history hashing and 33 MB exports were impractical.
+- T013 engineering acceptance passed. Eight original public-contract SHA-256
+  vectors match. Exact causal caches, used-input regime fingerprints and bounded
+  visible evidence do not change formulas/parameters. `At` preserves full-input
+  future diagnostics; `ObservedAt` matches an already received consumer prefix.
+- Compute-v2 exposed that distinction and was stopped, not accepted. Its partial
+  outputs remain. Compute-v3 retains the same original frozen studies and OOS
+  first views. BTC 15m/30m/1h counts 83/222/286 and semantic pattern/guard/episode/
+  event/regime checkpoints match original; only computational fingerprints differ.
+  An actual saved Core-evidence SVG was inspected in Chromium (80,551 bytes).
+  Unknown historical venue rules/costs remain explicitly UNKNOWN in chart/plans.
+- T012/T005/T007 are DONE as software/descriptive research, not promotion.
+  `artifacts/signal-quality-retrospective-compute-v3/report.json` and `report.md`
+  contain 432 cells, 93 exclusions, 31,369 observations (27,600 unique, 3,769
+  repeated), 29 entry versions, five exits and 770 aggregate comparisons.
+  Gross OHLC-reference results are conditional; net PnL/account drawdown remain null.
+- New structural Flow ATR 15m/30m and Stochastic 15m had negative conditional
+  fixed-target OOS means despite fewer opportunities. Donchian structural-control
+  results differ materially between 30m and 1h; runner/reverse55 observations are
+  hypotheses, not an approved winner. Full interpretation: SIGNAL_QUALITY_AUDIT.md.
+- All 51 saved decisions were re-rendered without recomputing indicators in
+  `charts-layout-v2/`; the renderer amendment binds source JSON/evidence and SVG
+  hashes. Entry/SL/TP labels no longer overlap Donchian legends; full UTC dates
+  distinguish setup and confirmation. Actual fixed Donchian SVG inspected in Chromium.
+  Final App/caller build, Integration 66/66, consumer/export 8/8 and scoped format pass.
+- T014 is explicitly BLOCKED on approved net-potential/net-RR/cost policies,
+  PIT venue/book/funding/fill/account evidence, verified regime coverage and
+  untouched confirmation data. No threshold/exit or new Demo grant was invented.
+- T015 closes the conditional risk/exit/statistic checks, not the T014 approval.
+  Existing shared account/capacity/venue guards were verified; detached quality
+  evidence has no order authority. New mirrored reverse55-next-open/trailing21
+  and known-cost/mixed-cost regressions passed: risk/geometry 47/47, holding
+  10/10, statistics 3/3; Release zero-warning builds and scoped format PASS.
+- The post-study offline coverage report is
+  `artifacts/signal-quality-range-coverage-v1/report.json`: first two frozen
+  symbols BTC/ETH, native 30m/1h, the existing wide/narrow windows and both entry
+  splits. All 16 range counts match original diagnostics. Actual Core channel
+  widths distinguish 30m cohorts, but BTC 1h wide-window Range count is zero.
+  No dates, parameters or thresholds were tuned and no new OOS view was created.
+- Historical net expectancy/PnL and account drawdown remain UNKNOWN because
+  observed costs/fills/allocation are absent; synthetic known-cost tests are not
+  research returns. The six conditional checks have explicit outcomes, including
+  insufficient coverage/unavailable measurements. Future approval stays BLOCKED.
+- Runbook and safe isolated commands: `docs/architecture/operations.md`,
+  Signal-quality sections. Do not enable experimental profiles in Demo, invent
+  numeric thresholds, replay old alerts or downgrade enum-writing stores in place.
+- Preserve pre-existing dirty docs and unrelated LimitedLive files. No active
+  deployment, service, Demo grant, account, protection, journal, secret, Telegram
+  destination, provider setting or remote Git setting was changed by this work.
+
 ## Bybit Demo memory-throttling incident (2026-11-25)
 
 - The existing process stopped making progress after the 2026-11-24 16:15 UTC

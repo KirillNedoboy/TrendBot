@@ -80,9 +80,8 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         _donchianFlowPolicy = donchianFlowPolicy;
         _researchStrategyHash = researchStrategies is null ? null
             : Hash(CoreJsonSerializer.Serialize(researchStrategies));
-        _profileHash = donchianFlowPolicy is null
-            ? ComputeProfileHash(profile, multiLane?.Policy, researchStrategies, priceLevelsPolicy)
-            : Hash(CoreJsonSerializer.Serialize(new { Profile = profile, DonchianFlowPolicy = donchianFlowPolicy }));
+        _profileHash = ComputeConfiguredProfileHash(profile, multiLane?.Policy, researchStrategies,
+            priceLevelsPolicy, donchianFlowPolicy);
         _scenarioEngine = new SignalScenarioProjectionEngine(scenarioPolicies);
         SignalJournalSnapshot journalSnapshot = signalJournal.Read(_streamId);
         _currentState = new SignalJournalCurrentState(journalSnapshot.Checkpoint,
@@ -767,10 +766,20 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         {
             availabilityTime = checkpoint.AvailabilityTime;
         }
+        SignalScenarioInput observation = SignalScenarioInput.Observe(_streamId, eventId,
+            eventTime, availabilityTime, stableSequence);
+        SignalScenarioProjectionTransition transition = _scenarioEngine.Apply(
+            _scenarioSnapshot, observation);
+        if (transition.Status is SignalScenarioTransitionStatus.IdentityConflict
+            or SignalScenarioTransitionStatus.UnknownPolicy)
+        {
+            throw new InvalidOperationException("The scenario observation could not be committed.");
+        }
+        bool applied = transition.Status == SignalScenarioTransitionStatus.Applied;
         Commit(new SignalJournalCommit(_streamId, CurrentInputSequence,
             checked(CurrentInputSequence + 1), eventId, inputHash, eventTime,
-            availabilityTime, stableSequence, null, _scenarioSnapshot, [],
-            diagnostic: diagnostic));
+            availabilityTime, stableSequence, applied ? observation.InputHash : null,
+            transition.NextSnapshot, transition.EmittedEvents, diagnostic: diagnostic));
     }
 
     private void Commit(SignalJournalCommit commit)
@@ -813,6 +822,12 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
 
     private long NextStableSequence(long intakeSequence) => checked(Math.Max(
         _currentState.Checkpoint?.StableSequence ?? 0, intakeSequence) + 1);
+
+    internal static string ComputeConfiguredProfileHash(PublicSignalProfileConfiguration profile,
+        SignalMultiLanePolicy? policy, SignalResearchStrategyPolicy? researchStrategies,
+        SignalPriceLevelPolicy? priceLevelsPolicy, DonchianFlowSignalPolicy? donchianFlowPolicy) =>
+        donchianFlowPolicy is null ? ComputeProfileHash(profile, policy, researchStrategies, priceLevelsPolicy)
+            : Hash(CoreJsonSerializer.Serialize(new { Profile = profile, DonchianFlowPolicy = donchianFlowPolicy }));
 
     private static string ComputeProfileHash(PublicSignalProfileConfiguration profile,
         SignalMultiLanePolicy? policy, SignalResearchStrategyPolicy? researchStrategies,
