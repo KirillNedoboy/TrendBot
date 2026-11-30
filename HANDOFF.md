@@ -16,6 +16,9 @@
 - Engineering P15-M05-T001 through T008 is implemented and checked. T010 now also
   has a real bounded Bybit historical L2 proof; economic confirmation T009 remains
   BLOCKED on approved criteria and untouched sufficient PIT evidence.
+- User-directed closeout: finish this engineering/research stage with T009 still
+  BLOCKED. No new confirmation protocol, trading criterion or unseen OOS view
+  was approved; do not mark independent economic confirmation DONE.
 - Actual official BNBUSDT 2023-08-13 archive: 64757 aggregate trades, 897165 ZIP
   bytes; SHA-256 028fd3de3b0857649581997eec0f6202c40aba7d0f747366df1a471bd862f2ba.
   Independent 24-hour kline buy/sell sums match exactly; PIT units/latency remain

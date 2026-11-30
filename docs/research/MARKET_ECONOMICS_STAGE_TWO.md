@@ -241,3 +241,7 @@ Actual rendering exposed a dense-depth geometry issue: fixed-height price cells 
 Continuation checks: three relevant Release builds with warnings as errors; Core capture/reconstruction 14/14, Infrastructure native archive/Parquet/manifests/quality 19/19, Integration chart/capture callers 7/7. After the partition/restart additions, native archive tests passed 4/4, including `u=1` snapshot replacement followed by the new update epoch; after the dense-price rendering correction, chart regressions passed 3/3. The actual final book-study CLI exited 0. No previous immutable output was overwritten. Final source/check/output bindings: `artifacts/signal-stage-two-native-book-verification.json`. T010 is closed for this bounded observed archive proof; T009 independent economic confirmation still needs explicit approved criteria and untouched sufficient PIT inputs.
 
 
+## Closeout decision
+
+The user explicitly selected completion of the current engineering/research stage with independent economic confirmation `P15-M05-T009` left BLOCKED. No new validation/OOS calendar, acceptance/precision criterion or trading policy was approved, and no new untouched confirmation was viewed. This decision closes the current authorized scope without relabeling missing evidence as success. A later confirmation requires its own fully frozen approved protocol and sufficient inputs before first view.
+
