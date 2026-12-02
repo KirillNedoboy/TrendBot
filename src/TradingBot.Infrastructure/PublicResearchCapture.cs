@@ -472,19 +472,19 @@ public static class BinanceArchiveKlineDirectionalVolume
 
         using StreamReader reader = new(archive.Entries[0].Open(),
             new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: false, bufferSize: 4096);
-        if (!StringComparer.Ordinal.Equals(reader.ReadLine(), Header))
-        {
-            throw new InvalidDataException("The kline CSV header or schema is invalid.");
-        }
+        string? firstLine = reader.ReadLine();
+        bool hasHeader = StringComparer.Ordinal.Equals(firstLine, Header);
 
         List<BinanceKlineDirectionalVolume> result = [];
         decimal cumulative = initialCumulativeDelta;
-        long decompressedBytes = Encoding.UTF8.GetByteCount(Header) + 1;
+        long decompressedBytes = hasHeader ? Encoding.UTF8.GetByteCount(Header) + 1 : 0;
         long duration = DurationMilliseconds(timeframe);
         long? previousOpen = null;
+        string? pending = hasHeader ? null : firstLine;
         string? line;
-        while ((line = reader.ReadLine()) is not null)
+        while ((line = pending ?? reader.ReadLine()) is not null)
         {
+            pending = null;
             decompressedBytes = checked(decompressedBytes + Encoding.UTF8.GetByteCount(line) + 1);
             if (decompressedBytes > MaximumDecompressedBytes || line.Length > 4096)
             {

@@ -899,6 +899,31 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
 - Keep existing immutable manifest/OOS journals, capture and execution state
   machines authoritative. No new execution grant, Telegram send, deploy or push.
 
+### P15-M06 — Quantitative signal-only development and readiness evidence
+
+- Scope: current Stage 3 prompt and `research/SIGNAL_VALIDATION_STAGE_THREE.md`;
+  no execution development, active-service mutation or new untouched OOS view.
+- `P15-M06-T001`: baseline/checkpoint/full-artifact integrity and old data-format
+  compatibility, preserving user work and canonical bytes.
+- `P15-M06-T002`: measured five-symbol cached development coverage, directional
+  volume projection and explicit missing-cell denominators.
+- `P15-M06-T003`: own-entry-cut baseline/structural/target-hierarchy comparisons;
+  intervening obstacles require a separate confirmation, never an invented TP.
+- `P15-M06-T004`: common-covered single-factor, regime, cost-sensitivity and
+  existing finite-allocation economic replay, with actual net still unknown.
+- `P15-M06-T005`: concrete approval-only confirmation protocol draft, including
+  calendar, independent blocks, precision, multiplicity and numerical proposals.
+- `P15-M06-T006`: existing-journal statistics, bound saved regime/plan joins,
+  concise Telegram previews, actual SVG inspection and isolated local shadow RC.
+- `P15-M06-T007`: targeted restore/build/tests/format/docs, immutable input and
+  first-view preservation, source/output bindings and operator handoff.
+- `P15-M06-T008`: representative continuous historical/source-rights acceptance;
+  sparse cached windows are not 12–24-month coverage.
+- `P15-M06-T009`: full-regression and prospective qualified signal-only acceptance;
+  filtered tests, an update-only WS probe or an offline preflight cannot close it.
+- P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither
+  source terms nor filters/exits/publication, and cannot activate Demo/live.
+
 ## Phase 16 — Paper/Test Environment
 
 ### P16-M01 — Local paper simulation

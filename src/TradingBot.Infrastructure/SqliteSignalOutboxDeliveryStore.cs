@@ -408,11 +408,20 @@ public sealed partial class SqliteSignalOutboxDeliveryStore : IDisposable
         transaction.Commit();
     }
 
-    public ImmutableValueList<SignalOutboxDeliverySnapshot> Read(string streamId)
+    public static ImmutableValueList<SignalOutboxDeliverySnapshot> ReadReadOnly(string databasePath, string streamId)
+    {
+        if (!File.Exists(databasePath)) throw new FileNotFoundException("Delivery journal does not exist.");
+        SqliteSignalOutboxDeliveryStore store = new(Path.GetFullPath(databasePath), 30);
+        return store.ReadCore(streamId, readOnly: true);
+    }
+
+    public ImmutableValueList<SignalOutboxDeliverySnapshot> Read(string streamId) => ReadCore(streamId, readOnly: false);
+
+    private ImmutableValueList<SignalOutboxDeliverySnapshot> ReadCore(string streamId, bool readOnly)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
-        using SqliteConnection connection = OpenConnection();
-        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteConnection connection = OpenConnection(readOnly);
+        using SqliteTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: readOnly);
         List<DeliveryRow> rows = [];
         using (SqliteCommand command = connection.CreateCommand())
         {
@@ -1174,14 +1183,20 @@ public sealed partial class SqliteSignalOutboxDeliveryStore : IDisposable
 
     private static object DbValue(string? value) => value is null ? DBNull.Value : value;
 
-    private SqliteConnection OpenConnection()
+    private SqliteConnection OpenConnection(bool readOnly = false)
     {
         SqliteConnection connection = OpenRawConnection(_databasePath,
-            _commandTimeoutSeconds);
+            _commandTimeoutSeconds, readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate);
         try
         {
             connection.Open();
-            ConfigureDurability(connection);
+            if (readOnly)
+            {
+                long version = ReadUserVersion(connection);
+                if (version is not (1 or SchemaVersion)) throw new InvalidDataException("Unsupported delivery schema.");
+                ValidateSchema(connection, includePublication: version == SchemaVersion);
+            }
+            else ConfigureDurability(connection);
             return connection;
         }
         catch
@@ -1192,12 +1207,12 @@ public sealed partial class SqliteSignalOutboxDeliveryStore : IDisposable
     }
 
     private static SqliteConnection OpenRawConnection(string databasePath,
-        int commandTimeoutSeconds)
+        int commandTimeoutSeconds, SqliteOpenMode mode = SqliteOpenMode.ReadWriteCreate)
     {
         SqliteConnectionStringBuilder builder = new()
         {
             DataSource = databasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
+            Mode = mode,
             Pooling = false,
             DefaultTimeout = commandTimeoutSeconds
         };

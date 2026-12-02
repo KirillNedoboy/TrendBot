@@ -156,6 +156,24 @@ The completed seven-window descriptive study covers 432 available cells and
 See [actual comparisons and remaining gates](docs/research/SIGNAL_QUALITY_AUDIT.md#completed-retrospective-results).
 Experimental publication/execution remains fail-closed without approved policy/data.
 
+## Quantitative signal-only validation
+
+Stage 3 reuses already-viewed immutable development data without opening a new
+confirmation sample or changing the running bot:
+
+```powershell
+& $dotnet $app signal-only validation-study --request signal-validation.development.example.json --output artifacts/new-stage-three-development
+& $dotnet $app signal-only signal-statistics --request signal-statistics.example.json --output artifacts/new-stage-three-statistics
+& $dotnet $app signal-only preflight --envelope signal-only.stage-three-envelope.example.json
+```
+
+Use a new output directory for each run. These are descriptive modeled
+price-reference results, not verified profitability or permission to publish
+qualified signals. The [Stage 3 report](docs/research/SIGNAL_VALIDATION_STAGE_THREE.md)
+records checks, data gaps, local shadow RC and actual commands. The
+[confirmation protocol](docs/research/SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md)
+is a numerical proposal requiring separate approval, not an active trading policy.
+
 ## Current state
 
 - SDK: .NET 10.0.401, pinned in [`global.json`](global.json); target `net10.0`.

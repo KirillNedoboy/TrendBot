@@ -1,3 +1,59 @@
+## Stage 3 — quantitative signal-only validation (2026-12-01)
+
+- Current request: local `промт.txt`, current-model exception for this request.
+  Permanent roles/auth are unchanged. Initial HEAD was `8b182659e2`; no new
+  checkpoint/commit/push, active service, grant, credential or account mutation.
+- Evidence/runbook: `docs/research/SIGNAL_VALIDATION_STAGE_THREE.md`.
+  Draft requiring separate approval:
+  `docs/research/SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md`.
+  P15-M06 separates completed engineering from blocked representative-history
+  and full-regression/prospective acceptance. P15-M05-T009/P15-M04-T014 remain
+  BLOCKED; no new untouched validation/OOS/confirmation was viewed.
+- Full original report/observations and 169 current Stage 2 JSON files were
+  parsed. Baseline configs/canonical hashes match; original frozen inputs,
+  checksum receipts and first-view records are retained.
+- Authoritative output: `artifacts/signal-stage-three/development-v4/`,
+  run from immutable curated release-candidate-v3 binaries; engine hashes bind
+  those binaries and numeric results match previous retained development runs.
+  Five symbols, 102/105 cells, 11424/11760 entry bars; three missing SOL
+  high-volatility cells retain 336 missing bars. There are 7540 observations,
+  6519 unique/1021 repeated, 46860 metric cells, 15642 ablation rows and 1920
+  own-cut entry/exit rows over 64 matched detector keys.
+- Headerless old kline CSVs now retain their first data row. Target maps keep
+  nearest obstacles separate from main objectives; 22 of 128 maps require an
+  independent intervening-obstacle breakout. No farther-TP/risk-multiple repair,
+  new mandatory filter or active strategy change was made.
+- Signal statistics are read-only projections of existing journals/outcomes.
+  Only AlertCreated API acknowledgments count as publication. Optional saved
+  quality regime/plan joins reject foreign hashes and duplicate variants.
+  Real T019 journal smoke: one signal, zero published, no invented return.
+- Checks: locked restore and zero-warning Release builds; selected Core
+  207/207, Infrastructure 48/48, Replay 61/61, Integration 109/109, including
+  saved-evidence file joins and Telegram/console publication-clock isolation.
+  Scoped format passed. Documentation graph and final protected-input receipt
+  are tracked in `artifacts/signal-stage-three/verification.json`.
+  Full unfiltered suite remains UNVERIFIED; selected tests are not full proof.
+- Offline previews: 26; actual Chromium inspected three saved SVGs. An official
+  bounded public WS probe received one BTC 15m update/340 application bytes,
+  zero closed bars. This is not a prospective qualified-path acceptance.
+- Final offline analysis: 21.053 s wall, 1085.88 MiB peak, 73582096 output bytes,
+  HTTP disabled. Separate stress replay completed 70 finite portfolios using
+  the old BNB day. Actual historical net/funding/fills/account PnL remain UNKNOWN.
+- Isolated public shadow profile/envelope and separate scale-25 profile exist.
+  Curated local RC: `artifacts/signal-stage-three/release-candidate-v3/`;
+  locked restore, zero-warning publish and launcher ValidateOnly preflight pass.
+  Unrelated untracked LimitedLive modules are excluded. Existing shared private
+  code is retained, not composed by the public entrypoint; no sandbox claim.
+  No shadow service/autostart/VPS run or real Telegram send was performed.
+- New source downloads/terms assent, representative PIT history, approved
+  confirmation/admission/exit criteria, full-regression evidence, long shadow,
+  25-symbol capacity, external delivery and remote CI remain unresolved.
+  No source restriction was bypassed and no prior Demo grant was inherited.
+- Native docs fixtures pass 11/11. The uncovered-requirement fixture now removes
+  coverage from every matching task row, not two historical IDs. Actual project
+  requirement coverage was not weakened. Final source inventory includes this
+  fixture repair but excludes unrelated preexisting user work.
+
 ## Stage-two market data and economic research (2026-11-29)
 
 - Current task: local `промт.txt`, stage two. The user explicitly granted a new

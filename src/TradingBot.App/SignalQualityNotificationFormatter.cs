@@ -9,24 +9,27 @@ public sealed record PositionNotification(TradeNotificationKind Kind, string Ins
 
 public static class SignalQualityNotificationFormatter
 {
-    public static string Format(SignalQualityDecision decision)
+    public static string Format(SignalQualityDecision decision, SignalScenarioEpisode? episode = null)
     {
         ArgumentNullException.ThrowIfNull(decision);
         SignalQualityDecisionMaterial data = decision.Evidence;
+        if (episode is not null && episode.Identity != data.Baseline.Identity)
+            throw new ArgumentException("Notification expiry must bind the same signal.", nameof(episode));
         if (data.State != TradePlanState.Ready || data.Plan.Economics is not { } economics)
             return $"Диагностика исследования — НЕ торговый сигнал\n{data.Baseline.Identity.InstrumentId.Value} / {data.Variant.Version}: {data.State}\n{data.ConfirmationReason}\n{string.Join(", ", data.Plan.Reasons)}\nАвтоматическое исполнение запрещено.";
         return string.Join('\n',
-            $"НОВЫЙ СИГНАЛ · ИССЛЕДОВАНИЕ\n{data.Baseline.Identity.InstrumentId.Value} — {data.Baseline.Identity.Direction.ToString().ToUpperInvariant()}",
-            $"Стратегия: {data.Baseline.Identity.Family} / {data.Variant.Version}",
-            $"Setup TF: {data.Local.Timeline.Timeframe} · Context TF: {data.Higher.Timeline.Timeframe} · Режим: {data.LocalRegime.Confirmed} (shadow)",
-            $"Entry: {Number(data.Plan.Entry)}\nStop Loss: {Number(data.Plan.StopLoss!.Value)}\nTake Profit: {Number(data.Plan.TakeProfit!.Value)}",
-            $"Risk: {Number(economics.RiskDistancePercent)}% · Potential net return: {Number(economics.NetPotentialPercent)}% · Net R/R: {Number(economics.NetRiskReward)}",
-            $"Расходы round-trip: {Number(economics.TargetRoundTripCostsPercent)}% (оценка; без плеча)",
+            $"СИГНАЛ · RESEARCH · {data.Baseline.Identity.InstrumentId.Value} {data.Baseline.Identity.Direction.ToString().ToUpperInvariant()}",
+            $"ID: {data.Baseline.Identity.SignalId}",
+            $"{data.Baseline.Identity.Family} · {data.Local.Timeline.Timeframe}/{data.Higher.Timeline.Timeframe} · {data.LocalRegime.Confirmed} (shadow)",
+            $"Reference entry: {Number(data.Plan.Entry)} (не гарантированный вход)",
+            $"SL: {Number(data.Plan.StopLoss!.Value)} · TP: {Number(data.Plan.TakeProfit!.Value)}",
+            $"Стоп: {Number(economics.RiskDistancePercent)}% · Цель: {Number(economics.GrossPotentialPercent)}%",
+            $"Gross R/R: {Number(economics.GrossPotentialPercent / economics.RiskDistancePercent)} · Modeled net R/R: {Number(economics.NetRiskReward)}",
+            $"Net potential: {Number(economics.NetPotentialPercent)}% · Расходы: {Number(economics.TargetRoundTripCostsPercent)}%",
             $"Причина: {data.ConfirmationReason}",
-            $"Контекст: HTF {data.Higher.Direction}; {data.Plan.TargetLevel!.Timeframe} {data.Plan.TargetLevel.Role} {Number(data.Plan.TargetLevel.Anchor)}",
-            $"Отмена: закрытие {data.Local.Timeline.Timeframe} {(data.Plan.Direction == Direction.Long ? "ниже" : "выше")} {Number(data.Plan.Direction == Direction.Long ? data.Plan.InvalidationLevel!.Lower : data.Plan.InvalidationLevel!.Upper)}",
-            $"Подтверждение: {data.Baseline.DecisionAt.Value:yyyy-MM-dd HH:mm:ss} UTC",
-            "Не ордер. Автоматическое исполнение запрещено.");
+            $"Отмена: закрытие {(data.Plan.Direction == Direction.Long ? "ниже" : "выше")} {Number(data.Plan.Direction == Direction.Long ? data.Plan.InvalidationLevel!.Lower : data.Plan.InvalidationLevel!.Upper)}",
+            $"UTC: {data.Baseline.DecisionAt.Value:yyyy-MM-dd HH:mm:ss} · До: {(episode is null ? "UNKNOWN" : episode.ExpiresAt.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))}",
+            "Не ордер. Фактическая прибыль неизвестна.");
     }
 
     public static string FormatScenario(SignalScenarioEvent scenario, SignalQualityDecision decision)

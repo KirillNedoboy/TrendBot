@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using TradingBot.App;
+using TradingBot.Backtesting;
 using TradingBot.Core;
 using TradingBot.Infrastructure;
 using Xunit;
@@ -14,6 +15,91 @@ public sealed class TelegramOutboxDeliveryTests
     private const string TestBotToken = "12345:SECRET_SENTINEL";
     private const string TestChatId = "-1001234567890";
     private static readonly DateTimeOffset DeliveryStart = At(15);
+
+    [Fact]
+    public void SignalStatisticsUsesOnlyBoundSavedRegimesAndPlans()
+    {
+        using TemporaryDatabase journalDatabase = new("statistics-quality");
+        using TemporaryDatabase otherDatabase = new("statistics-other-quality");
+        using SqliteSignalJournalStore journal = CreateJournal(journalDatabase.Path, new ScenarioFixture());
+        using SqliteSignalJournalStore other = CreateJournal(otherDatabase.Path, new ScenarioFixture(family: SetupType.CenterRetest));
+        string directory = Path.Combine(Path.GetTempPath(), "statistics-quality-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            SignalJournalSnapshot snapshot = journal.Read(StreamId);
+            SignalQualityDecision decision = WriteQualityFixture(directory, Assert.Single(snapshot.Signals), approved: false);
+            string id = decision.Evidence.Baseline.Identity.SignalId;
+            Dictionary<string, SignalQualityDecision> bound = new(StringComparer.Ordinal) { [id] = decision };
+            SignalStatisticsRow row = Assert.Single(SignalStatisticsCommand.Project(snapshot, [], [], At(30), quality: bound));
+            Assert.Equal(decision.Evidence.LocalRegime.Confirmed, row.Regime);
+            Assert.Equal(decision.ContentHash, row.QualityEvidenceHash);
+            Assert.Equal(decision.Evidence.Plan, row.SavedStructuralPlan);
+            Assert.Null(row.ApiAcknowledgedAt);
+            SignalStatisticsRequest request = new("signal-journal-statistics-v1", journalDatabase.Path, null,
+                new([StreamId]), Path.Combine(directory, "outcomes"), UtcAt(30),
+                QualityDecisionPaths: new([Path.Combine(directory, decision.DecisionId + ".json")]));
+            string requestPath = Path.Combine(directory, "statistics-request.json");
+            File.WriteAllText(requestPath, CoreJsonSerializer.Serialize(request));
+            Assert.Equal(0, SignalStatisticsCommand.Run(["signal-only", "signal-statistics", "--request", requestPath,
+                "--output", Path.Combine(directory, "report")], new StringWriter(), new StringWriter()));
+            SignalStatisticsRow saved = Assert.Single(CoreJsonSerializer.Deserialize<SignalStatisticsRow[]>(
+                File.ReadAllText(Path.Combine(directory, "report", "signals.json"))));
+            Assert.Equal(decision.ContentHash, saved.QualityEvidenceHash);
+            request = request with { QualityDecisionPaths = new([request.QualityDecisionPaths![0], request.QualityDecisionPaths[0]]) };
+            File.WriteAllText(requestPath, CoreJsonSerializer.Serialize(request));
+            Assert.Equal(2, SignalStatisticsCommand.Run(["signal-only", "signal-statistics", "--request", requestPath,
+                "--output", Path.Combine(directory, "duplicate")], new StringWriter(), new StringWriter()));
+            Assert.False(Directory.Exists(Path.Combine(directory, "duplicate")));
+            Directory.CreateDirectory(Path.Combine(directory, "foreign"));
+            SignalQualityDecision foreign = WriteQualityFixture(Path.Combine(directory, "foreign"), Assert.Single(other.Read(StreamId).Signals), approved: false);
+            bound[id] = foreign;
+            Assert.Throws<InvalidDataException>(() => SignalStatisticsCommand.Project(snapshot, [], [], At(30), quality: bound));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void ReadOnlyStatisticsPreservesDeliveryAndNeverCountsContinuationAsPublication()
+    {
+        using TemporaryDatabase journalDatabase = new("statistics-journal");
+        using TemporaryDatabase deliveryDatabase = new("statistics-delivery");
+        ScenarioFixture fixture = new(closedReference: true);
+        using SqliteSignalJournalStore journal = CreateJournal(journalDatabase.Path, fixture, includeContinuation: true);
+        SignalOutboxDeliveryPolicy policy = CreatePolicy();
+        using (SqliteSignalOutboxDeliveryStore writer = SqliteSignalOutboxDeliveryStore.Open(deliveryDatabase.Path))
+        {
+            SignalOutboxLease lease = Assert.IsType<SignalOutboxLease>(writer.ClaimNext(journal, StreamId, policy, DeliveryStart));
+            Assert.True(writer.BeginAttempt(lease, policy, DeliveryStart));
+            writer.RecordAcknowledgement(lease, policy, DeliveryStart.AddSeconds(1), "synthetic-receipt");
+            Assert.Null(writer.ClaimNext(journal, StreamId, policy, DeliveryStart.AddSeconds(2)));
+        }
+        byte[] before = File.ReadAllBytes(deliveryDatabase.Path);
+        ImmutableValueList<SignalOutboxDeliverySnapshot> delivery = SqliteSignalOutboxDeliveryStore.ReadReadOnly(deliveryDatabase.Path, StreamId);
+        SignalJournalSnapshot snapshot = journal.Read(StreamId);
+        SignalStatisticsRow published = Assert.Single(SignalStatisticsCommand.Project(snapshot, delivery, [], At(30)));
+        Assert.Equal(DeliveryStart.AddSeconds(1), published.ApiAcknowledgedAt);
+        Assert.Equal("Unresolved", published.OutcomeState);
+        Assert.Null(published.ReferenceReturn);
+        Assert.Equal(2, published.Changes.Count);
+        Assert.Null(Assert.Single(SignalStatisticsCommand.Project(snapshot, delivery, [], DeliveryStart)).ApiAcknowledgedAt);
+        SignalJournalSignal source = Assert.Single(snapshot.Signals);
+        SignalOutcomePolicy outcomePolicy = new("synthetic-published-channel-v1", At(45), null, null, 110m, 90m);
+        SignalOutcomeBar[] bars = [new(At(15), At(30), At(30), 100m, 120m, 80m, 100m),
+            new(At(30), At(45), At(45), 100m, 104m, 95m, 102m)];
+        SignalObservedOutcome console = SignalOutcomeObserver.Observe(source.Signal, source.Evidence,
+            SignalObservationClock.ChannelPublished, "console", DeliveryStart.AddSeconds(1), outcomePolicy, bars, At(60));
+        SignalObservedOutcome telegram = SignalOutcomeObserver.Observe(source.Signal, source.Evidence,
+            SignalObservationClock.ChannelPublished, "telegram", DeliveryStart.AddSeconds(1), outcomePolicy, bars, At(60));
+        Assert.Equal("Unresolved", Assert.Single(SignalStatisticsCommand.Project(snapshot, delivery, [console], At(60))).OutcomeState);
+        SignalStatisticsRow correctChannel = Assert.Single(SignalStatisticsCommand.Project(snapshot, delivery, [console, telegram], At(60)));
+        Assert.Equal(telegram.CanonicalHash, correctChannel.OutcomeHash);
+        Assert.Equal(0.02m, correctChannel.ReferenceReturn);
+        Assert.Equal(before, File.ReadAllBytes(deliveryDatabase.Path));
+        Assert.False(File.Exists(deliveryDatabase.Path + ".missing"));
+        Assert.Throws<FileNotFoundException>(() => SqliteSignalOutboxDeliveryStore.ReadReadOnly(deliveryDatabase.Path + ".missing", StreamId));
+        Assert.False(File.Exists(deliveryDatabase.Path + ".missing"));
+    }
 
     [Fact]
     public void CommittedOutboxClaimRecoversLeaseBeforeSendWithoutCountingAttempt()

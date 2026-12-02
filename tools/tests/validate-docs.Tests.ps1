@@ -85,15 +85,16 @@ function Get-TaskRows([string]$path) {
     $idIndex = [array]::IndexOf([string[]]$headers, 'ID') + 1
     $statusIndex = [array]::IndexOf([string[]]$headers, 'Status') + 1
     $dependencyIndex = [array]::IndexOf([string[]]$headers, 'Dependencies') + 1
-    if ($idIndex -le 0 -or $statusIndex -le 0 -or $dependencyIndex -le 0) {
-        throw 'Task table is missing an ID, Status, or Dependencies column.'
+    $requirementIndex = [array]::IndexOf([string[]]$headers, 'Requirements') + 1
+    if ($idIndex -le 0 -or $statusIndex -le 0 -or $dependencyIndex -le 0 -or $requirementIndex -le 0) {
+        throw 'Task table is missing an ID, Status, Dependencies, or Requirements column.'
     }
 
     $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($line in $lines) {
         if ($line -notmatch '^\|\s*P\d{2}-M\d{2}-T\d{3}\s*\|') { continue }
         $cells = $line.Split('|')
-        $maximumIndex = [Math]::Max([Math]::Max($idIndex, $statusIndex), $dependencyIndex)
+        $maximumIndex = [Math]::Max([Math]::Max($idIndex, $statusIndex), [Math]::Max($dependencyIndex, $requirementIndex))
         if (($cells.Count - 1) -le $maximumIndex) {
             throw 'Task row does not contain its ID, Status, or Dependencies cell.'
         }
@@ -101,6 +102,7 @@ function Get-TaskRows([string]$path) {
             Id = $cells[$idIndex].Trim()
             Status = $cells[$statusIndex].Trim()
             Dependencies = $cells[$dependencyIndex].Trim()
+            Requirements = $cells[$requirementIndex].Trim()
         })
     }
     return $rows.ToArray()
@@ -149,8 +151,13 @@ try {
 
     $uncovered = New-Fixture 'uncovered-requirement'
     $uncoveredTasks = Join-Path $uncovered 'docs/TASKS.md'
-    Set-TaskField $uncoveredTasks 'P01-M01-T001' 'Requirements' 'REQ-ARCH-001;REQ-ARCH-004;REQ-BOOT-001'
-    Set-TaskField $uncoveredTasks 'P01-M02-T004' 'Requirements' 'REQ-CI-001;REQ-DOC-001'
+    foreach ($task in @(Get-TaskRows $uncoveredTasks)) {
+        $requirements = @($task.Requirements.Split(';') | ForEach-Object { $_.Trim() })
+        if ($requirements -notcontains 'REQ-GIT-001') { continue }
+        $remaining = @($requirements | Where-Object { $_ -ne 'REQ-GIT-001' })
+        if ($remaining.Count -eq 0) { $remaining = @('REQ-DOC-001') }
+        Set-TaskField $uncoveredTasks $task.Id 'Requirements' ([string]::Join(';', $remaining))
+    }
     Invoke-Case 'uncovered requirement' $uncovered $false 'not covered'
 
     $cycle = New-Fixture 'dependency-cycle'

@@ -1,0 +1,20 @@
+{
+  "version": "signal-journal-statistics-v1",
+  "journalPath": "artifacts/P15-M03-T019/t019-extended-20261113T070421Z-3d1d1d99a6bc4d429d8b519b78e813c9/signal-journal.sqlite",
+  "deliveryPath": null,
+  "streams": [
+    "binance-usdm-native-kline:BTCUSDT"
+  ],
+  "outcomeDirectory": "artifacts/P15-M03-T019/t019-extended-20261113T070421Z-3d1d1d99a6bc4d429d8b519b78e813c9/outcomes",
+  "asOf": {
+    "value": "2026-11-30T22:45:38.575455+00:00"
+  },
+  "cost": {
+    "version": "hypothetical-base-no-funding",
+    "entryFeeBps": 4,
+    "exitFeeBps": 4,
+    "halfSpreadBpsPerLeg": 1,
+    "slippageBpsPerLeg": 1,
+    "fundingCostPercent": 0
+  }
+}

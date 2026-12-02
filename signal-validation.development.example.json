@@ -1,0 +1,84 @@
+{
+  "version": "signal-validation-development-v1",
+  "observationsPath": "artifacts/signal-quality-retrospective-compute-v3/observations.json",
+  "observationsSha256": "33de57242f8f86b2e3582e3afdbae18b123c0d12561631c3847fa1c11eda76a6",
+  "reportPath": "artifacts/signal-quality-retrospective-compute-v3/report.json",
+  "reportSha256": "0b0b0f131c6e34ef18ff913390d6287816e05d16c929e95059956e6bece7d2fe",
+  "frozenStudyDirectory": "artifacts/signal-quality-retrospective-compute-v3",
+  "klineArchiveDirectory": "artifacts/signal-quality-retrospective-v1/archives",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "BNBUSDT",
+    "XRPUSDT"
+  ],
+  "periods": [
+    {
+      "name": "strong-fall",
+      "validationStart": "2022-06-12T00:00:00+00:00",
+      "outOfSampleStart": "2022-06-18T00:00:00+00:00"
+    },
+    {
+      "name": "strong-rise",
+      "validationStart": "2024-11-08T00:00:00+00:00",
+      "outOfSampleStart": "2024-11-14T00:00:00+00:00"
+    },
+    {
+      "name": "wide-range",
+      "validationStart": "2021-05-19T00:00:00+00:00",
+      "outOfSampleStart": "2021-05-25T00:00:00+00:00"
+    },
+    {
+      "name": "narrow-range",
+      "validationStart": "2023-08-07T00:00:00+00:00",
+      "outOfSampleStart": "2023-08-13T00:00:00+00:00"
+    },
+    {
+      "name": "high-volatility",
+      "validationStart": "2020-03-12T00:00:00+00:00",
+      "outOfSampleStart": "2020-03-18T00:00:00+00:00"
+    },
+    {
+      "name": "compression",
+      "validationStart": "2023-10-09T00:00:00+00:00",
+      "outOfSampleStart": "2023-10-15T00:00:00+00:00"
+    },
+    {
+      "name": "transition",
+      "validationStart": "2024-03-14T00:00:00+00:00",
+      "outOfSampleStart": "2024-03-20T00:00:00+00:00"
+    }
+  ],
+  "costs": [
+    {
+      "version": "hypothetical-base-no-funding",
+      "entryFeeBps": 4,
+      "exitFeeBps": 4,
+      "halfSpreadBpsPerLeg": 1,
+      "slippageBpsPerLeg": 1,
+      "fundingCostPercent": 0
+    },
+    {
+      "version": "hypothetical-stress-no-funding",
+      "entryFeeBps": 6,
+      "exitFeeBps": 6,
+      "halfSpreadBpsPerLeg": 2,
+      "slippageBpsPerLeg": 3,
+      "fundingCostPercent": 0
+    },
+    {
+      "version": "unknown-funding",
+      "entryFeeBps": 4,
+      "exitFeeBps": 4,
+      "halfSpreadBpsPerLeg": 1,
+      "slippageBpsPerLeg": 1,
+      "fundingCostPercent": null
+    }
+  ],
+  "experimentDays": [
+    "2023-08-07",
+    "2023-08-13"
+  ],
+  "maximumObservations": 100000
+}

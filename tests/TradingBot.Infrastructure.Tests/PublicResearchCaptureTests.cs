@@ -7,17 +7,19 @@ namespace TradingBot.Infrastructure.Tests;
 
 public sealed class PublicResearchCaptureTests
 {
-    [Fact]
-    public void KlineDirectionalProjectionPreservesFullVolumeFieldsAndExplicitCvdAnchor()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void KlineDirectionalProjectionPreservesFullVolumeFieldsAndExplicitCvdAnchor(bool hasHeader)
     {
         DateOnly month = new(2026, 11, 1);
         long firstOpen = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)
             .ToUnixTimeMilliseconds();
         long secondOpen = firstOpen + 900_000;
         string csv = string.Join('\n',
-            "open_time,open,high,low,close,volume,close_time,quote_volume,count,taker_buy_volume,taker_buy_quote_volume,ignore",
             Kline(firstOpen, 100m, 101m, 99m, 100.5m, 0m, 0m, 0m, 0m),
             Kline(secondOpen, 100.5m, 102m, 100m, 101m, 10m, 1005m, 6m, 603m)) + "\n";
+        if (hasHeader) csv = "open_time,open,high,low,close,volume,close_time,quote_volume,count,taker_buy_volume,taker_buy_quote_volume,ignore\n" + csv;
 
         byte[] zip = CreateZip("BTCUSDT", "15m", month, csv);
         var rows = BinanceArchiveKlineDirectionalVolume.Parse(zip, "BTCUSDT", "15m", month,

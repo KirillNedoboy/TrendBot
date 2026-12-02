@@ -14,7 +14,8 @@ public sealed record SignalEntryExitExperimentRow(string PairId, string Instrume
 internal static class SignalEntryExitExperiment
 {
     public static async Task<ImmutableValueList<SignalEntryExitExperimentRow>> RunAsync(SignalMarketStudyRequest request,
-        IReadOnlyList<SignalResearchObservation> candidates, string outputDirectory, CancellationToken cancellationToken)
+        IReadOnlyList<SignalResearchObservation> candidates, string outputDirectory, CancellationToken cancellationToken,
+        bool compareTargetHierarchy = false)
     {
         if (request.FrozenStudyDirectory is null || request.KlineArchiveDirectory is null) return new([]);
         using SignalFrozenStudyReader reader = new(request.FrozenStudyDirectory, request.KlineArchiveDirectory);
@@ -85,6 +86,15 @@ internal static class SignalEntryExitExperiment
                     }
                     Observe("baseline-atr-or-channel-exit-at-own-cut-v1", stop, target, stop is not null && target is not null ? TradePlanState.Ready : TradePlanState.Unknown, new([]));
                     Observe("structural-exit-at-own-cut-v1", structural.StopLoss, structural.TakeProfit, structural.State, structural.Reasons);
+                    if (compareTargetHierarchy)
+                    {
+                        StructuralTargetMap targets = StructuralTargetMapEvaluator.Observe(entry.Direction, entry.EntryReference, local, htf);
+                        string targetName = "target-map-" + Hash(CoreJsonSerializer.Serialize(new { pairId, entry.Trial }))[..16] + ".json";
+                        SignalQualityStudyCommand.WriteImmutable(Path.Combine(outputDirectory, targetName), CoreJsonSerializer.Serialize(targets));
+                        decimal? primary = targets.PrimaryObjective is not { } objective ? null
+                            : entry.Direction == Direction.Long ? objective.Lower : objective.Upper;
+                        Observe(targets.Version, targets.InitialStop, primary, targets.State, targets.Reasons);
+                    }
                     void Observe(string exit, decimal? initialStop, decimal? goal, TradePlanState state, ImmutableValueList<string> reasons)
                     {
                         foreach (ResearchHoldingExit holding in Enum.GetValues<ResearchHoldingExit>())

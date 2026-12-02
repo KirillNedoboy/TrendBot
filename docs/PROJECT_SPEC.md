@@ -6,6 +6,34 @@ This document is the indexed product/system specification for TradingBot. The ve
 
 Build a C#/.NET 10 modular monolith for autonomous, deterministic, multi-lane intraday trading research and eventual execution on Binance USD-M perpetual futures. The system must support one Core decision path for replay, backtest, shadow, paper, limited-live, and production modes, with explicit gates before real orders.
 
+## Quantitative signal-only validation amendment — 2026-12-01
+
+The current `промт.txt` authorizes Stage 3 development, quantitative diagnostics,
+offline Telegram previews, journal-derived statistics and an isolated local
+public-only shadow candidate. The user selected the current model for this
+request; permanent model roles and authentication remain unchanged.
+
+The [Stage 3 evidence report](research/SIGNAL_VALIDATION_STAGE_THREE.md) separates
+engineering, conditional development results and operational/statistical
+acceptance. Historical viewed OOS stays development; no new untouched validation
+or confirmation data may be viewed before approval of the
+[draft protocol](research/SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md).
+Its numerical criteria are proposals, not runtime admission thresholds.
+
+Nearest obstacles, local/HTF objectives and dynamic exits are distinct evidence.
+A farther objective behind an unbroken obstacle does not authorize entry.
+Modeled per-signal net, finite-allocation scenario PnL, publication-clock outcomes
+and actual execution are different quantities. Missing auxiliary data blocks only
+the explicitly dependent version; no universal CVD/liquidity veto is approved.
+
+No active service/configuration, Demo grant, credentials, account, protective
+orders, production journal, canonical source, first-view receipt or remote Git
+setting may change. No execution infrastructure development, real Telegram send,
+deployment or persistent VPS process is authorized by this amendment.
+Representative data rights/coverage, full-regression evidence, long shadow
+acceptance and P15-M05-T009 remain separate unresolved gates.
+
+
 ## Signal quality revision — 2026-11-28
 
 The user authorized the staged audit and isolated research implementation in

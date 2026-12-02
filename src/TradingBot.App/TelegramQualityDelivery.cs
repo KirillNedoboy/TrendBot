@@ -27,7 +27,7 @@ public sealed partial class TelegramOutboxDeliveryService
             if (episode is null || episode.State != SignalScenarioEpisodeState.Active
                 || episode.AlertEventId != lease.Item.ScenarioEvent.EventId || episode.ExpiresAt.Value <= _timeProvider.GetUtcNow())
                 return Suppress("scenario-no-longer-active");
-            caption = SignalQualityNotificationFormatter.Format(decision);
+            caption = SignalQualityNotificationFormatter.Format(decision, episode);
             if (caption.Length > 1024) return Suppress("quality-caption-exceeds-telegram-limit");
             chart = artifacts.ReadChart(decision);
         }
