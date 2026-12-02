@@ -1,3 +1,38 @@
+## Local market-data access and BTC smoke — 2026-12-02
+
+- Base local commit: `eafc0dda402f4b9757b2e23fd04bd847e0603572`.
+  This request is bounded market-data diagnosis, not another Stage 1–3/Bober
+  study, strategy change, Desktop UI, Bybit Demo or execution task.
+- Current working-tree locked restore and Release warnings-as-errors build
+  passed; full unfiltered regression is **1402/1402 PASS, 0 failed/skipped**,
+  plus Python 4/4. Pre-existing user files remain included but not attributed.
+  No regression required a runtime/source fix; unrelated formatting is untouched.
+- Same-host public probes observed Binance REST time/exchangeInfo/klines
+  HTTP 200 and market WS 101 plus actual BTC data. The diagnostic PowerShell
+  uses .NET 11; the successful native TrendBot run below uses pinned .NET 10.
+  Earlier 451 cannot be causally attributed from old status-only evidence;
+  no old response body/headers identify the blocker. No proxy/DNS/host bypass.
+- Fresh declared BTC 15m/1h bounded-run completed at 12:00 UTC, exit 0:
+  warmup 291/72; real WS closes 1/1; final ledger 365 receipts and 292/73 bars;
+  ready features, four directional NoSetup evaluations, zero signals/outcomes.
+  Existing causal journal replay matched; read-only feature export preserved
+  ledger hash and made no network requests. Optional VWAP/POC remain Unknown.
+  This smoke does not establish actual restart drills, scale or 30-day reliability.
+- Personal non-commercial intent is now explicit. Vision terms §1.4 still
+  treats attempted dataset access as assent; no ZIP/checksum/HEAD/listing was
+  requested and no new terms accepted. Full archive availability remains
+  unverified. Binance currently works, so Bybit is documentation-only fallback,
+  not a tested alternate feed or a changed adapter.
+- Acquisition proposal: one already-viewed development BTC 1h month first,
+  then approved continuous same-venue history with immutable rights/checksum/
+  coverage/access receipts; no new held-out input before protocol approval.
+  P15-M05-T009/P15-M04-T014 and P15-M06-T008/T009 remain BLOCKED on their
+  remaining criteria, not on a currently reproduced local 451.
+- Report: `docs/research/MARKET_DATA_ACCESS_AND_LOCAL_SMOKE.md`.
+  Receipts: `artifacts/market-data-access-eafc0dd-v1/`.
+  Active services, VPS, Telegram, account/order state, providers/auth,
+  canonical source and unrelated user changes were not modified; no push.
+
 ## Stage 3 completion and bounded Bober research
 
 - Current request: the new local `промт.txt` plus user-supplied `Bober.txt`;
