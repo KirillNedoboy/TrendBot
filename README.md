@@ -174,6 +174,22 @@ records checks, data gaps, local shadow RC and actual commands. The
 [confirmation protocol](docs/research/SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md)
 is a numerical proposal requiring separate approval, not an active trading policy.
 
+## Bober mathematical research
+
+The optional bounded [Bober research](docs/research/BOBER_SOURCE_AUDIT.md) uses
+only the original checksum-bound, already-viewed development cache:
+
+```powershell
+& $dotnet $app signal-only bober-study --request bober-development.example.json --output artifacts/new-bober-development
+python tools/analyze-stage-three-development.py --study artifacts/new-bober-development --output artifacts/new-development-audit
+```
+
+The Python standard-library probe is offline and optional for the .NET bot; its
+provenance export also requires the user-supplied local `Bober.txt`. No source
+archives, new confirmation, Telegram sends or orders are opened by these commands.
+Use fresh output paths. [Completion evidence and unresolved gates](docs/research/STAGE_THREE_COMPLETION_AND_BOBER.md)
+separate mathematical tests, descriptive results and operational/statistical readiness.
+
 ## Current state
 
 - SDK: .NET 10.0.401, pinned in [`global.json`](global.json); target `net10.0`.

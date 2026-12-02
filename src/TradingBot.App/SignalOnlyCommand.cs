@@ -80,6 +80,9 @@ public static class SignalOnlyCommand
         if (args.Length >= 2 && args[0] == CommandName && args[1] == "signal-statistics")
             return SignalStatisticsCommand.Run(args, output, error);
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "bober-study")
+            return await BoberResearchStudyCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

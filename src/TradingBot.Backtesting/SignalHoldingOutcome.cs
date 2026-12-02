@@ -19,6 +19,8 @@ public sealed record ResearchStopChange(UtcTimestamp EffectiveAt, UtcTimestamp E
     string SourceEventId, decimal PreviousStop, decimal NextStop);
 public sealed record ResearchHoldingTrace(ResearchHoldingOutcome Outcome, ImmutableValueList<ResearchStopChange> StopChanges);
 
+public sealed record ResearchReversal(string SourceEventId, UtcTimestamp AvailableAt, long StableSequence);
+
 /// <summary>OHLC path observations, not brokerage fills. Ambiguous ordering never becomes a profitable fill.</summary>
 public static class SignalHoldingOutcomeObserver
 {
@@ -34,9 +36,23 @@ public static class SignalHoldingOutcomeObserver
         return new(outcome, new(changes));
     }
 
+    public static ResearchHoldingOutcome ObserveCausalReversal(Direction direction, UtcTimestamp confirmedAt,
+        decimal initialStop, IReadOnlyList<ScreenerBar> bars, ResearchHoldingPolicy policy, ResearchReversal? reversal)
+    {
+        ArgumentNullException.ThrowIfNull(bars);
+        ArgumentNullException.ThrowIfNull(policy);
+        if (policy.Exit != ResearchHoldingExit.Reverse55 || reversal is not null
+            && (reversal.AvailableAt.Value <= confirmedAt.Value
+                || !bars.Any(bar => bar.Bar.EventId == reversal.SourceEventId
+                    && bar.StableSequence == reversal.StableSequence
+                    && bar.ClosedValueAvailableAt == reversal.AvailableAt)))
+            throw new ArgumentException("A saved causal closed-bar reversal and unchanged initial protection are required.", nameof(reversal));
+        return ObserveCore(direction, confirmedAt, initialStop, null, bars, policy, null, reversal, true);
+    }
+
     private static ResearchHoldingOutcome ObserveCore(Direction direction, UtcTimestamp confirmedAt,
         decimal initialStop, decimal? target, IReadOnlyList<ScreenerBar> bars, ResearchHoldingPolicy policy,
-        List<ResearchStopChange>? changes)
+        List<ResearchStopChange>? changes, ResearchReversal? reversal = null, bool externalReversal = false)
     {
         ArgumentNullException.ThrowIfNull(confirmedAt);
         ArgumentNullException.ThrowIfNull(bars);
@@ -63,7 +79,7 @@ public static class SignalHoldingOutcomeObserver
         if (policy.Exit is ResearchHoldingExit.FixedTarget or ResearchHoldingExit.PartialTargetTrailing13 && target is null)
             return Result(ResearchHoldingState.Rejected, null, "fixed-structural-target-unavailable");
         decimal remaining = 1m, realized = 0m;
-        UtcTimestamp? reverseAvailableAt = null;
+        UtcTimestamp? reverseAvailableAt = reversal?.AvailableAt;
         mae = 0m;
         mfe = 0m;
         for (int index = first; index < bars.Count; index++)
@@ -80,7 +96,8 @@ public static class SignalHoldingOutcomeObserver
             if (bar.Bar.OpenTime.Value >= entered.Value + policy.MaximumHold || reverseAtThisOpen)
             {
                 exited = bar.Bar.OpenTime;
-                return Close(bar.Bar.Open.Value, reverseAtThisOpen ? "reverse-55-next-open" : "declared-time-exit-next-open");
+                return Close(bar.Bar.Open.Value, reverseAtThisOpen
+                    ? externalReversal ? "causal-reversal-next-open" : "reverse-55-next-open" : "declared-time-exit-next-open");
             }
             // Only the previous closed bar may alter the stop effective at this open.
             if (index > first && policy.Exit is ResearchHoldingExit.Trailing13 or ResearchHoldingExit.Trailing21 or ResearchHoldingExit.PartialTargetTrailing13)
@@ -124,7 +141,7 @@ public static class SignalHoldingOutcomeObserver
                 Partial(target!.Value);
                 target = null;
             }
-            if (policy.Exit == ResearchHoldingExit.Reverse55)
+            if (!externalReversal && policy.Exit == ResearchHoldingExit.Reverse55)
             {
                 (decimal? lower, decimal? upper) = DonchianFlowSignalEvaluator.PriorChannel(bars, index, 55,
                     new(bar.ClosedValueAvailableAt, bar.StableSequence));

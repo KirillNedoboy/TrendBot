@@ -1,3 +1,42 @@
+## Stage 3 completion and bounded Bober research
+
+- Current request: the new local `промт.txt` plus user-supplied `Bober.txt`;
+  current-model execution explicitly authorized. Two read-only analytical
+  workers used the cheaper `smol` tier; persistent model/provider/auth settings
+  were not changed.
+- The Stage 3 checkpoint already exists: `4d06c5e4d09615152ef8284b477b42a0b945edd1`.
+  No duplicate/empty checkpoint or push. Unrelated dirty docs, LimitedLive,
+  books, archives and raw Pine remain outside this research change.
+- Full baseline unfiltered regression: 1379/1379 PASS, no skips. Locked restore,
+  Release warnings-as-errors and initial docs checks passed. Full-tree format
+  reports pre-existing violations outside scope; they were preserved.
+- Final changed-component checks: Core 84/84, Replay 31/31, Integration 13/13,
+  Python 4/4; affected Release builds and scoped full format PASS.
+- Revised historical confirmation draft, 60-row history/access matrix,
+  primary registry and development precision pilot are recorded. P1 weekly
+  pilot retains only 2-6 blocks, misses 0.10-point precision and cannot establish
+  an independent edge. No new validation/confirmation was viewed.
+- Bober source differs only by CRLF relative to the supplied LF hash.
+  Scalar Kalman, MTR and native causal exit features are isolated research;
+  original regime/baseline/admission/stop policies are not replaced. Covered
+  files retain MPL-2.0 notices and Cryptobeat/buble_lab/QuantumResearch attribution.
+- Feature contract v2 keeps the first TR after start/gap Unknown until a real
+  previous close exists; MTR does not silently use High-Low as that missing TR.
+  ATR control is unchanged. Five engine hashes are frozen before calculation.
+- Authoritative run: `artifacts/signal-stage-three-completion/bober-development-final-v2`.
+  102/105 cells, 11928 feature-admission records, 7540 dependent exit rows.
+  Same-entry controls, negative/Unknown results and Pine-parity limitations
+  are retained. Offline: 11.665 s wall, 772.453 MiB peak; no live-capacity claim.
+- Actual BTC bounded shadow stopped at public metadata HTTP 451, zero closes;
+  no geographic bypass. Five/25-symbol and 30-day operational acceptance remain
+  BLOCKED. The separate final RC preflight passes offline, not live acceptance.
+- Existing journals/statistics remain read-only: one old signal, zero Telegram
+  publications. No Telegram send, execution/account/service/VPS mutation.
+- Reports, all requested evidence paths, reproduction, readiness statuses and
+  the consolidated approval list:
+  `docs/research/STAGE_THREE_COMPLETION_AND_BOBER.md` and `BOBER_SOURCE_AUDIT.md`.
+  P15-M05-T009/P15-M04-T014 and P15-M06-T008/T009 remain BLOCKED.
+
 ## Stage 3 — quantitative signal-only validation (2026-12-01)
 
 - Current request: local `промт.txt`, current-model exception for this request.

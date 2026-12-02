@@ -921,6 +921,12 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   sparse cached windows are not 12–24-month coverage.
 - `P15-M06-T009`: full-regression and prospective qualified signal-only acceptance;
   filtered tests, an update-only WS probe or an offline preflight cannot close it.
+- `P15-M06-T010`: finite Bober source/provenance audit, versioned MTR/scalar
+  Kalman native research features and same-entry causal Pivot/OBV exit models;
+  development precision/access evidence and actual saved SVG verification.
+  This additional research is not a dependency of history or operational
+  acceptance, does not replace MarketRegime/baseline and cannot authorize
+  publication. See `research/STAGE_THREE_COMPLETION_AND_BOBER.md`.
 - P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither
   source terms nor filters/exits/publication, and cannot activate Demo/live.
 

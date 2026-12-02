@@ -33,6 +33,14 @@ deployment or persistent VPS process is authorized by this amendment.
 Representative data rights/coverage, full-regression evidence, long shadow
 acceptance and P15-M05-T009 remain separate unresolved gates.
 
+The subsequent completion request adds the supplied Bober mathematical audit,
+finite native MTR/Kalman/Pivot/OBV research and a revised candidate historical
+confirmation calendar with separate prospective shadow acceptance. These are
+not new regime/admission/execution engines. The [completion report](research/STAGE_THREE_COMPLETION_AND_BOBER.md)
+records full checkpoint regression, precision/access limitations and the actual
+HTTP 451 operational blocker. Neither a positive viewed comparison nor the
+revised unapproved protocol closes T009/T014 or promotes an experimental feature.
+
 
 ## Signal quality revision — 2026-11-28
 

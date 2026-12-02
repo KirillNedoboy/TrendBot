@@ -15,13 +15,18 @@ internal static class RollingIndicatorMath
             decimal previousClose = index == 0
                 ? bars[index].Close.Value
                 : bars[index - 1].Close.Value;
-            decimal highLow = checked(bars[index].Bar.High.Value - bars[index].Bar.Low.Value);
-            decimal highGap = Abs(checked(bars[index].Bar.High.Value - previousClose));
-            decimal lowGap = Abs(checked(bars[index].Bar.Low.Value - previousClose));
-            ranges[index] = Math.Max(highLow, Math.Max(highGap, lowGap));
+            ranges[index] = TrueRange(bars[index].Bar.High.Value, bars[index].Bar.Low.Value, previousClose);
         }
 
         return ranges;
+    }
+
+    internal static decimal TrueRange(decimal high, decimal low, decimal previousClose)
+    {
+        decimal highLow = checked(high - low);
+        decimal highGap = Abs(checked(high - previousClose));
+        decimal lowGap = Abs(checked(low - previousClose));
+        return Math.Max(highLow, Math.Max(highGap, lowGap));
     }
 
     internal static decimal RecursiveMean(IEnumerable<decimal> values, int period, bool isRma)
