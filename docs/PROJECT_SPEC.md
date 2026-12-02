@@ -33,6 +33,19 @@ deployment or persistent VPS process is authorized by this amendment.
 Representative data rights/coverage, full-regression evidence, long shadow
 acceptance and P15-M05-T009 remain separate unresolved gates.
 
+## Minimal local Windows controls
+
+The user authorizes a small Windows console launcher and desktop shortcut for
+the existing local experiment: start/resume, graceful stop, verified process
+status and opening saved charts, statistics and logs. Reuse the pinned runtime,
+configuration, original absolute deadline and existing profile launcher. Do not
+stop/restart or modify the currently running experiment during implementation
+or acceptance. Telegram secrets may be encrypted with Windows current-user
+DPAPI outside the repository and passed only through child-process environment.
+No new strategy, parameter, analytics engine, full Desktop UI or heavy dependency
+is authorized. The user explicitly permits Sol execution for this task only;
+permanent model roles/providers/authentication remain unchanged.
+
 ## 48-hour local experimental-live amendment
 
 The current user request authorizes a local, signal-only 48-hour experiment on

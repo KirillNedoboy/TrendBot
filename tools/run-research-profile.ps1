@@ -1,11 +1,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('flow', 'donchian-30m', 'donchian-1h')]
+    [ValidateSet('flow', 'donchian-30m', 'donchian-1h', 'experimental')]
     [string]$Profile,
     [switch]$EnableTelegram,
     [string]$DotnetPath = 'dotnet',
-    [string]$AppPath
+    [string]$AppPath,
+    [string]$Until
 )
 
 Set-StrictMode -Version Latest
@@ -21,6 +22,34 @@ $settings = switch ($Profile) {
     'donchian-1h' {
         @{ Config = 'signal-only.donchian-flow.example.json'; State = 'artifacts/donchian-flow-25-sl13-tp89' }
     }
+    'experimental' {
+        @{ Config = 'signal-only.experimental-local.example.json'; State = 'artifacts/trendbot-bober-experimental-local' }
+    }
+}
+
+if ($Profile -eq 'experimental') {
+    . (Join-Path $PSScriptRoot 'trendbot-local.ps1')
+    $experiment = Get-TrendBotContext
+    if (-not [string]::IsNullOrWhiteSpace($Until) -and $Until -cne $experiment.Receipt.deadlineUtc) {
+        throw 'The experimental launcher must reuse the original absolute deadline.'
+    }
+    $Until = $experiment.Receipt.deadlineUtc
+    if ([DateTimeOffset]::UtcNow -ge $experiment.Until) { exit 0 }
+    $current = Get-TrendBotState $experiment
+    if ($current.State -notin @('Stopped', 'StoppedByRequest')) {
+        [Console]::Error.WriteLine('The experiment is running or its identity/lock is unresolved; no second instance was started.')
+        exit 1
+    }
+    if (-not $EnableTelegram) { throw 'The frozen experimental launch requires its existing Telegram outbox.' }
+    if (-not $PSBoundParameters.ContainsKey('DotnetPath')) { $DotnetPath = $experiment.Dotnet }
+    if ([string]::IsNullOrWhiteSpace($AppPath)) { $AppPath = $experiment.App }
+    if ([IO.Path]::GetFullPath($AppPath) -ine $experiment.App -or
+        [IO.Path]::GetFullPath($DotnetPath) -ine $experiment.Dotnet) {
+        throw 'Use the existing pinned experimental runtime.'
+    }
+}
+elseif (-not [string]::IsNullOrWhiteSpace($Until)) {
+    throw 'An experiment deadline is only valid for the experimental profile.'
 }
 
 if ([string]::IsNullOrWhiteSpace($AppPath)) {
@@ -52,7 +81,13 @@ Push-Location $root
 try {
     $commandArgs = @($AppPath, 'signal-only', '--config', $settings.Config)
     if ($EnableTelegram) {
-        $commandArgs += @('--telegram-state', (Join-Path $stateDirectory 'telegram-delivery.sqlite'))
+        $delivery = if ($Profile -eq 'experimental') {
+            $settings.State + '/telegram-delivery.sqlite'
+        } else { Join-Path $stateDirectory 'telegram-delivery.sqlite' }
+        $commandArgs += @('--telegram-state', $delivery)
+    }
+    if ($Profile -eq 'experimental') {
+        $commandArgs += @('--until', $Until, '--stop-file', ($settings.State + '/stop.request'))
     }
     & $DotnetPath @commandArgs
     $result = $LASTEXITCODE

@@ -1,3 +1,44 @@
+## T012 minimal Windows controls — 2026-12-02
+
+- Desktop shortcut: **TrendBot Local.lnk**, installed in the current Windows
+  user's actual Desktop directory. It opens `tools/trendbot-local.ps1` in the
+  installed PowerShell 7 (requires 7.5+), without a new application/dependency.
+- Menu: start/resume, graceful stop, actual process status, latest saved SVG,
+  existing journal-derived statistics for all ten streams, stdout/stderr logs,
+  and secure Telegram credential entry. Closing the menu does not stop TrendBot.
+  CLI: `pwsh -NoProfile -File tools/trendbot-local.ps1 -Action Status`;
+  omit `-Action` to show the menu.
+- The new `experimental` branch of the existing
+  `tools/run-research-profile.ps1` reuses the already published runtime,
+  configuration, delivery database and original `launch.json` UTC deadline.
+  It cannot extend the experiment or start a fresh run after expiry.
+- Status binds the executable, complete Windows-parsed argument vector and
+  creation time, not merely a saved PID. Native journal/profile locks and
+  serialized launch controls prevent duplicates; unresolved/recycled identities
+  fail closed. Stop uses only the existing `stop.request` contract, never a
+  forced process termination. Explicit resume retains the original deadline.
+- Telegram values are entered hidden and encrypted with Windows current-user,
+  machine-bound DPAPI under
+  `%LOCALAPPDATA%/TrendBot/LocalLauncher/<repository-sha>/telegram.dpapi.json`.
+  The directory has a protected current-user ACL. Plaintext is passed only
+  through the child process environment, never command-line arguments/files.
+  Invalid replacement/corrupt ciphertext fails closed. No existing live
+  credentials were extracted, entered, replaced or persisted during acceptance;
+  the running process retains its original environment.
+- Validation: **13/13** isolated launcher fixtures, existing **three-profile**
+  credential/lock regressions, PowerShell AST syntax and ASCII-source checks
+  passed after the final script edit. A temporary offline .NET fixture tested
+  real process start, duplicate rejection, graceful stop and resume; it used no
+  market connection or real credentials and was removed.
+- Actual acceptance: the desktop shortcut opened the readable menu; native
+  screenshot/AX evidence verified status, ten-stream statistics, runtime log and
+  saved real-market SVG opening. The existing **PID 16104**, created at
+  **2026-12-02 17:23:27.640848 UTC**, was recognized. Already-running Start
+  returned that same PID without launching another process. Runtime/config and
+  launch-receipt hashes remained unchanged; no stop request was written.
+  Market ingestion continued normally. Strategies, parameters, Core, VPS and
+  remote Git were not changed by this task.
+
 ## T011 engineering acceptance and active local experiment — 2026-12-02
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
