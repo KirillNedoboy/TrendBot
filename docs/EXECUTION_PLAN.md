@@ -927,6 +927,19 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   This additional research is not a dependency of history or operational
   acceptance, does not replace MarketRegime/baseline and cannot authorize
   publication. See `research/STAGE_THREE_COMPLETION_AND_BOBER.md`.
+
+- `P15-M06-T011`: currently BLOCKED after implementing and verifying only
+  composite Donchian/research timeframe loading. The existing journal cannot
+  persist independent exit-policy states under one signal ID; live Bober exit
+  features, a 48-hour restart-stable deadline, live saved-evidence charts and
+  chart-bearing scenario delivery through the Telegram outbox are not wired.
+  The bounded runner is limited to one symbol, 15m and 900 seconds. Do not
+  launch a partial profile or send incomplete alerts. Resume only after those
+  lifecycle/recovery/outbox paths and their deterministic tests exist; then
+  perform BTC smoke before five-symbol resource checks. User authorization
+  excludes orders, VPS changes, new legal terms and venue substitution.
+- T011 is independent of blocked P15-M06-T008/T009 and does not promote any
+  signal, exit or statistical result.
 - P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither
   source terms nor filters/exits/publication, and cannot activate Demo/live.
 

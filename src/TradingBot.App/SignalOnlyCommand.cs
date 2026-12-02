@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using TradingBot.Core;
@@ -18,6 +19,9 @@ public static class SignalOnlyCommand
         ArgumentNullException.ThrowIfNull(args);
         output ??= Console.Out;
         error ??= Console.Error;
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "telegram-test")
+            return await TestTelegramAsync(args, output, error, cancellationToken).ConfigureAwait(false);
 
         if (args.Length >= 2
             && StringComparer.OrdinalIgnoreCase.Equals(args[0], CommandName)
@@ -99,15 +103,19 @@ public static class SignalOnlyCommand
                 cancellationToken).ConfigureAwait(false);
         }
 
-        if ((args.Length != 3 && args.Length != 5)
-            || !StringComparer.OrdinalIgnoreCase.Equals(args[0], CommandName)
-            || !StringComparer.Ordinal.Equals(args[1], "--config")
-            || string.IsNullOrWhiteSpace(args[2])
-            || (args.Length == 5 && (!StringComparer.Ordinal.Equals(args[3], "--telegram-state")
-                || string.IsNullOrWhiteSpace(args[4]))))
+        Dictionary<string, string> options = new(StringComparer.Ordinal);
+        bool validOptions = args.Length >= 3 && args.Length % 2 == 1
+            && StringComparer.OrdinalIgnoreCase.Equals(args[0], CommandName)
+            && StringComparer.Ordinal.Equals(args[1], "--config")
+            && !string.IsNullOrWhiteSpace(args[2]);
+        for (int index = 3; validOptions && index < args.Length; index += 2)
+            validOptions = args[index] is "--telegram-state" or "--duration" or "--until" or "--stop-file" or "--symbols"
+                && !string.IsNullOrWhiteSpace(args[index + 1])
+                && options.TryAdd(args[index], args[index + 1]);
+        if (!validOptions || options.ContainsKey("--duration") && options.ContainsKey("--until"))
         {
             await error.WriteLineAsync(
-                "Usage: TradingBot.App signal-only --config <public-config.json> [--telegram-state <file>]")
+                "Usage: signal-only --config <file> [--telegram-state <file>] [--duration <d.hh:mm:ss> | --until <UTC timestamp>] [--stop-file <file>] [--symbols <comma-separated configured symbols>]")
                 .ConfigureAwait(false);
             return 2;
         }
@@ -131,7 +139,7 @@ public static class SignalOnlyCommand
         string? deliveryPath = null;
         string? botToken = null;
         string? chatId = null;
-        if (args.Length == 5)
+        if (options.TryGetValue("--telegram-state", out string? configuredDeliveryPath))
         {
             try
             {
@@ -150,11 +158,11 @@ public static class SignalOnlyCommand
 
             try
             {
-                if (StringComparer.Ordinal.Equals(args[4], ":memory:"))
+                if (StringComparer.Ordinal.Equals(configuredDeliveryPath, ":memory:"))
                 {
                     throw new ArgumentException("The delivery state must be file-backed.");
                 }
-                deliveryPath = Path.GetFullPath(args[4]);
+                deliveryPath = Path.GetFullPath(configuredDeliveryPath);
                 StringComparer pathComparer = OperatingSystem.IsWindows()
                     ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
                 if (pathComparer.Equals(deliveryPath, configuration.InputLedgerPath)
@@ -171,12 +179,68 @@ public static class SignalOnlyCommand
                 return 2;
             }
         }
+        string[] selectedSymbols = options.TryGetValue("--symbols", out string? symbolText)
+            ? symbolText.Split(',', StringSplitOptions.TrimEntries).Select(static value => value.ToUpperInvariant()).ToArray()
+            : configuration.Symbols.ToArray();
+        if (selectedSymbols.Length == 0
+            || selectedSymbols.Distinct(StringComparer.Ordinal).Count() != selectedSymbols.Length
+            || selectedSymbols.Any(symbol => !configuration.Symbols.Contains(symbol)))
+        {
+            await error.WriteLineAsync("signal-only: requested symbols are not a unique configured subset");
+            return 2;
+        }
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TimeSpan? duration = null;
+        if (options.TryGetValue("--duration", out string? durationText))
+        {
+            if (!TimeSpan.TryParseExact(durationText, "c", CultureInfo.InvariantCulture,
+                    out TimeSpan parsedDuration) || parsedDuration <= TimeSpan.Zero
+                || parsedDuration > TimeSpan.FromHours(48))
+            {
+                await error.WriteLineAsync("signal-only: duration must be positive and no longer than 48 hours");
+                return 2;
+            }
+            duration = parsedDuration;
+        }
+        if (options.TryGetValue("--until", out string? untilText))
+        {
+            if (!DateTimeOffset.TryParse(untilText, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out DateTimeOffset until)
+                || until.Offset != TimeSpan.Zero || until - now > TimeSpan.FromHours(48))
+            {
+                await error.WriteLineAsync("signal-only: until must be an absolute UTC deadline within 48 hours");
+                return 2;
+            }
+            if (until <= now)
+            {
+                await output.WriteLineAsync("signal-only: experiment deadline has passed; open scenarios retained");
+                return 0;
+            }
+            duration = until - now;
+        }
+        if (configuration.ExperimentalExitSetVersion is not null && duration is null)
+        {
+            await error.WriteLineAsync("signal-only: experimental runtime requires a bounded duration or UTC deadline");
+            return 2;
+        }
+        string? stopFile = options.TryGetValue("--stop-file", out string? configuredStopFile)
+            ? Path.GetFullPath(configuredStopFile) : null;
+        if (stopFile is not null && File.Exists(stopFile))
+        {
+            await output.WriteLineAsync("signal-only: stop file is present; open scenarios retained");
+            return 0;
+        }
 
 
         using CancellationTokenSource consoleStop = new();
         using CancellationTokenSource runStop =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
                 consoleStop.Token);
+        if (duration is { } lifetime)
+            consoleStop.CancelAfter(lifetime);
+        DateTimeOffset? deadline = duration is { } remainingLifetime ? now + remainingLifetime : null;
+        Task stopWatcher = stopFile is null && deadline is null ? Task.CompletedTask
+            : WatchExperimentStopAsync(stopFile, deadline, consoleStop);
         ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {
             eventArgs.Cancel = true;
@@ -185,8 +249,21 @@ public static class SignalOnlyCommand
         Console.CancelKeyPress += cancelHandler;
         try
         {
+            await output.WriteLineAsync(JsonSerializer.Serialize(new
+            {
+                kind = "signal-only-starting",
+                experimental = configuration.ExperimentalExitSetVersion,
+                label = configuration.ExperimentalExitSetVersion is null ? "RESEARCH" : "EXPERIMENTAL — EDGE NOT CONFIRMED",
+                symbols = selectedSymbols,
+                deadlineUtc = duration is { } remaining ? now + remaining : (DateTimeOffset?)null,
+                execution = "none"
+            })).ConfigureAwait(false);
+            Directory.CreateDirectory(Path.GetDirectoryName(configuration.SignalJournalPath)!);
+            using FileStream? runtimeLock = configuration.ExperimentalExitSetVersion is null
+                ? null : new FileStream(configuration.SignalJournalPath + ".run-lock",
+                    FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             await RunConfiguredAsync(configuration, TextWriter.Synchronized(output), runStop,
-                deliveryPath, botToken, chatId).ConfigureAwait(false);
+                deliveryPath, botToken, chatId, selectedSymbols).ConfigureAwait(false);
             return 0;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested
@@ -234,6 +311,79 @@ public static class SignalOnlyCommand
         finally
         {
             Console.CancelKeyPress -= cancelHandler;
+            consoleStop.Cancel();
+            await stopWatcher.ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WatchExperimentStopAsync(string? path,
+        DateTimeOffset? deadline, CancellationTokenSource stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                if (path is not null && File.Exists(path)
+                    || deadline is { } end && DateTimeOffset.UtcNow >= end)
+                {
+                    stop.Cancel();
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(1), stop.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+
+    private static async Task<int> TestTelegramAsync(string[] args, TextWriter output,
+        TextWriter error, CancellationToken cancellationToken)
+    {
+        if (args.Length != 2 && (args.Length != 4 || args[2] != "--chart"))
+        {
+            await error.WriteLineAsync("Usage: signal-only telegram-test [--chart <saved-public-market.svg>]");
+            return 2;
+        }
+        try
+        {
+            string? directory = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
+            TelegramCredentials credentials = TelegramCredentials.Load(directory,
+                directory is null ? Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_BOT_TOKEN") : null,
+                directory is null ? Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_CHAT_ID") : null);
+            using HttpClient http = new(new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromSeconds(10)
+            })
+            { Timeout = TimeSpan.FromSeconds(30) };
+            const string text = "TEST NOTIFICATION — EXPERIMENTAL — EDGE NOT CONFIRMED\nПроверка локальной доставки TrendBot + Bober. Это не торговый сигнал; Entry, ордера и сделки не создавались.";
+            TelegramSendResult result;
+            if (args.Length == 4)
+            {
+                FileInfo chart = new(args[3]);
+                if (!chart.Exists || chart.Length is <= 0 or > 5_000_000
+                    || !StringComparer.OrdinalIgnoreCase.Equals(chart.Extension, ".svg"))
+                    throw new InvalidDataException("A bounded saved SVG market chart is required.");
+                byte[] content = await File.ReadAllBytesAsync(chart.FullName, cancellationToken).ConfigureAwait(false);
+                result = await TelegramBotApiClient.SendDocumentAsync(http, credentials.Token,
+                    credentials.ChatId, text, content, "experimental-market-test.svg",
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+                result = await TelegramBotApiClient.SendMessageAsync(http, credentials.Token,
+                    credentials.ChatId, text, cancellationToken).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(new
+            {
+                kind = "telegram-test-only",
+                status = result.Kind.ToString(),
+                tradingSignalCreated = false
+            })).ConfigureAwait(false);
+            return result.Kind == TelegramSendResultKind.Acknowledged ? 0 : 1;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            await error.WriteLineAsync($"signal-only telegram-test: failed ({exception.GetType().Name}); credentials redacted");
+            return 2;
         }
     }
 
@@ -355,7 +505,8 @@ public static class SignalOnlyCommand
                 Timeout = TimeSpan.FromSeconds(30)
             };
             TelegramOutboxDeliveryService sender = new(journal, deliveryStore,
-                httpClient, SignalOutboxDeliveryPolicy.Default, credentials.Token, credentials.ChatId);
+                httpClient, SignalOutboxDeliveryPolicy.Default, credentials.Token, credentials.ChatId,
+                savedChartDirectory: journalPath + ".charts");
             string streamId = SignalOnlyStreamId.For(symbol, args.Length == 10 ? args[9] : "15m");
             SignalOutboxDeliverySnapshot? result =
                 await sender.DispatchNextAsync(streamId, cancellationToken)
@@ -385,7 +536,7 @@ public static class SignalOnlyCommand
 
     private static async Task RunConfiguredAsync(SignalOnlyConfiguration configuration,
         TextWriter output, CancellationTokenSource runStop, string? deliveryPath,
-        string? botToken, string? chatId)
+        string? botToken, string? chatId, IReadOnlyList<string> selectedSymbols)
     {
         using HttpClient httpClient = new();
         BinancePublicRestClient restClient = new(httpClient);
@@ -417,14 +568,15 @@ public static class SignalOnlyCommand
         };
         TelegramOutboxDeliveryService? sender = deliveryStore is null ? null : new(
             signalJournal, deliveryStore, telegramHttpClient!,
-            SignalOutboxDeliveryPolicy.Default, botToken!, chatId!);
-        List<Task> tasks = configuration.Symbols
+            SignalOutboxDeliveryPolicy.Default, botToken!, chatId!,
+            savedChartDirectory: configuration.SignalJournalPath + ".charts");
+        List<Task> tasks = selectedSymbols
             .Select(symbol => RunInstrumentAsync(symbol, configuration, restClient,
                 inputLedger, signalJournal, output, runStop))
             .ToList();
         if (sender is not null)
         {
-            tasks.Add(RunTelegramAsync(sender, configuration.Symbols.Select(symbol =>
+            tasks.Add(RunTelegramAsync(sender, selectedSymbols.Select(symbol =>
                 (IReadOnlyList<string>)configuration.ProfilesForSymbol(symbol)
                     .Select(item => SignalOnlyStreamId.For(symbol, item.Profile.Setup!.Timeframe!))
                     .ToArray()), output, runStop));
@@ -483,11 +635,13 @@ public static class SignalOnlyCommand
                     NativeBarInputLedgerSnapshot snapshot = inputLedger.Read(streamId);
                     NativePublicKlineFeed feed = snapshot.Receipts.Count != 0
                         ? configuration.DonchianFlowPolicy is not null
+                            && configuration.ResearchStrategies is null
                             ? NativePublicKlineFeed.RestoreSetupOnlyFromLedger(restClient, symbol,
                                 setting.Profile, inputLedger)
                             : NativePublicKlineFeed.RestoreFromLedger(restClient, symbol,
                                 setting.Profile, inputLedger)
                         : configuration.DonchianFlowPolicy is not null
+                            && configuration.ResearchStrategies is null
                             ? await NativePublicKlineFeed.WarmupSetupOnlyAsync(restClient, symbol,
                                 setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false)
                             : await NativePublicKlineFeed.WarmupAsync(restClient, symbol,
@@ -495,12 +649,15 @@ public static class SignalOnlyCommand
                     SignalOnlyInstrumentConsumer consumer = new(symbol, setting.Profile,
                         setting.ScenarioPolicies, feed, inputLedger, signalJournal, multiLane,
                         configuration.ResearchStrategies, configuration.PriceLevelsPolicy,
-                        configuration.DonchianFlowPolicy);
+                        configuration.DonchianFlowPolicy, configuration.ExperimentalExitSetVersion,
+                        configuration.ExperimentalExitSetVersion is null ? null
+                            : configuration.SignalJournalPath + ".charts");
                     consumers.Add((feed, consumer));
                     if (snapshot.Receipts.Count != 0)
                     {
                         await consumer.BackfillAsync(runStop.Token).ConfigureAwait(false);
                     }
+                    await consumer.CaptureExperimentalMarketStateAsync(runStop.Token).ConfigureAwait(false);
                     await output.WriteLineAsync(JsonSerializer.Serialize(new
                     {
                         mode = SignalOnlyConfiguration.SignalOnlyMode,

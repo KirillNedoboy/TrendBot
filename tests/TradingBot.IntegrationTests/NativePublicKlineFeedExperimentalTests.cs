@@ -1,0 +1,346 @@
+﻿using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using TradingBot.App;
+using TradingBot.Core;
+using TradingBot.Exchange.Binance;
+using TradingBot.Infrastructure;
+using Xunit;
+
+namespace TradingBot.IntegrationTests;
+
+public sealed partial class NativePublicKlineFeedTests
+{
+    private static readonly string[] ExperimentalSymbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
+    private static readonly string[] FailedReclaimExperimentalTimeframes = ["30m"];
+
+    [Theory]
+    [InlineData("1h", 60, false, 5)]
+    [InlineData("1h", 60, true, 5)]
+    [InlineData("30m", 30, false, 3)]
+    [InlineData("30m", 30, true, 3)]
+    public async Task ExperimentalExitsShareOneEntryRecoverIndependentlyAndKeepProtection(
+        string timeframe, int minutes, bool shortSide, int policyCount)
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync(timeframe, minutes, shortSide);
+        await fixture.Consumer.CaptureExperimentalMarketStateAsync(TestContext.Current.CancellationToken);
+        SignalJournalSnapshot warm = fixture.Journal.Read(fixture.StreamId);
+        Assert.Empty(warm.Signals);
+        SignalJournalDiagnostic market = Assert.Single(warm.Diagnostics);
+        Assert.NotNull(market.BoberFeatures?.KemadAtr);
+        Assert.NotNull(market.BoberFeatures?.AtrMtr);
+        Assert.Equal(timeframe == "1h" ? "4h" : "1h", market.MarketState!.HigherTimeframe);
+        Assert.Equal("regime-policy-unknown", market.MarketState.LocalRegime.UnknownReason);
+        Assert.Null(Assert.Single(market.SavedCharts!).SignalId);
+
+        await fixture.AcceptAsync(145, 100m, shortSide ? 101m : 104m,
+            shortSide ? 79m : 98m, shortSide ? 90m : 101m, 30m);
+        SignalJournalSnapshot entry = fixture.Journal.Read(fixture.StreamId);
+        SignalJournalSignal signal = Assert.Single(entry.Signals);
+        SignalScenarioProjectionSnapshot entryState = entry.ScenarioSnapshot!;
+        Assert.Equal(policyCount, entryState.ExitScenarioStates.Count);
+        Assert.All(entryState.ExitScenarioStates, item =>
+        {
+            Assert.Equal(signal.Signal.Identity.SignalId, item.Data.SignalId);
+            Assert.Equal(shortSide ? 102m : 98m, item.Data.InitialStop);
+            Assert.Equal(item.Data.InitialStop, item.Data.CurrentStop);
+            Assert.Equal(SignalExitScenarioState.Active, item.Data.State);
+        });
+        Assert.Single(entry.Outbox);
+        Assert.Equal(SignalScenarioEventKind.AlertCreated, entry.Outbox[0].ScenarioEvent.Kind);
+        string chart = ReadSavedChart(fixture, entry.Diagnostics.Last(item => item.Code == "experimental-signal-entry"));
+        Assert.Contains("data-event-id", chart, StringComparison.Ordinal);
+        Assert.Contains("EXPERIMENTAL", chart, StringComparison.Ordinal);
+        Assert.Contains("Initial protective SL", chart, StringComparison.Ordinal);
+
+        using TemporaryLedger deliveryDatabase = new();
+        using SqliteSignalOutboxDeliveryStore delivery = SqliteSignalOutboxDeliveryStore.Open(deliveryDatabase.Path);
+        ExperimentalTelegramHandler telegram = new();
+        using HttpClient http = new(telegram);
+        TelegramOutboxDeliveryService sender = new(fixture.Journal, delivery, http,
+            SignalOutboxDeliveryPolicy.Default, "12345:synthetic-fixture-not-a-credential", "-1000000000",
+            new FixedTimeProvider(HistoryStart.AddMinutes(146 * minutes).AddSeconds(3)), fixture.ChartDirectory);
+        Assert.Equal(SignalOutboxDeliveryStatus.Acknowledged,
+            (await sender.DispatchNextAsync(fixture.StreamId, TestContext.Current.CancellationToken))!.Status);
+        Assert.Null(await sender.DispatchNextAsync(fixture.StreamId, TestContext.Current.CancellationToken));
+        Assert.Single(telegram.Messages);
+        Assert.Contains("Entry reference", telegram.Messages[0], StringComparison.Ordinal);
+        Assert.Contains("Alternative exits", telegram.Messages[0], StringComparison.Ordinal);
+
+        await fixture.AcceptAsync(146, shortSide ? 90m : 101m, shortSide ? 101m : 103m,
+            shortSide ? 79m : 99m, shortSide ? 80m : 102m, 10m);
+        SignalJournalSnapshot target = fixture.Journal.Read(fixture.StreamId);
+        SignalExitScenarioData fixedExit = Assert.Single(target.ScenarioSnapshot!.ExitScenarioStates,
+            item => item.Data.PolicyKey == "fixed-target").Data;
+        Assert.Equal(SignalExitScenarioState.Closed, fixedExit.State);
+        Assert.True(fixedExit.GrossPriceReturnPercent > fixedExit.NetBasePercent);
+        Assert.True(fixedExit.NetBasePercent > fixedExit.NetElevatedPercent);
+        Assert.True(fixedExit.NetElevatedPercent > fixedExit.NetStressPercent);
+        Assert.Equal(policyCount - 1, target.ScenarioSnapshot.ExitScenarioStates.Count(
+            item => item.Data.State == SignalExitScenarioState.Active));
+        string durable = CoreJsonSerializer.Serialize(target.ScenarioSnapshot);
+        fixture.Restart();
+        Assert.Equal(durable, CoreJsonSerializer.Serialize(fixture.Journal.Read(fixture.StreamId).ScenarioSnapshot));
+        await fixture.AcceptAsync(146, shortSide ? 90m : 101m, shortSide ? 101m : 103m,
+            shortSide ? 79m : 99m, shortSide ? 80m : 102m, 10m);
+        Assert.Equal(durable, CoreJsonSerializer.Serialize(fixture.Journal.Read(fixture.StreamId).ScenarioSnapshot));
+        await fixture.AcceptAsync(147, shortSide ? 90m : 101m, shortSide ? 103m : 102m,
+            shortSide ? 80m : 97m, shortSide ? 95m : 100m, 10m);
+        SignalJournalSnapshot stopped = fixture.Journal.Read(fixture.StreamId);
+        Assert.Single(stopped.Signals);
+        Assert.All(stopped.ScenarioSnapshot!.ExitScenarioStates, item =>
+        {
+            Assert.Equal(SignalExitScenarioState.Closed, item.Data.State);
+            Assert.Equal(shortSide ? 102m : 98m, item.Data.InitialStop);
+            Assert.True(shortSide ? item.Data.CurrentStop <= item.Data.InitialStop
+                : item.Data.CurrentStop >= item.Data.InitialStop);
+            Assert.NotNull(item.Data.TerminalReason);
+            Assert.False(item.Data.ActualExecutionObserved);
+        });
+        Assert.Equal(fixedExit, Assert.Single(stopped.ScenarioSnapshot.ExitScenarioStates,
+            item => item.Data.PolicyKey == "fixed-target").Data);
+        Assert.Single(stopped.Outbox, item => item.ScenarioEvent.Kind == SignalScenarioEventKind.AlertCreated);
+        TelegramOutboxDeliveryService restoredSender = new(fixture.Journal, delivery, http,
+            SignalOutboxDeliveryPolicy.Default, "12345:synthetic-fixture-not-a-credential", "-1000000000",
+            new FixedTimeProvider(HistoryStart.AddMinutes(148 * minutes).AddSeconds(3)), fixture.ChartDirectory);
+        for (int index = 1; index < stopped.Outbox.Count; index++)
+            Assert.Equal(SignalOutboxDeliveryStatus.Acknowledged,
+                (await restoredSender.DispatchNextAsync(fixture.StreamId, TestContext.Current.CancellationToken))!.Status);
+        Assert.Null(await restoredSender.DispatchNextAsync(fixture.StreamId, TestContext.Current.CancellationToken));
+        Assert.Single(telegram.Messages, message => message.Contains("Entry reference", StringComparison.Ordinal));
+        Assert.Contains(telegram.Messages, message => message.Contains("modeled net Base/Elevated/Stress", StringComparison.Ordinal));
+        using JsonDocument view = JsonDocument.Parse(SignalOnlyJournalRenderer.RenderJson(fixture.StreamId, stopped));
+        Assert.Equal(policyCount, view.RootElement.GetProperty("exitStatistics").GetArrayLength());
+        Assert.All(view.RootElement.GetProperty("exitStatistics").EnumerateArray(), row =>
+            Assert.Equal(1, row.GetProperty("confirmedOpportunities").GetInt32()));
+    }
+
+    [Theory]
+    [InlineData("1h", 5)]
+    [InlineData("30m", 3)]
+    public async Task ExperimentalStopRetainsOpenScenariosAndRejectsFutureBoberEvidence(string timeframe, int policyCount)
+    {
+        int minutes = timeframe == "1h" ? 60 : 30;
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync(timeframe, minutes, false);
+        await fixture.AcceptAsync(145, 100m, 104m, 98m, 101m, 30m);
+        await fixture.AcceptAsync(146, 101m, 101.5m, 99m, 101m, 10m);
+        SignalJournalSnapshot before = fixture.Journal.Read(fixture.StreamId);
+        Assert.Equal(policyCount, before.ScenarioSnapshot!.ExitScenarioStates.Count);
+        Assert.All(before.ScenarioSnapshot.ExitScenarioStates, item =>
+        {
+            Assert.Equal(SignalExitScenarioState.Active, item.Data.State);
+            Assert.Null(item.Data.ExitedAt);
+            Assert.Null(item.Data.GrossPriceReturnPercent);
+        });
+        fixture.Restart();
+        SignalJournalSnapshot restored = fixture.Journal.Read(fixture.StreamId);
+        Assert.Equal(CoreJsonSerializer.Serialize(before.ScenarioSnapshot), CoreJsonSerializer.Serialize(restored.ScenarioSnapshot));
+        ScreenerBar[] bars = fixture.Feed.SetupHistory.ToArray();
+        BoberExitResearchPoint[] points = BoberExitResearch.Calculate(bars, []).ToArray();
+        points[^1] = points[^1] with { AvailableAt = new(points[^1].AvailableAt.Value.AddHours(1)) };
+        UtcTimestamp at = new(bars[^1].CloseTime.Value.AddHours(2));
+        SignalScenarioInput input = SignalScenarioInput.Observe(fixture.StreamId,
+            "synthetic-future-evidence-fixture", at, at, restored.Checkpoint!.StableSequence + 1);
+        Assert.Throws<InvalidDataException>(() => SignalOnlyExitScenarioProjector.Advance(
+            new SignalScenarioProjectionEngine(restored.ScenarioSnapshot!.Policies), restored.ScenarioSnapshot,
+            input, restored.ScenarioSnapshot.Policies, bars, points,
+            restored.Signals.ToDictionary(static item => item.Signal.Identity.SignalId, StringComparer.Ordinal)));
+        Assert.Equal(CoreJsonSerializer.Serialize(before.ScenarioSnapshot),
+            CoreJsonSerializer.Serialize(fixture.Journal.Read(fixture.StreamId).ScenarioSnapshot));
+    }
+
+    [Theory]
+    [InlineData("1h", 60)]
+    [InlineData("30m", 30)]
+    public async Task InitialExperimentalAnalysisIncludesHtfReceivedAfterSetupHistory(string timeframe, int minutes)
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync(timeframe, minutes,
+            false, advancingClock: true);
+        await fixture.Consumer.CaptureExperimentalMarketStateAsync(TestContext.Current.CancellationToken);
+        SignalJournalMarketState state = Assert.Single(fixture.Journal.Read(fixture.StreamId).Diagnostics).MarketState!;
+        Assert.NotNull(state.HigherRegime.SourceEventId);
+        Assert.Contains(fixture.Feed.ContextHistory, bar => bar.Bar.EventId == state.HigherRegime.SourceEventId);
+        Assert.True(state.Cursor.AsOf.Value >= fixture.Feed.ContextHistory[^1].AvailabilityTime.Value);
+    }
+
+    private sealed class AdvancingCaptureClock(DateTimeOffset start) : TimeProvider
+    {
+        private int _calls;
+        public override DateTimeOffset GetUtcNow() => start.AddMilliseconds(Interlocked.Increment(ref _calls));
+    }
+
+    [Fact]
+    public void ExperimentalProfileUsesFrozenStrategiesWithoutAdditionalEntryFilters()
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        SignalOnlyConfiguration experimental = SignalOnlyConfiguration.Load(Path.Combine(root,
+            "signal-only.experimental-local.example.json"));
+        SignalOnlyConfiguration saved = SignalOnlyConfiguration.Load(Path.Combine(root,
+            "signal-only.flow-25.example.json"));
+        Assert.Equal(ExperimentalSymbols, experimental.Symbols);
+        Assert.Equal(10, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(saved.PriceLevelsPolicy, experimental.PriceLevelsPolicy);
+        Assert.Equal(saved.MultiLanePolicy, experimental.MultiLanePolicy);
+        Assert.Equal(saved.ResearchStrategies!.StructuralMaximumAgeBars, experimental.ResearchStrategies!.StructuralMaximumAgeBars);
+        Assert.Equal(FailedReclaimExperimentalTimeframes, experimental.ResearchStrategies.FailedReclaimTimeframes);
+        Assert.Empty(experimental.ResearchStrategies.FlowAtrTimeframes);
+        Assert.Equal(13, experimental.DonchianFlowPolicy!.StopChannelBars);
+        Assert.Equal(89, experimental.DonchianFlowPolicy.TargetChannelBars);
+        Assert.Equal(0.000001m, experimental.DonchianFlowPolicy.BodyFloor);
+        Assert.Equal(experimental.ToJson(), SignalOnlyConfiguration.Parse(experimental.ToJson()).ToJson());
+        JsonObject invalid = JsonNode.Parse(experimental.ToJson())!.AsObject();
+        invalid["donchianFlowPolicy"]!["stopChannelBars"] = 21;
+        Assert.Throws<JsonException>(() => SignalOnlyConfiguration.Parse(invalid.ToJsonString()));
+        invalid = JsonNode.Parse(experimental.ToJson())!.AsObject();
+        invalid["researchStrategies"]!["flowAtrTimeframes"] = new JsonArray("30m");
+        Assert.Throws<JsonException>(() => SignalOnlyConfiguration.Parse(invalid.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("--duration", "00:00:00")]
+    [InlineData("--duration", "2.01:00:00")]
+    [InlineData("--until", "not-a-date")]
+    [InlineData("--symbols", "DOGEUSDT")]
+    public async Task ExperimentalCliRejectsUnboundedOrUnconfiguredInputsBeforeNetwork(string option, string value)
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        using StringWriter output = new();
+        using StringWriter error = new();
+        Assert.Equal(2, await SignalOnlyCommand.RunAsync(["signal-only", "--config",
+            Path.Combine(root, "signal-only.experimental-local.example.json"), option, value],
+            output, error, TestContext.Current.CancellationToken));
+        Assert.NotEmpty(error.ToString());
+    }
+
+    [Fact]
+    public async Task ExperimentalCliExpiredDeadlineOrStopFileNeverClosesScenariosOrStartsNetwork()
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string path = Path.Combine(root, "signal-only.experimental-local.example.json");
+        using StringWriter output = new();
+        using StringWriter error = new();
+        Assert.Equal(0, await SignalOnlyCommand.RunAsync(["signal-only", "--config", path,
+            "--until", "2000-01-01T00:00:00+00:00"], output, error, TestContext.Current.CancellationToken));
+        using TemporaryLedger stop = new();
+        File.WriteAllText(stop.Path, "synthetic-stop-file");
+        Assert.Equal(0, await SignalOnlyCommand.RunAsync(["signal-only", "--config", path,
+            "--duration", "00:00:10", "--stop-file", stop.Path], output, error,
+            TestContext.Current.CancellationToken));
+        Assert.Contains("open scenarios retained", output.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string ReadSavedChart(ExperimentalFixture fixture, SignalJournalDiagnostic diagnostic)
+    {
+        SignalJournalChartReference reference = Assert.Single(diagnostic.SavedCharts!);
+        byte[] content = File.ReadAllBytes(Path.Combine(fixture.ChartDirectory, reference.FileName));
+        Assert.Equal(reference.Sha256, Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant());
+        return Encoding.UTF8.GetString(content);
+    }
+
+    private sealed class ExperimentalTelegramHandler : HttpMessageHandler
+    {
+        public List<string> Messages { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.EndsWith("/sendDocument", request.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+            string content = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Assert.Contains("EXPERIMENTAL", content, StringComparison.Ordinal);
+            Assert.Contains("<svg", content, StringComparison.Ordinal);
+            MultipartFormDataContent parts = Assert.IsType<MultipartFormDataContent>(request.Content);
+            HttpContent caption = Assert.Single(parts, static part =>
+                StringComparer.Ordinal.Equals(part.Headers.ContentDisposition?.Name?.Trim('"'), "caption"));
+            Messages.Add(await caption.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true,\"result\":{\"message_id\":42}}", Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private sealed class ExperimentalFixture : IDisposable
+    {
+        private readonly TemporaryLedger _input = new();
+        private readonly TemporaryLedger _journal = new();
+        private readonly HttpClient _http;
+        private readonly BinancePublicRestClient _rest;
+        private readonly PublicSignalProfileConfiguration _profile;
+        private readonly TimeProvider _clock;
+        private readonly int _minutes;
+        public string StreamId { get; }
+        public string ChartDirectory => _journal.Path + ".charts";
+        public SqliteNativeBarInputLedger Ledger { get; private set; }
+        public SqliteSignalJournalStore Journal { get; private set; }
+        public NativePublicKlineFeed Feed { get; private set; } = null!;
+        public SignalOnlyInstrumentConsumer Consumer { get; private set; } = null!;
+
+        private ExperimentalFixture(string timeframe, int minutes, bool shortSide, bool advancingClock)
+        {
+            _minutes = minutes;
+            string higher = timeframe == "1h" ? "4h" : "1h";
+            int higherMinutes = timeframe == "1h" ? 240 : 60;
+            List<BinanceKline> bars = Enumerable.Range(0, 145)
+                .Select(index => Candle(index, 100m, 102m, shortSide ? 80m : 98m, 101m, 10m)).ToList();
+            for (int index = 0; index < 145 * minutes / higherMinutes; index++)
+                bars.Add(CreateKline(HistoryStart.AddMinutes(index * higherMinutes), higher, true,
+                    low: 98m, openOverride: 100m, highOverride: 102m, closeOverride: 101m));
+            _http = new HttpClient(new KlineHandler(bars, false));
+            DateTimeOffset now = HistoryStart.AddMinutes(145 * minutes + minutes - 1);
+            _clock = advancingClock ? new AdvancingCaptureClock(now) : new FixedTimeProvider(now);
+            _rest = new BinancePublicRestClient(_http, new BinanceRestOptions(new Uri("https://fixture.test")), _clock);
+            _profile = CreateProfile(1, 1, TimeSpan.FromHours(8), setupTimeframe: timeframe, contextTimeframe: higher);
+            Ledger = SqliteNativeBarInputLedger.Open(_input.Path);
+            Journal = SqliteSignalJournalStore.Open(_journal.Path);
+            StreamId = SignalOnlyStreamId.For("BTCUSDT", timeframe);
+        }
+        public static async Task<ExperimentalFixture> CreateAsync(string timeframe, int minutes,
+            bool shortSide, bool advancingClock = false)
+        {
+            ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock);
+            try
+            {
+                fixture.Feed = await NativePublicKlineFeed.WarmupAsync(fixture._rest,
+                    "BTCUSDT", fixture._profile, fixture.Ledger, fixture._clock,
+                    TestContext.Current.CancellationToken);
+                fixture.Consumer = fixture.CreateConsumer();
+                return fixture;
+            }
+            catch { fixture.Dispose(); throw; }
+        }
+        private SignalOnlyInstrumentConsumer CreateConsumer() => new("BTCUSDT", _profile,
+            CreateScenarioPolicies(), Feed, Ledger, Journal, null,
+            donchianFlowPolicy: new DonchianFlowSignalPolicy(0.000001m, 13, 89),
+            experimentalExitSetVersion: SignalOnlyExitScenarioProjector.Version, chartDirectory: ChartDirectory);
+        public async Task AcceptAsync(int index, decimal open, decimal high, decimal low, decimal close, decimal volume) =>
+            await Consumer.ProcessAsync(CreateEnvelope(Candle(index, open, high, low, close, volume),
+                HistoryStart.AddMinutes((index + 1) * _minutes).AddSeconds(2)), TestContext.Current.CancellationToken);
+        public void Restart()
+        {
+            Consumer.Dispose();
+            Ledger.Dispose();
+            Journal.Dispose();
+            Ledger = SqliteNativeBarInputLedger.Open(_input.Path);
+            Journal = SqliteSignalJournalStore.Open(_journal.Path);
+            Feed = NativePublicKlineFeed.RestoreFromLedger(_rest, "BTCUSDT", _profile, Ledger, _clock);
+            Consumer = CreateConsumer();
+        }
+        private BinanceKline Candle(int index, decimal open, decimal high, decimal low, decimal close, decimal volume)
+        {
+            long start = HistoryStart.AddMinutes(index * _minutes).ToUnixTimeMilliseconds();
+            return new BinanceKline(start, open, high, low, close, volume,
+                start + _minutes * 60_000L - 1, volume * close, 10, 1m, 100m, "0",
+                _minutes == 60 ? "1h" : "30m", true);
+        }
+        public void Dispose()
+        {
+            Consumer?.Dispose();
+            Ledger.Dispose();
+            Journal.Dispose();
+            _http.Dispose();
+            _input.Dispose();
+            _journal.Dispose();
+            if (Directory.Exists(ChartDirectory)) Directory.Delete(ChartDirectory, recursive: true);
+        }
+    }
+}

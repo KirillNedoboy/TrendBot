@@ -176,6 +176,14 @@ public sealed class NativePublicKlineFeed
 
     public NativePublicKlineEvaluation? LastEvaluation { get; private set; }
 
+    internal NativePublicKlineEvaluation? CaptureCurrentMarketState()
+    {
+        ScreenerBar? latest = _setupBars.Values.LastOrDefault();
+        return latest is null ? null
+            : Evaluate(_acceptedRevisions[latest.Bar.EventId], _nextIntakeSequence,
+                new UtcTimestamp(_timeProvider.GetUtcNow()));
+    }
+
     public ImmutableValueList<string> StreamDiagnostics => new(_streamDiagnostics);
 
     internal bool RequiresStreamRecovery =>
@@ -810,7 +818,7 @@ public sealed class NativePublicKlineFeed
     }
 
     private NativePublicKlineEvaluation Evaluate(BinanceKlineAcceptedRevision trigger,
-        long sequence)
+        long sequence, UtcTimestamp? analyticalObservationAt = null)
     {
         PublicSignalTimeframeConfiguration? setup = _profile.Setup;
         PublicSignalTimeframeConfiguration? context = _profile.Context;
@@ -825,6 +833,9 @@ public sealed class NativePublicKlineFeed
             .Select(static item => item.AvailabilityTime!)
             .DefaultIfEmpty(new UtcTimestamp(_timeProvider.GetUtcNow()))
             .MaxBy(static item => item.Value)!;
+        if (analyticalObservationAt is { } observation
+            && observation.Value > triggerAvailability.Value)
+            triggerAvailability = observation;
         UtcTimestamp asOf = triggerAvailability.Value >= triggerEventTime.Value
             ? triggerAvailability : triggerEventTime;
         CausalEventCursor cursor = new(asOf, sequence);

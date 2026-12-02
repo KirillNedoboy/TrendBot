@@ -33,6 +33,28 @@ deployment or persistent VPS process is authorized by this amendment.
 Representative data rights/coverage, full-regression evidence, long shadow
 acceptance and P15-M05-T009 remain separate unresolved gates.
 
+## 48-hour local experimental-live amendment
+
+The current user request authorizes a local, signal-only 48-hour experiment on
+public Binance USD-M market data using the already researched Donchian and
+Failed Breakout Reclaim entries and Bober exit diagnostics. This is a separate
+experimental scope; it does not change the default 15m baseline or close the
+independent P15-M06-T008/T009 history, statistical, or operational gates.
+
+The run may send confirmed experimental alerts and scenario updates only through
+the existing Telegram outbox to the already configured chat. This does not
+authorize automatic trading, orders, sizing, private exchange credentials,
+changes to a VPS, acceptance of new legal terms, route/region workarounds, or
+substitution of another venue. An HTTP 451 stops the run. Missing signals are
+valid observations; criteria are not weakened to force alerts.
+
+Each Donchian opportunity uses one causal entry and initial protective stop for
+all independently persisted exit scenarios. Bober KEMAD/MTR remains diagnostic
+only; OBV+DI and HL2 Pivot SuperTrend are alternative exits, never new admission
+filters. At the 48-hour cutoff, open scenarios remain censored rather than being
+closed at a synthetic last price. Any chart and statistic is experimental
+evidence, not a fill, profit claim, or edge confirmation.
+
 The subsequent completion request adds the supplied Bober mathematical audit,
 finite native MTR/Kalman/Pivot/OBV research and a revised candidate historical
 confirmation calendar with separate prospective shadow acceptance. These are

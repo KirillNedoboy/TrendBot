@@ -15,6 +15,8 @@ public sealed record SignalOnlyConfiguration
     public const int ResearchStrategiesFormatVersion = 5;
     public const int PriceLevelsFormatVersion = 6;
     public const int DonchianFlowFormatVersion = 7;
+    public const int DonchianResearchFormatVersion = 9;
+    public const int ExperimentalExitFormatVersion = 10;
     public const int ScaledPriceLevelsFormatVersion = 8;
     public const string SignalOnlyMode = "signal-only-public";
 
@@ -51,6 +53,7 @@ public sealed record SignalOnlyConfiguration
 
     public SignalPriceLevelPolicy? PriceLevelsPolicy { get; }
     public DonchianFlowSignalPolicy? DonchianFlowPolicy { get; }
+    public string? ExperimentalExitSetVersion { get; }
 
 
     internal IReadOnlyList<SignalOnlyTimeframeProfile> AdditionalProfiles { get; }
@@ -82,7 +85,8 @@ public sealed record SignalOnlyConfiguration
         IReadOnlyList<SignalOnlyTimeframeProfile>? additionalProfiles,
         SignalResearchStrategyPolicy? researchStrategies = null,
         SignalPriceLevelPolicy? priceLevelsPolicy = null,
-        DonchianFlowSignalPolicy? donchianFlowPolicy = null)
+        DonchianFlowSignalPolicy? donchianFlowPolicy = null,
+        string? experimentalExitSetVersion = null)
     {
         ArgumentNullException.ThrowIfNull(symbols);
         ArgumentNullException.ThrowIfNull(profile);
@@ -155,16 +159,44 @@ public sealed record SignalOnlyConfiguration
             throw new ArgumentException("Research strategies require a multi-timeframe profile.",
                 nameof(researchStrategies));
         }
+        bool hasDonchianResearch = boundaryMinimumChannelWidths is not null
+            && multiLanePolicy is not null && additional.Length > 0
+            && researchStrategies is not null && priceLevelsPolicy is not null;
+        bool hasAnyDonchianResearch = boundaryMinimumChannelWidths is not null
+            || multiLanePolicy is not null || additional.Length != 0
+            || researchStrategies is not null || priceLevelsPolicy is not null;
         if (donchianFlowPolicy is not null
             && (donchianFlowPolicy.BodyFloor <= 0m || profile.Setup?.Timeframe is not ("1h" or "30m")
                 || donchianFlowPolicy.StopChannelBars is not (null or 13 or 21)
                 || donchianFlowPolicy.TargetChannelBars is not (null or 89 or 144)
-                || multiLanePolicy is not null || additional.Length != 0
-                || researchStrategies is not null || priceLevelsPolicy is not null
+                || hasAnyDonchianResearch != hasDonchianResearch
                 || scenarioPolicies.Invalidation?.CancelOnExplicitInvalidation != true))
         {
-            throw new ArgumentException("The Donchian flow profile must be isolated and use 1h or 30m bars.",
+            throw new ArgumentException("The Donchian flow profile must be isolated or use a complete research composition.",
                 nameof(donchianFlowPolicy));
+        }
+        if (experimentalExitSetVersion is not null
+            && (!StringComparer.Ordinal.Equals(experimentalExitSetVersion,
+                    SignalOnlyExitScenarioProjector.Version)
+                || !hasDonchianResearch || donchianFlowPolicy is null
+                || donchianFlowPolicy.BodyFloor != 0.000001m
+                || donchianFlowPolicy.StopChannelBars != 13
+                || donchianFlowPolicy.TargetChannelBars != 89
+                || profile.Setup?.Timeframe != "1h" || additional.Length != 1
+                || additional[0].Profile.Setup?.Timeframe != "30m"
+                || researchStrategies!.FailedReclaimTimeframes.Count != 1
+                || researchStrategies.FailedReclaimTimeframes[0] != "30m"
+                || researchStrategies.BoundaryTimeframes.Count != 0
+                || researchStrategies.CenterRetestTimeframes.Count != 0
+                || researchStrategies.BreakoutRetestTimeframes.Count != 0
+                || researchStrategies.FlowStochasticTimeframes.Count != 0
+                || researchStrategies.FlowRsiTimeframes.Count != 0
+                || researchStrategies.FlowAtrTimeframes.Count != 0
+                || researchStrategies.CompressionTimeframes.Count != 0))
+        {
+            throw new ArgumentException(
+                "The experimental exit set requires the complete saved Donchian research composition.",
+                nameof(experimentalExitSetVersion));
         }
         HashSet<string> setupTimeframes = new(StringComparer.Ordinal) { profile.Setup!.Timeframe! };
         HashSet<string> profileVersions = new(StringComparer.Ordinal) { profile.ProfileVersion! };
@@ -210,19 +242,20 @@ public sealed record SignalOnlyConfiguration
             throw new ArgumentException("Price-level ATR must match every configured timeframe.",
                 nameof(priceLevelsPolicy));
         }
-        FormatVersion = priceLevelsPolicy is not null ? PriceLevelsFormatVersion
-            : researchStrategies is not null ? ResearchStrategiesFormatVersion
-            : additional.Length > 0 ? MultiTimeframeFormatVersion
-            : multiLanePolicy is not null ? MultiLaneFormatVersion
-            : boundaryMinimumChannelWidths is null
-                ? CurrentFormatVersion : PerSymbolWidthFormatVersion;
-        if (priceLevelsPolicy?.FormatVersion == SignalPriceLevelPolicy.ScaledFormatVersion)
+        FormatVersion = experimentalExitSetVersion is not null
+            ? ExperimentalExitFormatVersion
+            : donchianFlowPolicy is not null
+                ? hasDonchianResearch ? DonchianResearchFormatVersion : DonchianFlowFormatVersion
+                : priceLevelsPolicy is not null ? PriceLevelsFormatVersion
+                : researchStrategies is not null ? ResearchStrategiesFormatVersion
+                : additional.Length > 0 ? MultiTimeframeFormatVersion
+                : multiLanePolicy is not null ? MultiLaneFormatVersion
+                : boundaryMinimumChannelWidths is null
+                    ? CurrentFormatVersion : PerSymbolWidthFormatVersion;
+        if (priceLevelsPolicy?.FormatVersion == SignalPriceLevelPolicy.ScaledFormatVersion
+            && donchianFlowPolicy is null)
         {
             FormatVersion = ScaledPriceLevelsFormatVersion;
-        }
-        if (donchianFlowPolicy is not null)
-        {
-            FormatVersion = DonchianFlowFormatVersion;
         }
         Mode = SignalOnlyMode;
         Symbols = new ImmutableValueList<string>(canonicalSymbols);
@@ -234,6 +267,7 @@ public sealed record SignalOnlyConfiguration
         ResearchStrategies = researchStrategies;
         PriceLevelsPolicy = priceLevelsPolicy;
         DonchianFlowPolicy = donchianFlowPolicy;
+        ExperimentalExitSetVersion = experimentalExitSetVersion;
         AdditionalProfiles = Array.AsReadOnly(additional);
         if (boundaryMinimumChannelWidths is not null)
         {
@@ -310,10 +344,28 @@ public sealed record SignalOnlyConfiguration
                     && wire.MultiLanePolicy is null && wire.AdditionalProfiles is null
                     && wire.ResearchStrategies is null && wire.PriceLevelsPolicy is null
                     && wire.DonchianFlowPolicy is { ValueKind: JsonValueKind.Object },
+                DonchianResearchFormatVersion => wire.BoundaryMinimumChannelWidths is not null
+                    && wire.MultiLanePolicy is { ValueKind: JsonValueKind.Object }
+                    && wire.AdditionalProfiles is { Length: > 0 }
+                    && wire.ResearchStrategies is { ValueKind: JsonValueKind.Object }
+                    && wire.PriceLevelsPolicy is { ValueKind: JsonValueKind.Object }
+                    && wire.DonchianFlowPolicy is { ValueKind: JsonValueKind.Object },
+                ExperimentalExitFormatVersion => wire.BoundaryMinimumChannelWidths is not null
+                    && wire.MultiLanePolicy is { ValueKind: JsonValueKind.Object }
+                    && wire.AdditionalProfiles is { Length: > 0 }
+                    && wire.ResearchStrategies is { ValueKind: JsonValueKind.Object }
+                    && wire.PriceLevelsPolicy is { ValueKind: JsonValueKind.Object }
+                    && wire.DonchianFlowPolicy is { ValueKind: JsonValueKind.Object }
+                    && StringComparer.Ordinal.Equals(wire.ExperimentalExitSetVersion,
+                        SignalOnlyExitScenarioProjector.Version),
                 _ => false
             };
-            if (!validVersion || wire.FormatVersion != DonchianFlowFormatVersion
+            if (!validVersion
+                || wire.FormatVersion is not (DonchianFlowFormatVersion
+                    or DonchianResearchFormatVersion or ExperimentalExitFormatVersion)
                     && wire.DonchianFlowPolicy is not null
+                || wire.FormatVersion != ExperimentalExitFormatVersion
+                    && wire.ExperimentalExitSetVersion is not null
                 || !StringComparer.Ordinal.Equals(wire.Mode, SignalOnlyMode)
                 || wire.Profile.ValueKind != JsonValueKind.Object
                 || wire.ScenarioPolicies.ValueKind != JsonValueKind.Object)
@@ -353,7 +405,8 @@ public sealed record SignalOnlyConfiguration
                 : null;
             return new SignalOnlyConfiguration(wire.Symbols, wire.InputLedgerPath,
                 wire.SignalJournalPath, profile, policies, wire.BoundaryMinimumChannelWidths,
-                multiLanePolicy, additional, researchStrategies, priceLevelsPolicy, donchianFlowPolicy);
+                multiLanePolicy, additional, researchStrategies, priceLevelsPolicy,
+                donchianFlowPolicy, wire.ExperimentalExitSetVersion);
         }
         catch (JsonException)
         {
@@ -399,7 +452,8 @@ public sealed record SignalOnlyConfiguration
         PriceLevelsPolicy is null ? null
             : ParseElement(CoreJsonSerializer.Serialize(PriceLevelsPolicy)),
         DonchianFlowPolicy is null ? null
-            : ParseElement(CoreJsonSerializer.Serialize(DonchianFlowPolicy))), WireOptions);
+            : ParseElement(CoreJsonSerializer.Serialize(DonchianFlowPolicy)),
+        ExperimentalExitSetVersion), WireOptions);
 
     internal PublicSignalProfileConfiguration ProfileForSymbol(string symbol)
     {
@@ -513,7 +567,8 @@ public sealed record SignalOnlyConfiguration
         IReadOnlyDictionary<string, decimal>? BoundaryMinimumChannelWidths = null,
         JsonElement? MultiLanePolicy = null, WireAdditionalProfile[]? AdditionalProfiles = null,
         JsonElement? ResearchStrategies = null, JsonElement? PriceLevelsPolicy = null,
-        JsonElement? DonchianFlowPolicy = null);
+        JsonElement? DonchianFlowPolicy = null,
+        string? ExperimentalExitSetVersion = null);
 
     private sealed record WireAdditionalProfile(JsonElement Profile, JsonElement ScenarioPolicies);
 }

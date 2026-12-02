@@ -30,6 +30,21 @@ internal static class SignalOnlyJournalRenderer
         output.AppendLine(CultureInfo.InvariantCulture,
             $"Signals: {view.Signals.Length}; diagnostics: {view.Diagnostics.Length}; pending outputs: {view.PendingOutputCount}");
 
+        if (view.ExperimentLabel is not null)
+            output.AppendLine(view.ExperimentLabel);
+        if (view.ExitScenarios.Length > 0)
+        {
+            output.AppendLine("EXPERIMENTAL — EDGE NOT CONFIRMED. Alternative exits share entries; returns must not be summed as independent trades.");
+            foreach (SignalOnlyExitScenarioView exit in view.ExitScenarios)
+                output.AppendLine(CultureInfo.InvariantCulture,
+                    $"EXIT {exit.Data.SignalId} {exit.Data.PolicyKey} {exit.State}; initialSL={exit.Data.InitialStop}; SL={exit.Data.CurrentStop}; gross%={exit.Data.GrossPriceReturnPercent}; modeled net Base/Elevated/Stress%={exit.Data.NetBasePercent}/{exit.Data.NetElevatedPercent}/{exit.Data.NetStressPercent}; reason={exit.Data.TerminalReason ?? exit.Data.OutcomeState}");
+            foreach (SignalOnlyExitStatistics stats in view.ExitStatistics)
+                output.AppendLine(CultureInfo.InvariantCulture,
+                    $"STATS {stats.Family}/{stats.Timeframe}/{stats.PolicyKey}: confirmed opportunities={stats.ConfirmedOpportunities}; active={stats.Active}; completed={stats.Completed}; modeled Base wins/losses={stats.Profitable}/{stats.Losing}; mean gross/Base/Elevated/Stress%={stats.MeanGrossPercent}/{stats.MeanNetBasePercent}/{stats.MeanNetElevatedPercent}/{stats.MeanNetStressPercent}; ambiguous={stats.Ambiguous}; unknown={stats.Unknown}; expired={stats.Expired}; rejected={stats.Rejected}; censored={stats.Censored}");
+        }
+        if (view.CurrentMarketState is { } market)
+            output.AppendLine(CultureInfo.InvariantCulture,
+                $"MARKET {market.SetupTimeframe}/{market.HigherTimeframe} at {market.Cursor.AsOf.Value:O}; structure={market.LocalDirection}/{market.HigherDirection}; regime={market.LocalRegime.Confirmed}/{market.HigherRegime.Confirmed}; regime reason={market.LocalRegime.UnknownReason}; saved charts={string.Join(", ", view.LatestCharts.Select(static chart => chart.FileName))}");
         foreach (SignalOnlySignalCard card in view.Signals)
         {
             output.AppendLine(CultureInfo.InvariantCulture,
@@ -129,15 +144,19 @@ internal static class SignalOnlyJournalRenderer
                     static episode => episode.Identity.SignalId,
                     StringComparer.Ordinal)
                 : new Dictionary<string, SignalScenarioEpisode>(StringComparer.Ordinal);
+        HashSet<string> experimentalSignals = snapshot.ScenarioSnapshot is { } experimentalState
+            ? experimentalState.ExitScenarioStates.Select(static item => item.Data.SignalId)
+                .ToHashSet(StringComparer.Ordinal) : new(StringComparer.Ordinal);
         SignalOnlySignalCard[] signals = snapshot.Signals
-            .Select(item => CreateCard(item, episodes))
+            .Select(item => CreateCard(item, episodes, experimentalSignals.Contains(item.Signal.Identity.SignalId)))
             .OrderBy(static card => card.DecisionAt, StringComparer.Ordinal)
             .ThenBy(static card => card.SignalId, StringComparer.Ordinal)
             .ToArray();
         SignalOnlyDiagnosticView[] diagnostics = snapshot.Diagnostics
             .Select(static item => new SignalOnlyDiagnosticView(item.DiagnosticId,
                 item.Code, item.InputEventId, item.InputHash,
-                item.ReasonCodes.ToArray()))
+                item.ReasonCodes.ToArray(), item.BoberFeatures, item.BoberExitFeatures,
+                item.SavedCharts?.ToArray()))
             .ToArray();
         SignalOnlyScenarioEventView[] scenarioEvents = snapshot.ScenarioEvents
             .Select(CreateScenarioEvent)
@@ -147,12 +166,56 @@ internal static class SignalOnlyJournalRenderer
                 current.InputHash, Iso(current.EventTime), Iso(current.AvailabilityTime),
                 current.StableSequence, current.CommitHash, current.ScenarioSnapshotHash)
             : null;
+        SignalExitScenarioData[] exits = snapshot.ScenarioSnapshot?.ExitScenarioStates
+            .Select(static item => item.Data).ToArray() ?? [];
+        Dictionary<string, SignalRecord> sources = snapshot.Signals.ToDictionary(
+            static item => item.Signal.Identity.SignalId, static item => item.Signal,
+            StringComparer.Ordinal);
+        SignalOnlyExitStatistics[] statistics = exits.GroupBy(data => (
+                sources[data.SignalId].Identity.Family,
+                Timeframe: sources[data.SignalId].Identity.SetupTimeframe,
+                data.PolicyKey, data.PolicyVersion))
+            .OrderBy(static group => group.Key.Family).ThenBy(static group => group.Key.Timeframe,
+                StringComparer.Ordinal).ThenBy(static group => group.Key.PolicyKey, StringComparer.Ordinal)
+            .Select(group => new SignalOnlyExitStatistics(group.Key.Family.ToString(),
+                group.Key.Timeframe, group.Key.PolicyKey, group.Key.PolicyVersion,
+                group.Select(static data => data.SignalId).Distinct(StringComparer.Ordinal).Count(),
+                snapshot.ScenarioSnapshot?.ProcessedInputs.Count(item =>
+                    item.EventId.StartsWith("scenario-confirm:", StringComparison.Ordinal)
+                    && item.EventId.Contains(":" + group.Key.Family + ":", StringComparison.Ordinal)) ?? 0,
+                snapshot.Diagnostics.Where(item => item.InputEventId.StartsWith("scenario-confirm:", StringComparison.Ordinal)
+                        && item.InputEventId.Contains(":" + group.Key.Family + ":", StringComparison.Ordinal)
+                        && item.Code != "experimental-signal-entry")
+                    .GroupBy(static item => item.Code, StringComparer.Ordinal)
+                    .ToDictionary(static items => items.Key, static items => items.Count(), StringComparer.Ordinal),
+                group.Count(static data => data.State == SignalExitScenarioState.Active),
+                group.Count(static data => data.State is SignalExitScenarioState.Closed or SignalExitScenarioState.Expired),
+                group.Count(static data => data.NetBasePercent > 0m),
+                group.Count(static data => data.NetBasePercent < 0m),
+                group.Count(static data => data.State == SignalExitScenarioState.Ambiguous),
+                group.Count(static data => data.State == SignalExitScenarioState.Unknown),
+                group.Count(static data => data.State == SignalExitScenarioState.Expired),
+                group.Count(static data => data.State == SignalExitScenarioState.Rejected),
+                group.Count(static data => data.State == SignalExitScenarioState.Active
+                    && data.OutcomeState.Contains("Censored", StringComparison.Ordinal)),
+                group.Average(static data => data.GrossPriceReturnPercent),
+                group.Average(static data => data.NetBasePercent),
+                group.Average(static data => data.NetElevatedPercent),
+                group.Average(static data => data.NetStressPercent)))
+            .ToArray();
+        SignalJournalDiagnostic? latestMarket = snapshot.Diagnostics
+            .LastOrDefault(static item => item.MarketState is not null);
         return new SignalOnlyJournalView(1, streamId, checkpoint, signals,
-            diagnostics, scenarioEvents, [], snapshot.Outbox.Count);
+            diagnostics, scenarioEvents, [], snapshot.Outbox.Count,
+            exits.Select(static data => new SignalOnlyExitScenarioView(data.State.ToString(), data)).ToArray(),
+            statistics, latestMarket?.MarketState, latestMarket?.SavedCharts?.ToArray() ?? [],
+            snapshot.Diagnostics.GroupBy(static item => item.Code, StringComparer.Ordinal)
+                .ToDictionary(static group => group.Key, static group => group.Count(), StringComparer.Ordinal),
+            latestMarket is null ? null : "EXPERIMENTAL — EDGE NOT CONFIRMED");
     }
 
     private static SignalOnlySignalCard CreateCard(SignalJournalSignal item,
-        IReadOnlyDictionary<string, SignalScenarioEpisode> episodes)
+        IReadOnlyDictionary<string, SignalScenarioEpisode> episodes, bool experimental)
     {
         SignalRecord signal = item.Signal;
         SignalIdentity identity = signal.Identity;
@@ -163,7 +226,7 @@ internal static class SignalOnlyJournalRenderer
             identity.Direction.ToString(), identity.Family.ToString(),
             identity.SetupTimeframe, identity.ProfileVersion,
             identity.FamilyAlgorithmVersion, signal.AssessmentState.ToString(),
-            item.Evidence.State.ToString(), "RESEARCH", "UNKNOWN",
+            item.Evidence.State.ToString(), experimental ? "EXPERIMENTAL — EDGE NOT CONFIRMED" : "RESEARCH", "UNKNOWN",
             new SignalOnlyIntervalView(identity.SetupTimeframe,
                 Iso(signal.BarInterval.OpenTime), Iso(signal.BarInterval.CloseTime)),
             Iso(signal.DecisionAt), CreateCut(provenance.DecisionCut),
@@ -245,7 +308,10 @@ internal sealed record SignalOnlyJournalView(int FormatVersion, string StreamId,
     SignalOnlyCheckpointView? Checkpoint, SignalOnlySignalCard[] Signals,
     SignalOnlyDiagnosticView[] Diagnostics,
     SignalOnlyScenarioEventView[] ScenarioEvents,
-    SignalOnlyDeliveryReceiptView[] OutputReceipts, int PendingOutputCount);
+    SignalOnlyDeliveryReceiptView[] OutputReceipts, int PendingOutputCount,
+    SignalOnlyExitScenarioView[] ExitScenarios, SignalOnlyExitStatistics[] ExitStatistics,
+    SignalJournalMarketState? CurrentMarketState, SignalJournalChartReference[] LatestCharts,
+    IReadOnlyDictionary<string, int> DiagnosticCounts, string? ExperimentLabel);
 
 internal sealed record SignalOnlyCheckpointView(long InputSequence,
     string InputEventId, string InputHash, string EventTime,
@@ -298,7 +364,9 @@ internal sealed record SignalOnlyScenarioEpisodeView(string SignalId, string Sta
     string? TerminalEventId);
 
 internal sealed record SignalOnlyDiagnosticView(string DiagnosticId, string Code,
-    string InputEventId, string InputHash, string[] ReasonCodes);
+    string InputEventId, string InputHash, string[] ReasonCodes,
+    BoberResearchPoint? BoberFeatures, BoberExitResearchPoint? BoberExitFeatures,
+    SignalJournalChartReference[]? SavedCharts);
 
 internal sealed record SignalOnlyScenarioEventView(string EventId, string Kind,
     string SignalId, string? RelatedSignalId, string? EpisodeAlertEventId,
@@ -309,3 +377,13 @@ internal sealed record SignalOnlyScenarioEventView(string EventId, string Kind,
 internal sealed record SignalOnlyDeliveryReceiptView(string ReceiptId,
     string SignalId, string SignalRecordHash, string Channel, string Status,
     string OccurredAt);
+
+internal sealed record SignalOnlyExitScenarioView(string State, SignalExitScenarioData Data);
+
+internal sealed record SignalOnlyExitStatistics(string Family, string Timeframe,
+    string PolicyKey, string PolicyVersion, int ConfirmedOpportunities,
+    int DetectedClosedBarCandidates, IReadOnlyDictionary<string, int> RejectionReasonCounts, int Active,
+    int Completed, int Profitable, int Losing, int Ambiguous, int Unknown,
+    int Expired, int Rejected, int Censored, decimal? MeanGrossPercent,
+    decimal? MeanNetBasePercent, decimal? MeanNetElevatedPercent,
+    decimal? MeanNetStressPercent);

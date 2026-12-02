@@ -6,7 +6,7 @@ using TradingBot.Core;
 namespace TradingBot.App;
 
 /// <summary>Pure SVG projection of saved Core values. No indicator or structure calculation lives here.</summary>
-public static class SignalDecisionChartRenderer
+public static partial class SignalDecisionChartRenderer
 {
     private const string Support = "var(--success,green)";
     private const string Resistance = "var(--error,red)";

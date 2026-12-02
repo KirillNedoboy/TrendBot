@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,11 +20,12 @@ public sealed partial class TelegramOutboxDeliveryService
     private readonly TimeProvider _timeProvider;
     private readonly string _botToken;
     private readonly string _chatId;
+    private readonly string? _savedChartDirectory;
 
     public TelegramOutboxDeliveryService(SqliteSignalJournalStore signalJournal,
         SqliteSignalOutboxDeliveryStore deliveryStore, HttpClient httpClient,
         SignalOutboxDeliveryPolicy policy, string botToken, string chatId,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null, string? savedChartDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(signalJournal);
         ArgumentNullException.ThrowIfNull(deliveryStore);
@@ -47,6 +49,7 @@ public sealed partial class TelegramOutboxDeliveryService
         _botToken = botToken;
         _chatId = chatId;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _savedChartDirectory = savedChartDirectory is null ? null : Path.GetFullPath(savedChartDirectory);
     }
 
     internal void ValidateJournalStream(string streamId) => _ = _signalJournal.Read(streamId);
@@ -68,10 +71,7 @@ public sealed partial class TelegramOutboxDeliveryService
             return FindDelivery(lease.StreamId, lease.Item.OutboxId);
         }
 
-        TelegramSendResult result = await TelegramBotApiClient.SendMessageAsync(
-            _httpClient, _botToken, _chatId,
-            TelegramSignalMessageFormatter.Format(lease.Item, lease.Signal, lease.Evidence),
-            cancellationToken).ConfigureAwait(false);
+        TelegramSendResult result = await SendLeaseAsync(lease, cancellationToken).ConfigureAwait(false);
         RecordResult(lease, result, _timeProvider.GetUtcNow());
         return FindDelivery(lease.StreamId, lease.Item.OutboxId);
     }
@@ -139,12 +139,12 @@ public sealed partial class TelegramOutboxDeliveryService
         }
 
         List<SignalOutboxDeliverySnapshot> snapshots = [];
-        var groups = leases.GroupBy(static lease => (
+        var groups = leases.GroupBy(lease => (
             Instrument: lease.Signal.Identity.InstrumentId.Value,
             lease.Signal.Identity.Direction,
             Close: lease.Signal.BarInterval.CloseTime.Value,
             Unique: lease.Item.ScenarioEvent.Kind == SignalScenarioEventKind.AlertCreated
-                ? string.Empty : lease.Item.OutboxId));
+                && !IsExperimental(lease) ? string.Empty : lease.Item.OutboxId));
         foreach (IGrouping<(string Instrument, Direction Direction, DateTimeOffset Close, string Unique),
                      SignalOutboxLease> group in groups)
         {
@@ -160,9 +160,14 @@ public sealed partial class TelegramOutboxDeliveryService
             TelegramSendResult? result = null;
             if (started.Count != 0)
             {
-                string message = TelegramSignalMessageFormatter.FormatGroup(started);
-                result = await TelegramBotApiClient.SendMessageAsync(_httpClient, _botToken,
-                    _chatId, message, cancellationToken).ConfigureAwait(false);
+                if (started.Count == 1)
+                    result = await SendLeaseAsync(started[0], cancellationToken).ConfigureAwait(false);
+                else
+                {
+                    string message = TelegramSignalMessageFormatter.FormatGroup(started);
+                    result = await TelegramBotApiClient.SendMessageAsync(_httpClient, _botToken,
+                        _chatId, message, cancellationToken).ConfigureAwait(false);
+                }
                 DateTimeOffset completedAt = _timeProvider.GetUtcNow();
                 foreach (SignalOutboxLease lease in started)
                 {
@@ -182,6 +187,54 @@ public sealed partial class TelegramOutboxDeliveryService
             }
         }
         return snapshots;
+    }
+
+    private bool IsExperimental(SignalOutboxLease lease) =>
+        _signalJournal.ReadCurrentState(lease.StreamId).ScenarioSnapshot?
+            .ExitScenarioStates.Any(item => item.Data.SignalId == lease.Signal.Identity.SignalId) == true;
+
+    private async Task<TelegramSendResult> SendLeaseAsync(SignalOutboxLease lease,
+        CancellationToken cancellationToken)
+    {
+        SignalScenarioProjectionSnapshot? snapshot =
+            _signalJournal.ReadCurrentState(lease.StreamId).ScenarioSnapshot;
+        if (snapshot?.ExitScenarioStates.Any(item =>
+                item.Data.SignalId == lease.Signal.Identity.SignalId) != true)
+            return await TelegramBotApiClient.SendMessageAsync(_httpClient, _botToken,
+                _chatId, TelegramSignalMessageFormatter.Format(lease.Item, lease.Signal,
+                    lease.Evidence), cancellationToken).ConfigureAwait(false);
+
+        SignalExitScenarioData[] scenarios = snapshot.Events.Where(item =>
+                item.Kind == SignalScenarioEventKind.ExitScenarioCreated
+                && item.SignalId == lease.Signal.Identity.SignalId)
+            .Select(static item => item.ExitScenario!).ToArray();
+        SignalJournalChartReference? chart = _signalJournal
+            .ReadOutputForEvent(lease.StreamId, lease.Item.ScenarioEvent.CauseEventId)
+            .Diagnostics.SelectMany(static item => item.SavedCharts is { } charts
+                ? (IEnumerable<SignalJournalChartReference>)charts : [])
+            .SingleOrDefault(item => item.SignalId == lease.Signal.Identity.SignalId);
+        if (chart is null || _savedChartDirectory is null)
+            return new TelegramSendResult(TelegramSendResultKind.PermanentFailure);
+        byte[] content;
+        try
+        {
+            string path = Path.Combine(_savedChartDirectory, chart.FileName);
+            FileInfo file = new(path);
+            if (!file.Exists || file.Length is <= 0 or > 5_000_000)
+                return new TelegramSendResult(TelegramSendResultKind.PermanentFailure);
+            content = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new TelegramSendResult(TelegramSendResultKind.PermanentFailure);
+        }
+        if (!StringComparer.Ordinal.Equals(chart.Sha256,
+                Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant()))
+            return new TelegramSendResult(TelegramSendResultKind.PermanentFailure);
+        string caption = TelegramSignalMessageFormatter.FormatExperimental(
+            lease.Item, lease.Signal, scenarios);
+        return await TelegramBotApiClient.SendDocumentAsync(_httpClient, _botToken,
+            _chatId, caption, content, chart.FileName, cancellationToken).ConfigureAwait(false);
     }
 
     private void RecordResult(SignalOutboxLease lease, TelegramSendResult result,
@@ -341,6 +394,49 @@ internal static class TelegramSignalMessageFormatter
         return message;
     }
 
+    internal static string FormatExperimental(SignalJournalOutboxItem item,
+        SignalRecord signal, IReadOnlyList<SignalExitScenarioData> scenarios)
+    {
+        if (item.ScenarioEvent.SignalId != signal.Identity.SignalId
+            || item.SignalRecordHash != signal.RecordHash
+            || scenarios.Count == 0 || scenarios.Any(data => data.SignalId != signal.Identity.SignalId))
+            throw new InvalidDataException("Experimental notification must match its committed signal and scenarios.");
+        static string Number(decimal? value) =>
+            value?.ToString("0.########", CultureInfo.InvariantCulture) ?? "UNKNOWN";
+        List<string> lines =
+        [
+            "EXPERIMENTAL — EDGE NOT CONFIRMED",
+            $"{signal.Identity.InstrumentId.Value} {signal.Identity.SetupTimeframe} {signal.Identity.Direction} · {signal.Identity.Family}",
+            $"UTC {item.ScenarioEvent.AvailabilityTime.Value:yyyy-MM-dd HH:mm:ss}"
+        ];
+        if (item.ScenarioEvent.Kind == SignalScenarioEventKind.AlertCreated)
+        {
+            lines.Add($"Entry reference: {Number(signal.ReferencePrice.Price.Value)} (signal close).");
+            lines.Add($"Initial SL: {Number(scenarios[0].InitialStop)}; Fixed TP: {Number(scenarios.FirstOrDefault(data => data.PolicyKey == "fixed-target")?.Target)}.");
+            lines.Add("Alternative exits: " + string.Join(", ", scenarios.OrderBy(static data => data.PolicyKey,
+                StringComparer.Ordinal).Select(static data => data.PolicyKey)) + ".");
+            lines.Add("Один вход, независимые сценарии. Model entry: next native open; это не исполнение.");
+        }
+        else if (item.ScenarioEvent.ExitScenario is { } scenario)
+        {
+            lines.Add($"{scenario.PolicyKey}: {scenario.State}; {item.ScenarioEvent.ReasonCode}");
+            lines.Add($"Entry {Number(scenario.Entry)}; SL {Number(scenario.CurrentStop)} (initial {Number(scenario.InitialStop)}); TP {Number(scenario.Target)}.");
+            lines.Add($"Gross {Number(scenario.GrossPriceReturnPercent)}%; modeled net Base/Elevated/Stress {Number(scenario.NetBasePercent)}/{Number(scenario.NetElevatedPercent)}/{Number(scenario.NetStressPercent)}%.");
+            lines.Add($"MAE/MFE OHLC bounds {Number(scenario.MaximumAdversePercent)}/{Number(scenario.MaximumFavorablePercent)}%; duration {Number(scenario.DurationHours)}h.");
+            lines.Add("Остальные exit scenarios независимы. Не фактическая сделка.");
+        }
+        else
+        {
+            lines.Add($"Setup lifecycle: {ScenarioEventText(item.ScenarioEvent.Kind)}; {item.ScenarioEvent.ReasonCode}");
+            lines.Add("Это изменение setup; независимые exit scenarios сохраняют собственные состояния.");
+        }
+        lines.Add("Signal ID: " + signal.Identity.SignalId);
+        string text = string.Join('\n', lines);
+        if (text.Length > 1024)
+            throw new InvalidDataException("Experimental Telegram caption exceeds its bounded document limit.");
+        return text;
+    }
+
     private static string DirectionText(Direction value) => value switch
     {
         Direction.Long => "лонг",
@@ -385,6 +481,9 @@ internal static class TelegramSignalMessageFormatter
         SignalScenarioEventKind.Canceled => "сценарий отменён",
         SignalScenarioEventKind.Expired => "срок сценария истёк",
         SignalScenarioEventKind.OverlapLinked => "связано пересечение сценариев",
+        SignalScenarioEventKind.ExitScenarioCreated => "альтернативный выход создан",
+        SignalScenarioEventKind.ExitScenarioUpdated => "альтернативный выход обновлён",
+        SignalScenarioEventKind.ExitScenarioCompleted => "альтернативный выход завершён",
         _ => throw new ArgumentOutOfRangeException(nameof(value))
     };
 

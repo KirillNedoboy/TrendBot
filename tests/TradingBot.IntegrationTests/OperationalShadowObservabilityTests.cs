@@ -107,32 +107,118 @@ public sealed class OperationalShadowObservabilityTests
             using (OperationalShadowStore store = OperationalShadowStore.Open(
                 Path.Combine(directory, "shadow.sqlite")))
             {
+                ManualTimeProvider clock = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
                 HealthSource source = new();
-                source.SetFeeds([Feed("trade", fresh: true), Feed("depth", fresh: true)]);
+                source.SetFeeds(source.RequiredFeedStreams.Select(stream =>
+                    new OperationalShadowFeedHealth(stream, Connected: true, Fresh: true,
+                        GapDetected: false, Reconnecting: false, RecoveryComplete: true,
+                        LastReceiveTime: clock.GetUtcNow(),
+                        LastAvailabilityTime: clock.GetUtcNow())).ToArray());
                 await using (OperationalShadowRuntime runtime = new(source, store,
                     new OperationalShadowRuntimeOptions
                     {
                         HealthCheckInterval = TimeSpan.FromMilliseconds(5),
                         StaleAfter = TimeSpan.FromMilliseconds(1)
-                    }))
+                    }, timeProvider: clock))
                 {
+                    TaskCompletionSource<OperationalShadowHealthSnapshot> staleHealth =
+                        new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void OnHealthChanged(OperationalShadowHealthSnapshot snapshot)
+                    {
+                        if (snapshot.DataStale)
+                        {
+                            staleHealth.TrySetResult(snapshot);
+                        }
+                    }
+                    runtime.HealthChanged += OnHealthChanged;
                     using CancellationTokenSource cancellation = new();
                     Task run = runtime.RunAsync(cancellation.Token);
-                    await Task.Delay(TimeSpan.FromMilliseconds(30),
-                        TestContext.Current.CancellationToken);
+                    Assert.False(runtime.HealthSnapshot.DataStale);
+                    Assert.Equal(1, clock.TimerCount);
+                    clock.Advance(TimeSpan.FromMilliseconds(1));
+                    Assert.False(staleHealth.Task.IsCompleted);
+                    clock.Advance(TimeSpan.FromMilliseconds(4));
+                    try
+                    {
+                        OperationalShadowHealthSnapshot snapshot = await staleHealth.Task.WaitAsync(
+                            TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                        Assert.True(snapshot.DataStale);
+                        Assert.Equal(OperationalShadowHealthStatus.Degraded, snapshot.Status);
+                        Assert.Equal(0, snapshot.RealOrderCount);
+                    }
+                    finally
+                    {
+                        cancellation.Cancel();
+                        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
+                        runtime.HealthChanged -= OnHealthChanged;
+                    }
 
                     Assert.True(runtime.HealthSnapshot.DataStale);
                     Assert.Equal(OperationalShadowHealthStatus.Degraded,
                         runtime.HealthSnapshot.Status);
                     Assert.Equal(0, runtime.HealthSnapshot.RealOrderCount);
-                    cancellation.Cancel();
-                    await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
                 }
             }
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset initial) : TimeProvider
+    {
+        private readonly object _gate = new();
+        private readonly List<ManualTimer> _timers = [];
+        private DateTimeOffset _now = initial;
+        public int TimerCount { get { lock (_gate) return _timers.Count; } }
+        public override DateTimeOffset GetUtcNow() { lock (_gate) return _now; }
+        public override long GetTimestamp() => GetUtcNow().UtcTicks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override ITimer CreateTimer(TimerCallback callback, object? state,
+            TimeSpan dueTime, TimeSpan period)
+        {
+            ManualTimer timer = new(this, callback, state);
+            lock (_gate) _timers.Add(timer);
+            timer.Change(dueTime, period);
+            return timer;
+        }
+        public void Advance(TimeSpan elapsed)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
+            List<ManualTimer> due;
+            lock (_gate)
+            {
+                _now += elapsed;
+                due = _timers.Where(timer => timer.TakeDue(_now)).ToList();
+            }
+            foreach (ManualTimer timer in due) timer.Fire();
+        }
+        private sealed class ManualTimer(ManualTimeProvider owner,
+            TimerCallback callback, object? state) : ITimer
+        {
+            private DateTimeOffset? _due;
+            private TimeSpan _period;
+            private bool _disposed;
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                lock (owner._gate)
+                {
+                    if (_disposed) return false;
+                    _period = period;
+                    _due = dueTime == Timeout.InfiniteTimeSpan ? null : owner._now + dueTime;
+                    return true;
+                }
+            }
+            public bool TakeDue(DateTimeOffset now)
+            {
+                if (_disposed || _due is null || _due > now) return false;
+                _due = _period > TimeSpan.Zero ? now + _period : null;
+                return true;
+            }
+            public void Fire() => callback(state);
+            public void Dispose() { lock (owner._gate) { _disposed = true; _due = null; } }
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
         }
     }
 

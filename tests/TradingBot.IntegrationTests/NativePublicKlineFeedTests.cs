@@ -14,7 +14,7 @@ using Xunit;
 
 namespace TradingBot.IntegrationTests;
 
-public sealed class NativePublicKlineFeedTests
+public sealed partial class NativePublicKlineFeedTests
 {
     private static readonly DateTimeOffset HistoryStart =
         new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -1442,6 +1442,7 @@ public sealed class NativePublicKlineFeedTests
     public async Task DonchianFlowSetupGapStillBlocksReadiness()
     {
         using TemporaryLedger inputDatabase = new();
+        using TemporaryLedger journalDatabase = new();
         BinanceKline[] history = Enumerable.Range(0, 55)
             .Where(index => index != 20)
             .Select(index => CreateKline(HistoryStart.AddHours(index), "1h", true))
@@ -1455,14 +1456,27 @@ public sealed class NativePublicKlineFeedTests
             setupTimeframe: "1h", contextTimeframe: "4h");
         NativePublicKlineFeed feed = await NativePublicKlineFeed.WarmupSetupOnlyAsync(rest,
             "BTCUSDT", profile, ledger, clock, TestContext.Current.CancellationToken);
-
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        SignalResearchStrategyPolicy researchStrategies = SignalOnlyConfiguration.Load(
+            Path.Combine(root, "signal-only.multitimeframe.example.json")).ResearchStrategies!;
+        using SqliteSignalJournalStore journal = SqliteSignalJournalStore.Open(journalDatabase.Path);
+        using SignalOnlyInstrumentConsumer consumer = new("BTCUSDT", profile,
+            CreateScenarioPolicies(), feed, ledger, journal, null,
+            researchStrategies: researchStrategies,
+            donchianFlowPolicy: new DonchianFlowSignalPolicy(0.000001m));
         NativePublicKlineEvaluation evaluation = Assert.IsType<NativePublicKlineEvaluation>(
-            feed.Accept(CreateEnvelope(CreateKline(HistoryStart.AddHours(55), "1h", true),
-                HistoryStart.AddHours(56).AddSeconds(2))).Evaluation);
+            (await consumer.ProcessAsync(CreateEnvelope(
+                CreateKline(HistoryStart.AddHours(55), "1h", true),
+                HistoryStart.AddHours(56).AddSeconds(2)),
+                TestContext.Current.CancellationToken)).Evaluation);
 
         Assert.False(evaluation.IsReady);
         Assert.Contains("history-gap:setup", evaluation.ReadinessReasons);
-        Assert.DoesNotContain(evaluation.ReadinessReasons, reason => reason.Contains("context", StringComparison.Ordinal));
+        Assert.DoesNotContain(evaluation.ReadinessReasons,
+            reason => reason.Contains("context", StringComparison.Ordinal));
+        SignalJournalSnapshot snapshot = journal.Read(SignalOnlyStreamId.For("BTCUSDT", "1h"));
+        Assert.Single(snapshot.Diagnostics);
+        Assert.Equal("signal-evaluation-not-ready", snapshot.Diagnostics[0].Code);
     }
 
     [Theory]

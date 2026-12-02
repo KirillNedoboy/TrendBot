@@ -1,3 +1,129 @@
+## T011 engineering acceptance and active local experiment — 2026-12-02
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  T011 engineering preparation/start is DONE; the 48-hour observation is running,
+  not completed and not statistical promotion. T009/T014 remain unchanged.
+- Detached local process **16104** started **2026-12-02 17:23:27.638 UTC**;
+  absolute deadline **2026-12-04 17:23:27.638 UTC**. Startup evidence confirms
+  all ten public streams receiving, with empty stderr. Codex need not remain
+  open. The computer must remain awake and connected; no power/VPS settings
+  were changed. Runtime/launch receipt: `artifacts/trendbot-bober-experimental-local/`.
+- `signal-only.experimental-local.example.json` freezes the existing researched
+  Donchian body-floor/13-stop/89-target parameters, research profile and Bober
+  versions; no tuning, new strategy, entry veto or untouched OOS access.
+  Five instruments: BTCUSDT, ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT.
+  Setup/context mappings: 30m/1h and 1h/4h.
+- Each Donchian opportunity has one signal ID and initial SL, with independent
+  durable Fixed Target/Trailing21/OBV+DI alternatives on both setup timeframes,
+  plus Reverse55 and confirmed HL2 Pivot SuperTrend on 1h. Failed Breakout
+  Reclaim 30m retains Fixed Target. Ending one alternative cannot close others;
+  their stops cannot weaken initial protection. SQLite commits events, scenario
+  snapshots, evidence and outbox atomically. Restart/dedup/causal guards retain
+  terminal scenarios and active alternatives. Stopping never fabricates a close.
+- Existing Core/research calculations supply causal OBV+DI and confirmed Pivot
+  exits. Saved KEMAD, MTR, ATR/MTR and TR/prior-window MTR are diagnostics only.
+  Existing structure, HTF and public market-context evidence remain available.
+  The existing unapproved regime lookback/confirmation policy remains explicitly
+  UNKNOWN; no numerical regime threshold was invented or added to admission.
+- Extended saved-evidence rendering uses already-calculated candles, Donchian,
+  structure/levels/HTF, Bober features and causal entry/exit events. Initial
+  analytical capture includes later-received closed HTF history without changing
+  signal decision clocks. SVG geometry is culture-invariant and price-clipped.
+  Historical REST warmup is labeled, not presented as historical PIT evidence.
+  Current analytical charts/state persist even when no signal is confirmed.
+- One chart-bearing entry alert lists Entry/SL/target and all alternative exits;
+  material scenario updates/completions use the existing leased live outbox.
+  Local delivery state is isolated in `telegram-delivery.sqlite`; the VPS is
+  untouched. A separately labeled **TEST NOTIFICATION**, with a real saved BTC
+  chart and no fabricated trading signal, received Telegram API `Acknowledged`.
+  Credentials were inherited through process environment only, never persisted
+  in source/artifacts; the parent's in-memory reference was cleared.
+- `HealthTimerPublishesStalenessWhileSourceIsSilent` failed because its short
+  wall-clock delay raced scheduling and source clock progression. A controllable
+  TimeProvider/ITimer now advances causal freshness explicitly; the event wait is
+  only a hang guard, not a larger timing-based assertion.
+- Acceptance: locked restore, zero-warning Release build/publish, full unfiltered
+  .NET regression **1417/1417, zero failures/skips**, focused experimental tests
+  **15/15**, Python **4/4**, scoped format verification, documentation validator
+  and **11/11** documentation fixtures passed. Deterministic coverage includes
+  independent alternatives, long/short, restart, duplicate input, censoring,
+  initial protection, future/foreign Bober evidence, modeled costs and outbox.
+- Corrected BTC-first smoke passed on both TFs (60.31s); actual Chromium review
+  verified its saved chart. Subsequent five-symbol/two-TF smoke passed (120.312s,
+  peak observed working set 185069568 bytes, CPU 23218.75ms). All ten persisted
+  analyses have closed HTF evidence and charts; zero signals were manufactured.
+  The detached launch reopened those same SQLite journals successfully.
+  Evidence: `artifacts/t011-engineering-acceptance/`.
+- Journal statistics retain separate alternative-policy denominators and modeled
+  gross/Base/Elevated/Stress economics, MAE/MFE bounds, duration/reason and
+  unknown/ambiguous/expired/censored outcomes. Alternative returns are not summed
+  as independent trades. Pine parity, empirical edge, actual execution,
+  30-day reliability and qualified statistical acceptance are not claimed.
+
+### Local observation and graceful stop (PowerShell 7, repository root)
+
+```powershell
+$dotnet = "$env:USERPROFILE\.dotnet\dotnet.exe"
+$dir = "artifacts/trendbot-bober-experimental-local"
+$app = "$dir/runtime/TradingBot.App.dll"
+Get-Content "$dir/launch.json"
+Get-Process -Id (Get-Content "$dir/launch.json" -Raw | ConvertFrom-Json).pid
+Get-Content "$dir/runtime.stdout.log" -Tail 30
+
+# Current analysis and per-policy statistics; substitute symbol and 30m/1h.
+& $dotnet $app signal-only render --journal "$dir/signal-journal.sqlite" --symbol BTCUSDT --format console --timeframe 1h
+# Machine-readable saved evidence, state and scenario statistics.
+& $dotnet $app signal-only render --journal "$dir/signal-journal.sqlite" --symbol BTCUSDT --format json --timeframe 30m
+
+# Open the latest saved real-market chart.
+Get-ChildItem "$dir/signal-journal.sqlite.charts/*.svg" |
+    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1 | Invoke-Item
+
+# Graceful stop: preserves all unfinished scenarios and durable delivery state.
+New-Item "$dir/stop.request" -ItemType File -Force
+```
+
+For manual restart after an interruption, supply Telegram credentials through the
+existing process-only environment/secret mechanism and reuse the arguments in
+`launch.json`, including its original `--until`; do not reset the 48-hour clock.
+An existing stop request or elapsed deadline prevents network startup.
+
+## Previous T011 checkpoint — superseded
+
+- The user authorized a local public-data Signal-only experiment and Telegram
+  alerts to the existing configured chat. No orders, VPS changes, new legal
+  terms, provider substitution, or real-money execution are authorized.
+- Implemented format-9 composite Donchian/research timeframe loading, plus
+  regression coverage for configuration round-trip and one diagnostic for a
+  gapped composite input. This does not implement the requested experiment.
+- Existing lifecycle persistence has one episode per signal ID and terminates
+  it on the first close/cancel. It cannot independently retain the requested
+  Fixed Target, Reverse55, Trailing21, OBV+DI and HL2 Pivot exit scenarios.
+  Bober exit calculations remain offline-only. The bounded runner supports only
+  one symbol/15m/900 seconds; the unbounded runner has no restart-stable
+  48-hour deadline or live chart-bearing scenario outbox.
+- Public-data smoke evidence: an earlier native BTC 15m/1h feed smoke is recorded
+  below. This turn also ran an isolated five-symbol 30m-setup/1h-context feed
+  smoke; all five symbols accepted one closed setup bar and reached ready
+  analytics, with zero confirmed signals and five `no-confirmed-setup`
+  diagnostics. It ran 180.9 seconds (peak working set 111,362,048 bytes; CPU
+  11,750 ms); SQLite input/journal state persisted and the read-only renderer
+  verified each symbol's checkpoint and diagnostic. Artifact:
+  `artifacts/local-five-symbol-public-smoke-20261202T132347Z/`.
+- This feed smoke is not the requested strategy-profile BTC-first smoke or a
+  complete experiment: no 1h setup, Bober exit scenarios, saved decision-chart
+  pipeline, live chart-bearing scenario outbox, or restart-stable 48-hour
+  deadline was exercised. No Telegram message or 48-hour process was started;
+  no credentials were inspected and no VPS or remote state was changed. Do not
+  start the partial profile or send incomplete alerts.
+- Validation: locked restore passed; Release warnings-as-errors build passed;
+  focused IntegrationTests 8/8 passed; scoped format passed. Full Release
+  regression had 1402 passed, 1 failed, 0 skipped. The failure was
+  `OperationalShadowObservabilityTests.HealthTimerPublishesStalenessWhileSourceIsSilent`,
+  outside the changed files. Documentation validation passed after the task
+  status update (19 phases, 46 milestones, 190 tasks, ready=none with explicit
+  blocker); all 11 documentation fixtures passed.
+
 ## Local market-data access and BTC smoke — 2026-12-02
 
 - Base local commit: `eafc0dda402f4b9757b2e23fd04bd847e0603572`.

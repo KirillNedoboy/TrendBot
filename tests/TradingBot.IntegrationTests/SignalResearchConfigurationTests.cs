@@ -183,6 +183,53 @@ public sealed class SignalResearchConfigurationTests
             SignalOnlyConfiguration.Parse(legacy.ToJson()).FormatVersion);
     }
 
+
+    [Fact]
+    public void DonchianResearchProfileRoundTripsWithoutSplittingTimeframeInputs()
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        JsonObject configuration = JsonNode.Parse(ReadProfile())!.AsObject();
+        JsonObject donchian = JsonNode.Parse(File.ReadAllText(Path.Combine(root,
+            "artifacts/signal-quality-retrospective-compute-v3/donchian-configuration.json")))!
+            .AsObject();
+        configuration["profile"] = donchian["profile"]!.DeepClone();
+        configuration["profile"]!["universe"]!["minimumSymbols"] = 12;
+        configuration["profile"]!["universe"]!["maximumSymbols"] = 12;
+        configuration["scenarioPolicies"] = donchian["scenarioPolicies"]!.DeepClone();
+        configuration["donchianFlowPolicy"] = donchian["donchianFlowPolicy"]!.DeepClone();
+        configuration["formatVersion"] = SignalOnlyConfiguration.DonchianResearchFormatVersion;
+
+        JsonArray additional = configuration["additionalProfiles"]!.AsArray();
+        JsonNode thirtyMinute = additional.Single(item =>
+            item!["profile"]!["setup"]!["timeframe"]!.GetValue<string>() == "30m")!.DeepClone();
+        additional.Clear();
+        additional.Add(thirtyMinute);
+        JsonObject strategies = configuration["researchStrategies"]!.AsObject();
+        foreach (string name in new[]
+        {
+            "boundaryTimeframes", "centerRetestTimeframes", "failedReclaimTimeframes",
+            "breakoutRetestTimeframes", "flowStochasticTimeframes", "flowRsiTimeframes",
+            "flowAtrTimeframes", "compressionTimeframes"
+        })
+        {
+            strategies[name] = new JsonArray();
+        }
+        strategies["failedReclaimTimeframes"]!.AsArray().Add("30m");
+
+        SignalOnlyConfiguration composite = SignalOnlyConfiguration.Parse(
+            configuration.ToJsonString());
+
+        Assert.Equal(SignalOnlyConfiguration.DonchianResearchFormatVersion,
+            composite.FormatVersion);
+        Assert.Equal(["1h", "30m"], composite.ProfilesForSymbol("BTCUSDT")
+            .Select(item => item.Profile.Setup!.Timeframe).ToArray());
+        Assert.Equal(0.000001m, composite.DonchianFlowPolicy!.BodyFloor);
+        Assert.Equal(["30m"], composite.ResearchStrategies!.FailedReclaimTimeframes);
+        SignalOnlyConfiguration restored = SignalOnlyConfiguration.Parse(composite.ToJson());
+        Assert.Equal(composite.DonchianFlowPolicy, restored.DonchianFlowPolicy);
+        Assert.Equal(composite.ResearchStrategies, restored.ResearchStrategies);
+    }
+
     private static string ReadProfile()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

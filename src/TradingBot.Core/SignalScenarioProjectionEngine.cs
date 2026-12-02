@@ -75,7 +75,8 @@ public sealed class SignalScenarioProjectionEngine
             input.AvailabilityTime,
             new ImmutableValueList<SignalScenarioProcessedInput>(processed),
             new ImmutableValueList<SignalScenarioEpisode>(episodes),
-            new ImmutableValueList<SignalScenarioEvent>(events));
+            new ImmutableValueList<SignalScenarioEvent>(events),
+            current.ExitScenarios);
         return Result(status, reason, next, emitted);
     }
 

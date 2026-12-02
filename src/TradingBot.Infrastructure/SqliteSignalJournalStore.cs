@@ -312,7 +312,7 @@ public sealed class SqliteSignalJournalStore : IDisposable
             if (commit.ExpectedPreviousSequence != 0
                 || commit.ProcessedScenarioInputHash is null
                     && (next.ProcessedInputs.Count != 0 || next.Events.Count != 0
-                        || next.Episodes.Count != 0)
+                        || next.Episodes.Count != 0 || next.ExitScenarioStates.Count != 0)
                 || commit.ProcessedScenarioInputHash is not null
                     && next.ProcessedInputs.Count != 1)
             {
@@ -355,9 +355,66 @@ public sealed class SqliteSignalJournalStore : IDisposable
                     "A signal journal commit cannot rewrite a scenario event.");
             }
         }
-
+        ValidateExitScenarioAdvance(previous, next, commit);
         ValidateScenarioTail(previous.ProcessedInputs.Count, previous.Events.Count,
             next, commit);
+    }
+
+    private static void ValidateExitScenarioAdvance(
+        SignalScenarioProjectionSnapshot previous,
+        SignalScenarioProjectionSnapshot next, SignalJournalCommit commit)
+    {
+        Dictionary<string, SignalExitScenarioSnapshot> priorById =
+            previous.ExitScenarioStates.ToDictionary(static item => item.Data.ScenarioId,
+                StringComparer.Ordinal);
+        Dictionary<string, SignalExitScenarioSnapshot> nextById =
+            next.ExitScenarioStates.ToDictionary(static item => item.Data.ScenarioId,
+                StringComparer.Ordinal);
+        if (nextById.Count < priorById.Count)
+            throw new InvalidOperationException("Exit scenario checkpoints cannot be removed.");
+
+        foreach ((string scenarioId, SignalExitScenarioSnapshot prior) in priorById)
+        {
+            if (!nextById.TryGetValue(scenarioId, out SignalExitScenarioSnapshot? current))
+                throw new InvalidOperationException("An exit scenario checkpoint cannot be removed.");
+            SignalExitScenarioData before = prior.Data;
+            SignalExitScenarioData after = current.Data;
+            if (before.SignalId != after.SignalId || before.PolicyKey != after.PolicyKey
+                || before.PolicyVersion != after.PolicyVersion || before.Direction != after.Direction
+                || before.CreatedAt != after.CreatedAt || before.InitialStop != after.InitialStop
+                || before.Target != after.Target || after.UpdatedAt.Value < before.UpdatedAt.Value
+                || after.AvailabilityTime.Value < before.AvailabilityTime.Value
+                || after.StableSequence < before.StableSequence
+                || before.State != SignalExitScenarioState.Active
+                    && CoreJsonSerializer.Serialize(prior) != CoreJsonSerializer.Serialize(current)
+                || before.State == SignalExitScenarioState.Active
+                    && after.State != SignalExitScenarioState.Active
+                    && current.LastEventId == prior.LastEventId)
+                throw new InvalidOperationException("An exit scenario state regressed or replaced its immutable entry geometry.");
+
+            if (before.PolicyKey == "trailing21" && before.CurrentStop is { } oldStop
+                && after.CurrentStop is { } newStop
+                && (before.Direction == Direction.Long ? newStop < oldStop : newStop > oldStop))
+                throw new InvalidOperationException("A trailing exit scenario cannot loosen its initial protection.");
+        }
+
+        foreach (IGrouping<string, SignalScenarioEvent> updates in commit.NewScenarioEvents
+            .Where(static item => item.ExitScenario is not null)
+            .GroupBy(static item => item.ExitScenario!.ScenarioId, StringComparer.Ordinal))
+        {
+            if (!nextById.TryGetValue(updates.Key, out SignalExitScenarioSnapshot? current)
+                || current.LastEventId != updates.Last().EventId)
+                throw new InvalidOperationException("Exit scenario event history does not end at its committed checkpoint.");
+        }
+
+        foreach ((string scenarioId, SignalExitScenarioSnapshot current) in nextById)
+        {
+            if (!priorById.ContainsKey(scenarioId)
+                && !commit.NewScenarioEvents.Any(item =>
+                    item.Kind == SignalScenarioEventKind.ExitScenarioCreated
+                    && item.ExitScenario?.ScenarioId == scenarioId))
+                throw new InvalidOperationException("A new exit scenario requires a committed creation event.");
+        }
     }
 
     private static void ValidateScenarioTail(int previousInputCount,
@@ -1432,6 +1489,13 @@ public sealed class SqliteSignalJournalStore : IDisposable
         for (int index = 0; index < commit.NewScenarioEvents.Count; index++)
         {
             SignalScenarioEvent scenarioEvent = commit.NewScenarioEvents[index];
+            bool experimental = commit.ScenarioSnapshot.ExitScenarioStates
+                .Any(item => item.Data.SignalId == scenarioEvent.SignalId);
+            if (scenarioEvent.Kind == SignalScenarioEventKind.ExitScenarioCreated
+                || experimental && scenarioEvent.Kind is SignalScenarioEventKind.Continued
+                    or SignalScenarioEventKind.OverlapLinked)
+                continue;
+
             string signalRecordHash = FindSignalRecordHash(connection, transaction,
                 commit.StreamId, scenarioEvent.SignalId)
                 ?? throw new InvalidOperationException(

@@ -22,7 +22,10 @@ public enum SignalScenarioEventKind
     Continued,
     Canceled,
     Expired,
-    OverlapLinked
+    OverlapLinked,
+    ExitScenarioCreated,
+    ExitScenarioUpdated,
+    ExitScenarioCompleted
 }
 
 public enum SignalScenarioTransitionStatus
@@ -538,6 +541,9 @@ public sealed record SignalScenarioEvent
     public string RearmPolicyVersion { get; }
 
     public string InvalidationPolicyVersion { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalExitScenarioData? ExitScenario { get; }
+
 
     [JsonConstructor]
     public SignalScenarioEvent(int formatVersion, string eventId,
@@ -546,7 +552,8 @@ public sealed record SignalScenarioEvent
         string causeStreamId, string causeEventId, string? reasonCode,
         UtcTimestamp eventTime, UtcTimestamp availabilityTime, long stableSequence,
         UtcTimestamp? effectiveAt, string expiryPolicyVersion,
-        string rearmPolicyVersion, string invalidationPolicyVersion)
+        string rearmPolicyVersion, string invalidationPolicyVersion,
+        SignalExitScenarioData? exitScenario = null)
     {
         if (formatVersion != CurrentFormatVersion)
         {
@@ -571,14 +578,21 @@ public sealed record SignalScenarioEvent
         ContractGuard.RequireText(invalidationPolicyVersion,
             nameof(invalidationPolicyVersion));
         ValidateLinks(kind, signalId, relatedSignalId, episodeAlertEventId,
-            relatedEpisodeAlertEventId, reasonCode, eventTime, effectiveAt);
+            relatedEpisodeAlertEventId, reasonCode, eventTime, effectiveAt,
+            exitScenario);
 
         SignalContractHash.RequireSha256(eventId, nameof(eventId));
-        string expected = ComputeEventId(formatVersion, kind, signalId,
-            relatedSignalId, episodeAlertEventId, relatedEpisodeAlertEventId,
-            causeStreamId, causeEventId, reasonCode, eventTime, availabilityTime,
-            stableSequence, effectiveAt, expiryPolicyVersion, rearmPolicyVersion,
-            invalidationPolicyVersion);
+        string expected = exitScenario is null
+            ? ComputeEventId(formatVersion, kind, signalId, relatedSignalId,
+                episodeAlertEventId, relatedEpisodeAlertEventId, causeStreamId,
+                causeEventId, reasonCode, eventTime, availabilityTime, stableSequence,
+                effectiveAt, expiryPolicyVersion, rearmPolicyVersion,
+                invalidationPolicyVersion)
+            : ComputeExitScenarioEventId(formatVersion, kind, signalId,
+                episodeAlertEventId!, causeStreamId, causeEventId, reasonCode,
+                eventTime, availabilityTime, stableSequence, effectiveAt,
+                expiryPolicyVersion, rearmPolicyVersion,
+                invalidationPolicyVersion, exitScenario);
         if (!StringComparer.Ordinal.Equals(eventId, expected))
         {
             throw new ArgumentException("The scenario event ID does not match its content.",
@@ -602,6 +616,8 @@ public sealed record SignalScenarioEvent
         ExpiryPolicyVersion = expiryPolicyVersion;
         RearmPolicyVersion = rearmPolicyVersion;
         InvalidationPolicyVersion = invalidationPolicyVersion;
+        ExitScenario = exitScenario;
+
     }
 
     internal static SignalScenarioEvent Create(SignalScenarioEventKind kind,
@@ -625,10 +641,53 @@ public sealed record SignalScenarioEvent
             effectiveAt, expiryVersion, rearmVersion, invalidationVersion);
     }
 
+    public static SignalScenarioEvent CreateExitScenarioEvent(
+        SignalScenarioEventKind kind, string episodeAlertEventId,
+        SignalScenarioInput input, SignalExitScenarioData exitScenario,
+        SignalScenarioPolicySet policies, string? updateReasonCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(exitScenario);
+        ArgumentNullException.ThrowIfNull(policies);
+        if (kind is not (SignalScenarioEventKind.ExitScenarioCreated
+            or SignalScenarioEventKind.ExitScenarioUpdated
+            or SignalScenarioEventKind.ExitScenarioCompleted))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        string? reasonCode = kind switch
+        {
+            SignalScenarioEventKind.ExitScenarioCompleted => exitScenario.TerminalReason,
+            SignalScenarioEventKind.ExitScenarioCreated
+                when exitScenario.State != SignalExitScenarioState.Active => exitScenario.TerminalReason,
+            SignalScenarioEventKind.ExitScenarioUpdated => updateReasonCode,
+            _ => null
+        };
+        if (kind == SignalScenarioEventKind.ExitScenarioUpdated)
+            ContractGuard.RequireText(reasonCode!, nameof(updateReasonCode));
+        UtcTimestamp? effectiveAt = kind == SignalScenarioEventKind.ExitScenarioCompleted
+            || kind == SignalScenarioEventKind.ExitScenarioCreated
+                && exitScenario.State != SignalExitScenarioState.Active
+            ? exitScenario.ExitedAt : null;
+        string expiryVersion = policies.Expiry!.PolicyVersion;
+        string rearmVersion = policies.Rearm!.PolicyVersion;
+        string invalidationVersion = policies.Invalidation!.PolicyVersion;
+        string eventId = ComputeExitScenarioEventId(CurrentFormatVersion, kind,
+            exitScenario.SignalId, episodeAlertEventId, input.StreamId, input.EventId,
+            reasonCode, input.EventTime, input.AvailabilityTime,
+            input.StableSequence, effectiveAt, expiryVersion, rearmVersion,
+            invalidationVersion, exitScenario);
+        return new SignalScenarioEvent(CurrentFormatVersion, eventId, kind,
+            exitScenario.SignalId, null, episodeAlertEventId, null, input.StreamId,
+            input.EventId, reasonCode, input.EventTime, input.AvailabilityTime,
+            input.StableSequence, effectiveAt, expiryVersion, rearmVersion,
+            invalidationVersion, exitScenario);
+    }
+
+
     private static void ValidateLinks(SignalScenarioEventKind kind, string signalId,
         string? relatedSignalId, string? episodeAlertEventId,
         string? relatedEpisodeAlertEventId, string? reasonCode,
-        UtcTimestamp eventTime, UtcTimestamp? effectiveAt)
+        UtcTimestamp eventTime, UtcTimestamp? effectiveAt,
+        SignalExitScenarioData? exitScenario)
     {
         switch (kind)
         {
@@ -685,6 +744,36 @@ public sealed record SignalScenarioEvent
                         "Overlap links require a canonical pair of distinct signal IDs.");
                 }
                 break;
+            case SignalScenarioEventKind.ExitScenarioCreated:
+                RequireEpisodeLink(relatedSignalId, episodeAlertEventId,
+                    relatedEpisodeAlertEventId);
+                if (exitScenario is null || exitScenario.SignalId != signalId
+                    || exitScenario.State == SignalExitScenarioState.Active
+                        && (reasonCode is not null || effectiveAt is not null)
+                    || exitScenario is { State: not SignalExitScenarioState.Active }
+                        && (reasonCode != exitScenario.TerminalReason
+                            || effectiveAt != exitScenario.ExitedAt
+                            || effectiveAt is null || effectiveAt.Value > eventTime.Value))
+                    throw new ArgumentException("An exit scenario creation requires its initial snapshot.");
+                break;
+            case SignalScenarioEventKind.ExitScenarioUpdated:
+                RequireEpisodeLink(relatedSignalId, episodeAlertEventId,
+                    relatedEpisodeAlertEventId);
+                if (exitScenario is null || exitScenario.SignalId != signalId
+                    || exitScenario.State != SignalExitScenarioState.Active
+                    || string.IsNullOrWhiteSpace(reasonCode) || effectiveAt is not null)
+                    throw new ArgumentException("An exit scenario update requires an active snapshot and material change reason.");
+                break;
+            case SignalScenarioEventKind.ExitScenarioCompleted:
+                RequireEpisodeLink(relatedSignalId, episodeAlertEventId,
+                    relatedEpisodeAlertEventId);
+                if (exitScenario is null || exitScenario.SignalId != signalId
+                    || exitScenario.State == SignalExitScenarioState.Active
+                    || reasonCode != exitScenario.TerminalReason
+                    || effectiveAt != exitScenario.ExitedAt
+                    || effectiveAt is null || effectiveAt.Value > eventTime.Value)
+                    throw new ArgumentException("An exit scenario completion requires its terminal snapshot.");
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
@@ -714,6 +803,27 @@ public sealed record SignalScenarioEvent
             relatedEpisodeAlertEventId, causeStreamId, causeEventId, reasonCode,
             eventTime, availabilityTime, stableSequence, effectiveAt,
             expiryPolicyVersion, rearmPolicyVersion, invalidationPolicyVersion));
+
+    private static string ComputeExitScenarioEventId(int formatVersion,
+        SignalScenarioEventKind kind, string signalId, string episodeAlertEventId,
+        string causeStreamId, string causeEventId, string? reasonCode,
+        UtcTimestamp eventTime, UtcTimestamp availabilityTime,
+        long stableSequence, UtcTimestamp? effectiveAt, string expiryPolicyVersion,
+        string rearmPolicyVersion, string invalidationPolicyVersion,
+        SignalExitScenarioData exitScenario) =>
+        SignalContractHash.Compute(new SignalScenarioExitEventMaterial(
+            formatVersion, kind, signalId, episodeAlertEventId, causeStreamId,
+            causeEventId, reasonCode, eventTime, availabilityTime, stableSequence,
+            effectiveAt, expiryPolicyVersion, rearmPolicyVersion,
+            invalidationPolicyVersion, exitScenario));
+
+    private sealed record SignalScenarioExitEventMaterial(int FormatVersion,
+        SignalScenarioEventKind Kind, string SignalId, string EpisodeAlertEventId,
+        string CauseStreamId, string CauseEventId, string? ReasonCode,
+        UtcTimestamp EventTime, UtcTimestamp AvailabilityTime, long StableSequence,
+        UtcTimestamp? EffectiveAt, string ExpiryPolicyVersion,
+        string RearmPolicyVersion, string InvalidationPolicyVersion,
+        SignalExitScenarioData ExitScenario);
 
     private sealed record SignalScenarioEventMaterial(int FormatVersion,
         SignalScenarioEventKind Kind, string SignalId, string? RelatedSignalId,
@@ -790,6 +900,16 @@ public sealed record SignalScenarioProjectionSnapshot
     public ImmutableValueList<SignalScenarioEpisode> Episodes { get; }
 
     public ImmutableValueList<SignalScenarioEvent> Events { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableValueList<SignalExitScenarioSnapshot>? ExitScenarios { get; }
+
+    [JsonIgnore]
+    public ImmutableValueList<SignalExitScenarioSnapshot> ExitScenarioStates =>
+        ExitScenarios ?? EmptyExitScenarios;
+
+    private static readonly ImmutableValueList<SignalExitScenarioSnapshot> EmptyExitScenarios =
+        new([]);
+
 
     [JsonConstructor]
     public SignalScenarioProjectionSnapshot(int formatVersion,
@@ -797,7 +917,8 @@ public sealed record SignalScenarioProjectionSnapshot
         CausalEventCursor processedCursor, UtcTimestamp processedAvailabilityTime,
         ImmutableValueList<SignalScenarioProcessedInput> processedInputs,
         ImmutableValueList<SignalScenarioEpisode> episodes,
-        ImmutableValueList<SignalScenarioEvent> events)
+        ImmutableValueList<SignalScenarioEvent> events,
+        ImmutableValueList<SignalExitScenarioSnapshot>? exitScenarios = null)
     {
         if (formatVersion != CurrentFormatVersion)
         {
@@ -818,9 +939,14 @@ public sealed record SignalScenarioProjectionSnapshot
         ArgumentNullException.ThrowIfNull(processedInputs);
         ArgumentNullException.ThrowIfNull(episodes);
         ArgumentNullException.ThrowIfNull(events);
+        ImmutableValueList<SignalExitScenarioSnapshot> exits = exitScenarios
+            ?? new ImmutableValueList<SignalExitScenarioSnapshot>([]);
+        if (exits.Any(static item => item is null))
+            throw new ArgumentException("Exit scenario snapshots cannot contain null.", nameof(exitScenarios));
         ValidateUniqueInputs(processedInputs);
         ValidateCausalTail(processedCursor, processedAvailabilityTime, processedInputs);
-        ValidateEpisodes(policies, processedInputs, episodes, events);
+        ValidateExitScenarios(episodes, events, exits, processedCursor,
+            processedAvailabilityTime);
 
         FormatVersion = formatVersion;
         ProjectionVersion = projectionVersion;
@@ -830,7 +956,9 @@ public sealed record SignalScenarioProjectionSnapshot
         ProcessedInputs = new ImmutableValueList<SignalScenarioProcessedInput>(processedInputs);
         Episodes = new ImmutableValueList<SignalScenarioEpisode>(episodes);
         Events = new ImmutableValueList<SignalScenarioEvent>(events);
+        ExitScenarios = exits.Count == 0 ? null : exits;
     }
+
 
     public static SignalScenarioProjectionSnapshot CreateInitial(
         SignalScenarioPolicySet policies) => new(CurrentFormatVersion,
@@ -839,7 +967,158 @@ public sealed record SignalScenarioProjectionSnapshot
             new UtcTimestamp(DateTimeOffset.MinValue),
             new ImmutableValueList<SignalScenarioProcessedInput>([]),
             new ImmutableValueList<SignalScenarioEpisode>([]),
-            new ImmutableValueList<SignalScenarioEvent>([]));
+            new ImmutableValueList<SignalScenarioEvent>([]),
+            new ImmutableValueList<SignalExitScenarioSnapshot>([]));
+
+    private static void ValidateExitScenarios(
+        ImmutableValueList<SignalScenarioEpisode> episodes,
+        ImmutableValueList<SignalScenarioEvent> events,
+        ImmutableValueList<SignalExitScenarioSnapshot> scenarios,
+        CausalEventCursor processedCursor,
+        UtcTimestamp processedAvailabilityTime)
+    {
+        Dictionary<string, SignalScenarioEpisode> episodesBySignalId =
+            episodes.ToDictionary(static item => item.Identity.SignalId,
+                StringComparer.Ordinal);
+        HashSet<string> created = new(StringComparer.Ordinal);
+        HashSet<string> completed = new(StringComparer.Ordinal);
+        Dictionary<string, SignalExitScenarioData> latestById = new(StringComparer.Ordinal);
+        Dictionary<string, string> latestEventIdByScenario = new(StringComparer.Ordinal);
+        Dictionary<string, SignalScenarioEvent> exitEvents = new(StringComparer.Ordinal);
+        foreach (SignalScenarioEvent item in events)
+        {
+            if (item.Kind is not (SignalScenarioEventKind.ExitScenarioCreated
+                or SignalScenarioEventKind.ExitScenarioUpdated
+                or SignalScenarioEventKind.ExitScenarioCompleted))
+            {
+                if (item.ExitScenario is not null)
+                    throw new ArgumentException("Only exit scenario events can carry exit evidence.", nameof(events));
+                continue;
+            }
+
+            SignalExitScenarioData data = item.ExitScenario
+                ?? throw new ArgumentException("An exit scenario event is missing its state.", nameof(events));
+            if (!episodesBySignalId.TryGetValue(item.SignalId,
+                    out SignalScenarioEpisode? episode)
+                || item.EpisodeAlertEventId != episode.AlertEventId
+                || data.SignalId != item.SignalId
+                || data.UpdatedAt != item.EventTime
+                || data.AvailabilityTime != item.AvailabilityTime
+                || data.StableSequence != item.StableSequence)
+                throw new ArgumentException("An exit scenario event is not linked to its causal signal and input.", nameof(events));
+
+            bool valid;
+            if (item.Kind == SignalScenarioEventKind.ExitScenarioCreated)
+            {
+                valid = data.State == SignalExitScenarioState.Active
+                    && created.Add(data.ScenarioId);
+            }
+            else if (!latestById.TryGetValue(data.ScenarioId,
+                         out SignalExitScenarioData? prior)
+                     || prior.State != SignalExitScenarioState.Active
+                     || !SameScenarioDefinition(prior, data)
+                     || data.UpdatedAt.Value < prior.UpdatedAt.Value
+                     || data.AvailabilityTime.Value < prior.AvailabilityTime.Value
+                     || data.StableSequence <= prior.StableSequence
+                     || !HasMonotoneProtection(prior, data)
+                     || !HasMonotoneExcursions(prior, data)
+                     || prior.Entry is not null
+                         && (data.Entry != prior.Entry || data.EnteredAt != prior.EnteredAt)
+                     || prior.Entry is null && data.Entry is null
+                         && data.EnteredAt is not null)
+            {
+                valid = false;
+            }
+            else if (item.Kind == SignalScenarioEventKind.ExitScenarioUpdated)
+            {
+                valid = data.State == SignalExitScenarioState.Active;
+            }
+            else
+            {
+                valid = data.State != SignalExitScenarioState.Active
+                    && completed.Add(data.ScenarioId);
+            }
+            if (!valid)
+                throw new ArgumentException("Exit scenario events must follow one causal, protected lifecycle.", nameof(events));
+            latestById[data.ScenarioId] = data;
+            latestEventIdByScenario[data.ScenarioId] = item.EventId;
+            exitEvents.Add(item.EventId, item);
+        }
+
+        HashSet<string> scenarioIds = new(StringComparer.Ordinal);
+        Dictionary<string, SignalExitScenarioData> firstBySignal = new(StringComparer.Ordinal);
+        foreach (SignalExitScenarioSnapshot scenario in scenarios)
+        {
+            SignalExitScenarioData data = scenario.Data;
+            if (!scenarioIds.Add(data.ScenarioId)
+                || !latestEventIdByScenario.TryGetValue(data.ScenarioId,
+                    out string? latestEventId)
+                || latestEventId != scenario.LastEventId
+                || !exitEvents.TryGetValue(scenario.LastEventId, out SignalScenarioEvent? last)
+                || last.ExitScenario is not { } lastData
+                || !latestById.TryGetValue(data.ScenarioId, out SignalExitScenarioData? eventData)
+                || !SameScenarioDefinition(lastData, data)
+                || !SameScenarioDefinition(eventData, data)
+                || lastData.UpdatedAt.Value > data.UpdatedAt.Value
+                || lastData.StableSequence > data.StableSequence
+                || data.State != eventData.State
+                || data.State == SignalExitScenarioState.Active
+                    && completed.Contains(data.ScenarioId)
+                || data.State != SignalExitScenarioState.Active
+                    && (!completed.Contains(data.ScenarioId)
+                        || last.Kind != SignalScenarioEventKind.ExitScenarioCompleted)
+                || data.UpdatedAt.Value > processedCursor.AsOf.Value
+                || data.AvailabilityTime.Value > processedAvailabilityTime.Value
+                || data.StableSequence > processedCursor.MaxStableSequence)
+                throw new ArgumentException("An exit scenario checkpoint does not match its event history.", nameof(scenarios));
+
+            if (firstBySignal.TryGetValue(data.SignalId, out SignalExitScenarioData? first))
+            {
+                if (first.Direction != data.Direction || first.CreatedAt != data.CreatedAt
+                    || first.InitialStop != data.InitialStop
+                    || first.Entry != data.Entry || first.EnteredAt != data.EnteredAt)
+                    throw new ArgumentException("Alternative exits must share one causal entry and initial protection.", nameof(scenarios));
+            }
+            else
+            {
+                firstBySignal.Add(data.SignalId, data);
+            }
+        }
+
+        if (created.Count != scenarioIds.Count)
+            throw new ArgumentException("Every exit scenario event must have one current checkpoint.", nameof(scenarios));
+
+
+        static bool SameScenarioDefinition(SignalExitScenarioData left,
+            SignalExitScenarioData right) =>
+            left.ScenarioId == right.ScenarioId
+            && left.SignalId == right.SignalId
+            && left.PolicyKey == right.PolicyKey
+            && left.PolicyVersion == right.PolicyVersion
+            && left.Direction == right.Direction
+            && left.CreatedAt == right.CreatedAt
+            && left.InitialStop == right.InitialStop
+            && left.Target == right.Target;
+
+        static bool HasMonotoneProtection(SignalExitScenarioData prior,
+            SignalExitScenarioData next)
+        {
+            if (prior.CurrentStop is not { } oldStop
+                || next.CurrentStop is not { } newStop)
+                return false;
+            return next.Direction == Direction.Long ? newStop >= oldStop : newStop <= oldStop;
+        }
+
+        static bool HasMonotoneExcursions(SignalExitScenarioData prior,
+            SignalExitScenarioData next) =>
+            (prior.MaximumAdversePercent is null
+                || next.MaximumAdversePercent is { } adverse
+                    && adverse <= prior.MaximumAdversePercent.Value)
+            && (prior.MaximumFavorablePercent is null
+                || next.MaximumFavorablePercent is { } favorable
+                    && favorable >= prior.MaximumFavorablePercent.Value);
+    }
+
 
     private static void ValidateUniqueInputs(
         ImmutableValueList<SignalScenarioProcessedInput> inputs)
@@ -1043,6 +1322,13 @@ public sealed record SignalScenarioProjectionSnapshot
                             "An overlap event must link one intersecting, compatible alert pair.",
                             nameof(events));
                     }
+                    break;
+                case SignalScenarioEventKind.ExitScenarioCreated:
+                case SignalScenarioEventKind.ExitScenarioUpdated:
+                case SignalScenarioEventKind.ExitScenarioCompleted:
+                    if (item.ExitScenario is null
+                        || item.EpisodeAlertEventId != first.AlertEventId)
+                        throw new ArgumentException("An exit scenario event must link its parent alert.", nameof(events));
                     break;
             }
         }
