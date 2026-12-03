@@ -11,7 +11,6 @@ public interface ISavedStateReader
 }
 public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader, IDisposable
 {
-    public const int MaximumVisibleCandles = 240;
     private readonly Dictionary<DesktopSelection, DesktopFrame> _cache = [];
     private readonly Dictionary<(DesktopScope Scope, string Timeframe), PublicSignalProfileConfiguration> _profiles = [];
     private readonly SemaphoreSlim _serial = new(1, 1);
@@ -43,9 +42,9 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
         NativeBarInputLedgerSnapshot native = ledger.Read(selection.StreamId);
         NativeClosedHistory history = NativeClosedIndicatorHistory.Read(native, selection.StreamId,
             selection.Symbol, selection.Timeframe, market.Cursor, cancellationToken);
-        DesktopCandle[] candles = history.Bars.TakeLast(MaximumVisibleCandles).Select(static b => new DesktopCandle(
+        DesktopCandle[] candles = history.Bars.Select(static b => new DesktopCandle(
             b.Bar.EventId, b.Bar.OpenTime.Value, b.CloseTime.Value, b.Bar.Open.Value, b.Bar.High.Value,
-            b.Bar.Low.Value, b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence)).ToArray();
+            b.Bar.Low.Value, b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence, b.QuoteVolume)).ToArray();
         ClosedIndicatorHistory calculated = NativeClosedIndicatorHistory.Calculate(history, ReadProfile(selection), market.Cursor);
         SavedOverlayPoint[] overlays = ReadOverlays(snapshot, candles, market.Cursor, calculated);
         DesktopFrame frame = new(selection, snapshot.Checkpoint!.CommitHash, view, snapshot, candles, overlays, history.LastWebSocketObservation);
@@ -57,16 +56,21 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
     {
         var key = (selection.Scope, selection.Timeframe);
         if (_profiles.TryGetValue(key, out PublicSignalProfileConfiguration? cached)) return cached;
+        PublicSignalProfileConfiguration profile = LoadProfile(repositoryRoot, selection);
+        _profiles.Add(key, profile);
+        return profile;
+    }
+
+    public static PublicSignalProfileConfiguration LoadProfile(string repositoryRoot, DesktopSelection selection)
+    {
         string path = Path.Combine(DesktopPaths.Workspace(repositoryRoot, selection.Scope), "signal-only.experimental-local.example.json");
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         IEnumerable<JsonElement> profiles = new[] { document.RootElement.GetProperty("profile") };
         if (document.RootElement.TryGetProperty("additionalProfiles", out JsonElement additional))
             profiles = profiles.Concat(additional.EnumerateArray().Select(static item => item.GetProperty("profile")));
-        PublicSignalProfileConfiguration profile = profiles.Select(static element =>
+        return profiles.Select(static element =>
             CoreJsonSerializer.Deserialize<PublicSignalProfileConfiguration>(element.GetRawText()))
             .Single(p => p.Setup?.Timeframe == selection.Timeframe);
-        _profiles.Add(key, profile);
-        return profile;
     }
 
     public static SavedOverlayPoint[] ReadOverlays(SignalJournalSnapshot snapshot,

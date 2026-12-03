@@ -11,7 +11,7 @@ public sealed class LivePresentationTests
     public async Task LivePriceChangesCannotModifyConfirmedAnalysisOrItsScenarios()
     {
         TestLiveFeed live = new();
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live);
+        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live, new TestJournalReader(), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         DesktopFrame saved = model.CurrentFrame!;
         var attempts = model.Attempts;
@@ -37,7 +37,7 @@ public sealed class LivePresentationTests
         DesktopFrame btc = DesktopFixtures.Frame();
         DesktopFrame eth = DesktopFixtures.Frame(DesktopFixtures.Selection("ETHUSDT", "1h"));
         live.Set(View(btc, 111m, 1)); live.Set(View(eth, 222m, 2));
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live);
+        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live, new TestJournalReader(), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("111", model.LatestPrice);
         model.SelectedSymbol = "ETHUSDT";
@@ -54,7 +54,7 @@ public sealed class LivePresentationTests
         TestLiveFeed live = new();
         live.Set(View(DesktopFixtures.Frame(), 123m, 1));
         TestRuntime runtime = new() { Status = new("Stopped") };
-        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Dispatch, TimeProvider.System, live);
+        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Dispatch, TimeProvider.System, live, new TestJournalReader(), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Null(model.CurrentFrame);
         Assert.True(model.HasError);

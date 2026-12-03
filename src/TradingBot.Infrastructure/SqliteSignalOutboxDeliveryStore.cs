@@ -408,10 +408,12 @@ public sealed partial class SqliteSignalOutboxDeliveryStore : IDisposable
         transaction.Commit();
     }
 
-    public static ImmutableValueList<SignalOutboxDeliverySnapshot> ReadReadOnly(string databasePath, string streamId)
+    public static ImmutableValueList<SignalOutboxDeliverySnapshot> ReadReadOnly(string databasePath, string streamId,
+        int commandTimeoutSeconds = 30)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commandTimeoutSeconds);
         if (!File.Exists(databasePath)) throw new FileNotFoundException("Delivery journal does not exist.");
-        SqliteSignalOutboxDeliveryStore store = new(Path.GetFullPath(databasePath), 30);
+        SqliteSignalOutboxDeliveryStore store = new(Path.GetFullPath(databasePath), commandTimeoutSeconds);
         return store.ReadCore(streamId, readOnly: true);
     }
 

@@ -48,7 +48,13 @@ public static class NativeClosedIndicatorHistory
     }
 
     public static ClosedIndicatorHistory Calculate(NativeClosedHistory history,
-        PublicSignalProfileConfiguration profile, CausalEventCursor cut)
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut) => CalculateCore(history, profile, cut, visual: false);
+
+    public static ClosedIndicatorHistory CalculateVisual(NativeClosedHistory history,
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut) => CalculateCore(history, profile, cut, visual: true);
+
+    private static ClosedIndicatorHistory CalculateCore(NativeClosedHistory history,
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut, bool visual)
     {
         if (!profile.IsReady || profile.Setup?.HistoryStartUtc is not { } start
             || profile.Context?.HistoryStartUtc is not { } higherStart)
@@ -56,7 +62,8 @@ public static class NativeClosedIndicatorHistory
         ScreenerBar[] bars = history.Bars.Where(b => b.IsEligible(cut)).ToArray();
         if (bars.Length == 0) return new(new([]), new([]), new([]));
         PriceContextFeatureInput input = new(bars[0].SourceId, bars[0].InstrumentId,
-            profile.Setup.Timeframe!, new(start), bars, profile.Context.Timeframe!, new(higherStart), [], []);
+            profile.Setup.Timeframe!, visual ? bars[0].Bar.OpenTime : new(start), bars,
+            profile.Context.Timeframe!, new(higherStart), [], []);
         PriceContextStructureTimeline timeline = PriceContextFeatureCalculator.CalculateStructureTimeline(
             input, cut, profile.CreatePriceContextConfiguration(), higherTimeframe: false);
         MarketStructureEvidence structure = MarketStructureEvaluator.Evaluate(timeline);

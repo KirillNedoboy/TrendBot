@@ -23,13 +23,13 @@ public sealed class ClosedFrameRefreshTests
         };
         DesktopFrame selected = first;
         TestReader reader = new((_, _) => Task.FromResult(selected));
-        await using TerminalViewModel model = new(reader, new TestRuntime(), Dispatch, TimeProvider.System, new TestLiveFeed());
+        await using TerminalViewModel model = new(reader, new TestRuntime(), Dispatch, TimeProvider.System, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         int oldRevision = model.ChartRevision;
         selected = next;
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Same(next, model.CurrentFrame);
-        Assert.Equal("Close 124", model.ClosedPriceText);
+        Assert.Equal("Journal close 124", model.ClosedPriceText);
         Assert.Contains("ATR8 9", model.FeatureText, StringComparison.Ordinal);
         Assert.Contains("MTR8 4", model.FeatureText, StringComparison.Ordinal);
         Assert.True(model.ChartRevision > oldRevision);

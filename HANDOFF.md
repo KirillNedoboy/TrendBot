@@ -1,3 +1,79 @@
+## Desktop freshness, global journal and paged history — 2026-12-03
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  This section supersedes the earlier process-health and 240-bar statements
+  below. Desktop is published separately under `artifacts/trendbot-desktop-app/`
+  and uses the existing shortcut. No experiment restart or hot deployment.
+- **Protected runtime was already stopped before this task.** At the 19:40 UTC
+  inspection PID 1128 was absent. Its fault journal records ETH quarantine at
+  14:00, BTC/BNB at 14:30, SOL at 15:00 and XRP at 19:00, then
+  `No public instrument workers remain active` at 19:00:00.0796573 UTC.
+  The connected Desktop public WS was independent, not proof of signal activity.
+- Root cause: local raw availability preceded exchange candle close by
+  28–751 ms. Exit projection passed the close as `UpdatedAt` and the earlier
+  receive clock as availability. `SignalExitScenarioContracts` rejected the
+  causal ordering with a misleading `stableSequence` parameter name; sequences
+  themselves were positive. Entry evaluation could commit before alternative
+  exits failed, explaining journal input one bar ahead of analytical snapshot.
+  Source-only repair uses max(close, raw availability, prior checkpoint) for
+  effective exit availability, preserving raw native clocks and Core invariants.
+  Four mirrored 30m/1h regression cases verify protection, independent exits,
+  persistence/restart and idempotency. **An agreed process switch is required
+  to activate this fix; this task intentionally did not perform it.**
+- Reconciliation: **6 unique Signal IDs, 6 unique entry rows, all 6 entry Ack;
+  23/23 outbox events acknowledged, 46 attempt/Ack receipts, one attempt each**.
+  BTC/ETH/SOL/BNB 30m entered at 12:30, XRP 1h at 13:00 and XRP 30m at 18:30.
+  Full IDs and payload matches are in `signal-reconciliation-baseline.json`
+  and `desktop-history-real-market.json`. No saved delivery/signal was lost
+  or duplicated. Market opportunities after instrument quarantine are unknown.
+  Previous Desktop scoped Signals to the selected frame; it now has an
+  independent all-stream journal and optional symbol/TF/strategy/status filters.
+- Ten-stream health displays native intake, journal input, original analytical
+  snapshot and quarantine separately. Stopped/stale analytics show a warning
+  even while public live prices and retrospective chart history remain current.
+  Global events are bounded to 500; original decisions and scenario statistics
+  still use the unchanged journal and independent exit denominators.
+- Real closed history now loads the latest **30 days** through the existing
+  Binance REST adapter/cache: **1,440 bars per 30m stream, 720 per 1h stream**,
+  all ten streams with zero gaps. The 20:47 UTC audit observed closes through
+  20:30/20:00 UTC respectively and used ten public REST requests in 13.82 s.
+  ATR/MTR/ratio/KEMAD/OBV/HMA/DI/Donchian numeric coverage spans every displayed
+  bar; BNB 1h Pivot has 688/720 numeric points, earlier unavailable values Unknown.
+  Saved original points override retrospective shared-Core projections.
+- History is isolated at `artifacts/trendbot-desktop-cache/market-history.sqlite`,
+  not frozen research. Limits: 10,000 selected visible bars + up to 600 warmup;
+  499-bar pages; 12 requests/refresh at one-second spacing; 100,000 global and
+  20,000 per-stream cache rows; 128 MiB main-database cap. Dedupe, gaps, reopen,
+  LRU eviction, cancellation, 451/429 and viewport preservation are covered.
+  Approved seed **2026-11-01 00:00 UTC** is enforced even for warmup. No earlier
+  confirmation data is fetched/read. Real left paging reached 1,577 BTC 30m
+  and 788 XRP 1h bars, then stopped at that boundary, without inventing warmup.
+- Actual Windows acceptance switched all five symbols × both TFs with Connected
+  display WS, >240 bars and six global signals retained. Symbol filtering showed
+  two XRP entries without changing the ETH chart. Left paging, read-only
+  unavailable runtime, distinct journal/chart clocks and display-only reconnect
+  (reconnect count 1) were observed. One 1.2-second live sample after ten switches
+  used 109.375 ms CPU, 853,041,152-byte working set and 973,598,720 private bytes;
+  this is a bounded local sample, not a long-run memory/performance guarantee.
+- Working local KLineChart/Lightweight Charts WebView probes and verified
+  licenses/integrities are in `tools/TradingBot.ChartProbe`; ADR-013 records
+  actual timings, resource costs and the decision to retain ScottPlot in the
+  main app. No external runtime CDN, paid dependency or analytical rewrite.
+- Verification observed: **56/56 Desktop, 4/4 native ledger, 71/71 focused
+  integration (causal exits, initial HTF and existing Telegram delivery)**.
+  Locked solution/probe restores, zero-warning affected Release builds and scoped
+  format verification passed. Documentation validation and all 12 documentation
+  fixtures passed. These are targeted checks, not a new whole suite.
+- At 21:01 UTC all seven baseline hashes (launch receipt, pinned App/Core/
+  Infrastructure, native/journal/delivery SQLite) were unchanged; the profile
+  still matched its archived original, PID 1128 was absent and no App process
+  existed. No Telegram sends, credential read, VPS access, OOS view or push.
+  T009/T014 and execution/promotion gates remain unchanged.
+- Evidence: `artifacts/desktop-history-acceptance/`, especially the real-market
+  and reconciliation JSON, `protected-runtime-integrity.json`,
+  `desktop-eth-1h-global-signals.png`, `desktop-stream-health.png` and
+  the three `*-prototype.png` screenshots/resource receipts.
+
 ## Desktop live market correction — 2026-12-03
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**

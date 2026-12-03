@@ -30,7 +30,14 @@ public static class TerminalPresentation
             string state = alternatives.Length == 0 ? signal.AssessmentState
                 : $"active {alternatives.Count(e => e.State == SignalExitScenarioState.Active)} / {alternatives.Length}";
             return new SignalRow(signal.SignalId, Utc(signal.DecisionAt), Family(signal.Family), signal.Direction,
-                DisplayText.Number(signal.ReferencePrice.Price), DisplayText.Number(stop), DisplayText.Number(target), state);
+                DisplayText.Number(signal.ReferencePrice.Price), DisplayText.Number(stop), DisplayText.Number(target), state)
+            {
+                Symbol = signal.Instrument, Timeframe = signal.SetupTimeframe,
+                DecisionAt = DateTimeOffset.Parse(signal.DecisionAt, CultureInfo.InvariantCulture),
+                StatusKey = alternatives.Any(e => e.State == SignalExitScenarioState.Active) || alternatives.Length == 0 && signal.Scenario?.State == "Active"
+                    ? "Active" : alternatives.Length != 0 && alternatives.All(e => e.State is SignalExitScenarioState.Closed or SignalExitScenarioState.Expired or SignalExitScenarioState.Rejected)
+                        ? "Completed" : "Unknown"
+            };
         }).ToArray();
     }
 
@@ -83,7 +90,8 @@ public static class TerminalPresentation
             Row: new TerminalRow(DisplayText.Utc(e.AvailabilityTime.Value), e.Kind.ToString(), e.SignalId,
                 e.ExitScenario is { } exit ? $"{exit.PolicyKey}: {exit.State}; {exit.TerminalReason ?? exit.OutcomeState}"
                     : e.ReasonCode ?? e.CauseEventId)));
-        return diagnostics.Concat(scenarios).OrderBy(static item => item.At).TakeLast(500).Reverse().Select(static item => item.Row).ToArray();
+        return diagnostics.Concat(scenarios).OrderBy(static item => item.At).TakeLast(500).Reverse()
+            .Select(item => item.Row with { Symbol = frame.Selection.Symbol, Timeframe = frame.Selection.Timeframe, ObservedAt = item.At }).ToArray();
     }
 
     public static string Family(string family) => family switch

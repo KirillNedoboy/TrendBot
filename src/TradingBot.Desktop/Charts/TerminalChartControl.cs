@@ -28,6 +28,7 @@ public sealed class TerminalChartControl : UserControl, IDisposable
     private bool _fullUpdate;
     private bool _disposed;
     private int _lastFit;
+    private double _navigationStartLeft;
 
     static TerminalChartControl()
     {
@@ -57,12 +58,24 @@ public sealed class TerminalChartControl : UserControl, IDisposable
         Content = grid;
         _plot.PointerMoved += OnPointerMoved;
         _plot.PointerExited += (_, _) => { _document.HideCrosshair(); _plot.Refresh(); };
-        _plot.AddHandler(PointerWheelChangedEvent, (_, _) => SetCurrentValue(FollowLatestProperty, false), RoutingStrategies.Tunnel, handledEventsToo: true);
-        _plot.AddHandler(PointerPressedEvent, (_, _) => SetCurrentValue(FollowLatestProperty, false), RoutingStrategies.Tunnel, handledEventsToo: true);
+        _plot.AddHandler(PointerWheelChangedEvent, (_, _) =>
+        {
+            double left = _document.Plots[0].Axes.GetLimits().Left;
+            SetCurrentValue(FollowLatestProperty, false);
+            Dispatcher.UIThread.Post(() => RequestOlderIfNeeded(left));
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _plot.AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            _navigationStartLeft = _document.Plots[0].Axes.GetLimits().Left;
+            SetCurrentValue(FollowLatestProperty, false);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _plot.AddHandler(PointerReleasedEvent, (_, _) =>
+            Dispatcher.UIThread.Post(() => RequestOlderIfNeeded(_navigationStartLeft)), RoutingStrategies.Bubble, handledEventsToo: true);
         DetachedFromVisualTree += (_, _) => Dispose();
     }
 
     public event Action<string>? CursorChanged;
+    public event Action? OlderHistoryRequested;
     public DesktopFrame? Frame { get => GetValue(FrameProperty); set => SetValue(FrameProperty, value); }
     public LiveMarketView? LiveView { get => GetValue(LiveViewProperty); set => SetValue(LiveViewProperty, value); }
     public IReadOnlyList<LayerOption>? Layers { get => GetValue(LayersProperty); set => SetValue(LayersProperty, value); }
@@ -103,6 +116,15 @@ public sealed class TerminalChartControl : UserControl, IDisposable
         if (text is null) return;
         CursorChanged?.Invoke(text);
         _plot.Refresh();
+    }
+
+    private void RequestOlderIfNeeded(double previousLeft)
+    {
+        if (_disposed || Frame is not { Candles.Count: > 0, History.CanLoadOlder: true } frame) return;
+        double left = _document.Plots[0].Axes.GetLimits().Left;
+        double interval = frame.Selection.Interval.TotalDays;
+        if (left < previousLeft - interval / 4 && left < frame.Candles[0].ClosedAt.UtcDateTime.ToOADate() + interval * 2)
+            OlderHistoryRequested?.Invoke();
     }
 
     public void Dispose()

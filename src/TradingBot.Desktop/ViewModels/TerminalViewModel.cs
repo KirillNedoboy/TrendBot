@@ -38,13 +38,16 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     private bool _showCompletedScenarios;
 
     public TerminalViewModel(ISavedStateReader reader, IRuntimeControl runtime,
-        Func<Action, Task> dispatch, TimeProvider clock, ILiveMarketFeed liveFeed)
+        Func<Action, Task> dispatch, TimeProvider clock, ILiveMarketFeed liveFeed,
+        IDesktopJournalReader journalReader, IDesktopHistoryService history)
     {
         _reader = reader;
         _runtime = runtime;
         _dispatch = dispatch;
         _clock = clock;
         _liveFeed = liveFeed;
+        _journalReader = journalReader;
+        _history = history;
         ReconnectCommand = new(() =>
         {
             _liveFeed.RequestReconnect();
@@ -65,7 +68,10 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
         RefreshCommand = new(() => RefreshAsync(_lifetime.Token), () => !_busy, ShowCommandError);
         StartCommand = new(() => ChangeRuntimeAsync(start: true), () => CanStart, ShowCommandError);
         StopCommand = new(() => ChangeRuntimeAsync(start: false), () => CanStop, ShowCommandError);
-        FitCommand = new(() => { FitRevision++; FollowLatest = true; return Task.CompletedTask; }, () => CurrentFrame is not null, ShowCommandError);
+        FitCommand = new(() => { FitRevision++; FollowLatest = true; return Task.CompletedTask; }, () => ChartFrame is not null, ShowCommandError);
+        LoadOlderCommand = new(() => ChangeHistoryAsync(-1), () => !IsHistoryBusy && ChartFrame?.History?.CanLoadOlder == true, ShowCommandError);
+        LatestHistoryCommand = new(() => ChangeHistoryAsync(1), () => !IsHistoryBusy, ShowCommandError);
+        OpenSignalChartCommand = new(OpenSignalChartAsync, () => SelectedSignal is not null, ShowCommandError);
     }
 
     public ObservableCollection<InstrumentItem> Instruments { get; }
@@ -107,7 +113,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     public int SelectedScope
     {
         get => _selectedScope;
-        set { if (value is 0 or 1 && Set(ref _selectedScope, value)) SelectionChanged(resetOverview: true); }
+        set { if (value is 0 or 1 && Set(ref _selectedScope, value)) { ResetJournalScope(); SelectionChanged(resetOverview: true); } }
     }
     public DesktopSelection Selection => new(SelectedSymbol, SelectedTimeframe, SelectedScope == 0 ? DesktopScope.Experiment : DesktopScope.Local);
     public bool IsReadOnly => SelectedScope == 0;
@@ -120,26 +126,35 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     public string Error { get => _error; private set => Set(ref _error, value); }
     public bool HasError => Error.Length != 0;
     public string CursorText { get => _cursor; set => Set(ref _cursor, value); }
-    public bool FollowLatest { get => _follow; set => Set(ref _follow, value); }
+    public bool FollowLatest
+    {
+        get => _follow;
+        set
+        {
+            if (Set(ref _follow, value) && value && ChartFrame?.History?.Following == false && !IsHistoryBusy)
+                LatestHistoryCommand.Execute(null);
+        }
+    }
     public int ChartRevision { get => _chartRevision; private set => Set(ref _chartRevision, value); }
     public int FitRevision { get => _fitRevision; private set => Set(ref _fitRevision, value); }
     public SignalRow? SelectedSignal
     {
         get => _selectedSignal;
-        set { if (Set(ref _selectedSignal, value)) { Raise(nameof(FocusedSignalId)); ChartRevision++; } }
+        set { if (Set(ref _selectedSignal, value)) { Raise(nameof(FocusedSignalId)); ChartRevision++; OpenSignalChartCommand.Notify(); } }
     }
-    public string? FocusedSignalId => SelectedSignal?.SignalId ?? CurrentFrame?.View.Signals.LastOrDefault()?.SignalId;
+    public string? FocusedSignalId => SelectedSignal is { } row && row.Symbol == SelectedSymbol && row.Timeframe == SelectedTimeframe
+        ? row.SignalId : CurrentFrame?.View.Signals.LastOrDefault()?.SignalId;
     public string RuntimeText => Status.Pid is { } pid ? $"{Status.State} · PID {pid}" : Status.State;
     public string ModeNote => IsReadOnly
         ? "Защищённый 48-часовой эксперимент: только чтение. Start/Stop заблокированы."
         : "Отдельная локальная сессия · public Signal-only · Telegram не требуется";
     public string MarketFreshness => CurrentFrame?.LastClosedAt is { } closed
-        ? $"{(_clock.GetUtcNow() - closed <= Selection.Interval * 2 ? "Свежие" : "Устаревшие")} закрытые данные · {DisplayText.Utc(closed)} UTC"
+        ? $"{(IsAnalyticallyLate ? "Устаревшие" : "Свежие")} закрытые данные · {DisplayText.Utc(closed)} UTC"
         : "Закрытые данные: Unknown";
-    public string ClosedPriceText => "Close " + DisplayText.Number(CurrentFrame?.LastCandle?.Close);
+    public string ClosedPriceText => "Journal close " + DisplayText.Number(CurrentFrame?.LastCandle?.Close);
     public string ChartTitle => $"{SelectedSymbol} · {SelectedTimeframe} / HTF {(SelectedTimeframe == "30m" ? "1h" : "4h")}";
     public string SnapshotText => CurrentFrame is { } frame
-        ? $"Аналитика {DisplayText.Utc(frame.CapturedAt)} UTC · {frame.Candles.Count} закрытых свечей · индикаторы {frame.IndicatorCoverage}/{frame.Candles.Count} · Core history {frame.ReconstructedIndicatorPoints} · UI {DisplayText.Utc(_lastRefreshAt)} UTC"
+        ? $"Аналитика journal {DisplayText.Utc(frame.CapturedAt)} UTC · checkpoint {DisplayText.Utc(frame.Snapshot.Checkpoint?.EventTime.Value)} · график {ChartFrame?.Candles.Count ?? 0} свечей · UI {DisplayText.Utc(_lastRefreshAt)} UTC"
         : $"Сохранённый snapshot недоступен. Без фиктивных свечей · UI проверка {DisplayText.Utc(_lastRefreshAt)} UTC";
     public string StructureText => CurrentFrame?.View.CurrentMarketState is { } m ? DisplayText.Direction(m.LocalDirection) : DisplayText.Unknown;
     public string HtfText => CurrentFrame?.View.CurrentMarketState is { } m ? $"{m.HigherTimeframe} · {DisplayText.Direction(m.HigherDirection)}" : DisplayText.Unknown;
@@ -163,7 +178,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
             ? CoreJsonSerializer.Serialize(context) : "Unknown: для этого среза дополнительный контекст не сохранён.";
     public string AdmissionText => Attempts.Count == 0 ? "Оценка текущей свечи не сохранена: Unknown."
         : $"{Attempts.Count} направленных оценок · причины ниже получены из journal, не вычислены UI";
-    public string RowCounts => $"Сигналы {Signals.Count} · сценарии {Exits.Count} · события {Events.Count} (последние 500)";
+    public string RowCounts => $"Все сигналы {Signals.Count} · сценарии графика {Exits.Count} · общие события {Events.Count} (последние 500)";
 
     public void StartMonitoring()
     {
@@ -207,16 +222,21 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
             {
                 error = $"Чтение недоступно ({e.GetType().Name}). Последний сохранённый срез не подменяется фиктивными данными.";
             }
+            DesktopJournalState? overview = null;
+            try { overview = await _journalReader.ReadAsync(selection.Scope, cancellationToken).ConfigureAwait(false); }
+            catch (Exception e) when (IsReadFailure(e)) { error ??= $"Общий journal: {e.GetType().Name}; предыдущие записи сохранены."; }
             await _dispatch(() =>
             {
                 if (version != Interlocked.Read(ref _selectionVersion)) return;
                 if (status is not null) { Status = status; _statusScope = selection.Scope; _lastStatusAt = _clock.GetUtcNow(); }
+                if (overview is not null) ApplyJournal(overview);
                 if (frame is not null) CurrentFrame = frame;
                 Error = error ?? string.Empty;
                 _lastRefreshAt = _clock.GetUtcNow();
                 Raise(nameof(HasError));
                 ApplyLiveView();
                 NotifySummary();
+                QueueHistory();
             }).ConfigureAwait(false);
         }
         finally { _refreshSerial.Release(); }
@@ -225,8 +245,8 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     private void SelectionChanged(bool resetOverview = false)
     {
         Interlocked.Increment(ref _selectionVersion);
+        CancelHistory();
         CurrentFrame = null;
-        SelectedSignal = null;
         CursorText = CursorHint;
         if (resetOverview)
         {
@@ -243,14 +263,13 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
 
     private void ApplyPresentation()
     {
+        if (ChartFrame?.History is null || ChartFrame.Selection != CurrentFrame?.Selection) ChartFrame = CurrentFrame;
         Attempts = CurrentFrame is { } a ? TerminalPresentation.Attempts(a) : [];
-        Signals = CurrentFrame is { } s ? TerminalPresentation.Signals(s) : [];
         Exits = CurrentFrame is { } e ? TerminalPresentation.Exits(e) : [];
         FilterExits();
         Statistics = CurrentFrame is { } x ? TerminalPresentation.Statistics(x) : [];
         EntryStatistics = CurrentFrame is { } t ? TerminalPresentation.EntryStatistics(t) : [];
-        Events = CurrentFrame is { } j ? TerminalPresentation.Events(j) : [];
-        foreach (string property in new[] { nameof(Attempts), nameof(Signals), nameof(Exits), nameof(Statistics), nameof(EntryStatistics), nameof(Events) }) Raise(property);
+        foreach (string property in new[] { nameof(Attempts), nameof(Exits), nameof(Statistics), nameof(EntryStatistics) }) Raise(property);
         ChartRevision++;
         NotifySummary();
     }
@@ -296,20 +315,26 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
             nameof(ConnectionText), nameof(LatestPrice), nameof(ChartTitle), nameof(SnapshotText), nameof(StructureText), nameof(HtfText),
             nameof(RegimeText), nameof(RegimeReason), nameof(LevelsText), nameof(FeatureText), nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId) }) Raise(property);
         Raise(nameof(ClosedPriceText));
+        Raise(nameof(HasAnalyticalWarning)); Raise(nameof(AnalyticalWarning)); Raise(nameof(RuntimeColor)); Raise(nameof(HistoryText));
         NotifyCommands();
     }
 
     public async ValueTask DisposeAsync()
     {
         await _lifetime.CancelAsync().ConfigureAwait(false);
+        _historyStop?.Cancel();
         if (_monitoring is not null) await _monitoring.ConfigureAwait(false);
         if (_liveMonitoring is not null) await _liveMonitoring.ConfigureAwait(false);
         if (_marketMonitoring is not null) await _marketMonitoring.ConfigureAwait(false);
+        if (_historyTask is not null) await _historyTask.ConfigureAwait(false);
+        await _history.DisposeAsync().ConfigureAwait(false);
+        _historyStop?.Dispose();
         await _liveFeed.DisposeAsync().ConfigureAwait(false);
         await _refreshSerial.WaitAsync().ConfigureAwait(false);
         _refreshSerial.Release();
         foreach (LayerOption layer in Layers) layer.PropertyChanged -= LayerChanged;
         if (_reader is IDisposable disposable) disposable.Dispose();
+        if (_journalReader is IDisposable journalReader) journalReader.Dispose();
         _refreshSerial.Dispose();
         _lifetime.Dispose();
         GC.SuppressFinalize(this);

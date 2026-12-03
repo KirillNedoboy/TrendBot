@@ -19,7 +19,8 @@ public sealed partial class App : Application
             TerminalViewModel model = new(new SavedStateReader(options.RepositoryRoot),
                 new LauncherClient(options.RepositoryRoot),
                 async action => await Dispatcher.UIThread.InvokeAsync(action), TimeProvider.System,
-                new LiveMarketFeed());
+                new LiveMarketFeed(), new DesktopJournalReader(options.RepositoryRoot, TimeProvider.System),
+                new DesktopHistoryService(options.RepositoryRoot, TimeProvider.System));
             model.SelectedScope = options.Local ? 1 : 0;
             desktop.MainWindow = new MainWindow(model);
         }

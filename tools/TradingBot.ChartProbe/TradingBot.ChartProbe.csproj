@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>TradingBot.ChartProbe</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>../../src/TradingBot.Desktop/app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradingBot.Desktop/TradingBot.Desktop.csproj" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <None Update="www/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

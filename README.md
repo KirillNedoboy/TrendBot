@@ -11,12 +11,12 @@ statistical validation are unknown.
 The .NET 10 Avalonia/MVVM terminal reads staged entry reasons and independent
 exit scenarios from the existing analytical journal. A separate public Binance
 WebSocket supplies current last-trade prices and forming candles; these never
-enter signal analytics. Full closed indicator history is projected by existing
-Core calculations over the accepted native ledger and frozen profile, not by
-UI formulas. Original journal points remain authoritative. The current 48-hour
-experiment stays read-only; Start/Stop are disabled there. Separate local mode
-uses the existing launcher without Telegram or private exchange credentials.
-Closing Desktop stops its display feed/readers, not the analytical runtime.
+enter signal analytics. The chart loads the last 30 days through the existing
+public REST adapter and an isolated SQLite cache; Core supplies indicator history,
+not UI formulas. Original journal points and decisions remain authoritative.
+The protected experiment stays read-only; Start/Stop are disabled there.
+Separate local mode uses the existing launcher without Telegram or private
+exchange credentials. Closing Desktop stops its readers, not the runtime.
 
 ```powershell
 $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
@@ -29,14 +29,29 @@ pwsh -NoProfile -File tools/trendbot-desktop.ps1
 Use the **TrendBot Desktop** shortcut, choose an instrument and 30m/1h, then use
 the wheel to zoom, drag to pan, and hover for a synchronized crosshair. Amber
 LIVE candles and the current-price guide are visualization only. Indicator
-panels, strategy reasons, HTF, levels and signals use closed analytical cuts.
-Layer switches cannot change admission. Reconstructed history is labeled;
-gaps/insufficient warmup remain Unknown. The header shows the display transport
-state, exchange/receive times, age and network lag separately from runtime PID
-and snapshot time. **WS заново** reconnects only the Desktop public connection.
-See [ADR-013](docs/decisions/ADR-013-local-analytical-desktop.md) and current
-acceptance evidence in [HANDOFF](HANDOFF.md). All results remain
-**EXPERIMENTAL — EDGE NOT CONFIRMED**.
+panels use closed Core values; strategy reasons, HTF and signal levels retain
+their original journal cut. Layer switches cannot change admission. **Старше**
+or panning to the left edge loads earlier pages without moving the viewport;
+**К рынку** restores the latest 30 days. History is capped at 10,000 visible
+bars, with up to 600 warmup bars, 499-bar REST pages, a 12-request refresh budget
+and one-second request spacing. The cache is separate from research datasets:
+`artifacts/trendbot-desktop-cache/market-history.sqlite` (100,000 rows globally,
+20,000 per stream, 128 MiB database cap). The profile's approved history seed
+is a hard access floor, including warmup; earlier protected data is never read.
+Insufficient warmup/gaps remain Unknown.
+
+**Все сигналы** shows all instruments independently of the selected chart, with
+optional symbol/TF/strategy/status filters and entry-delivery acknowledgements.
+**Потоки** separates native intake, journal input, analytical snapshot and
+quarantine state. A connected display WS is **not** evidence of working signal
+analytics. **WS заново** reconnects only Desktop's public connection.
+
+The inspected protected runtime had already self-stopped after causal-clock
+errors; its separate source fix is not hot-deployed. Current charts do not
+repair that original journal or authorize restarting the experiment.
+See [ADR-013](docs/decisions/ADR-013-local-analytical-desktop.md) for the measured
+chart-library decision and isolated prototype commands, and [HANDOFF](HANDOFF.md)
+for current evidence. All results remain **EXPERIMENTAL — EDGE NOT CONFIRMED**.
 
 ## Start the public signal bot
 

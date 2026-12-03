@@ -23,7 +23,7 @@ public static class DesktopPaths
 
 public sealed record DesktopCandle(string EventId, DateTimeOffset OpenAt, DateTimeOffset ClosedAt,
     decimal Open, decimal High, decimal Low, decimal Close, decimal Volume,
-    DateTimeOffset AvailableAt, long StableSequence);
+    DateTimeOffset AvailableAt, long StableSequence, decimal? QuoteVolume = null);
 
 public sealed record SavedOverlayPoint(string EventId, DateTimeOffset ClosedAt,
     BoberResearchPoint? Features, BoberExitResearchPoint? ExitFeatures,
@@ -34,6 +34,7 @@ public sealed record DesktopFrame(DesktopSelection Selection, string CommitHash,
     IReadOnlyList<DesktopCandle> Candles, IReadOnlyList<SavedOverlayPoint> Overlays,
     DateTimeOffset? LastWebSocketObservation)
 {
+    public DesktopHistoryWindow? History { get; init; }
     public DesktopCandle? LastCandle => Candles.Count == 0 ? null : Candles[^1];
     public DateTimeOffset? LastClosedAt => LastCandle?.ClosedAt;
     public DateTimeOffset? CapturedAt => View.CurrentMarketState?.Cursor.AsOf.Value;
@@ -50,11 +51,25 @@ public sealed record RuntimeStatus(string State, int? Pid = null, string? Proces
     public static RuntimeStatus Unknown { get; } = new("Unknown");
 }
 
-public sealed record TerminalRow(string Time, string Kind, string Identity, string Detail);
+public sealed record TerminalRow(string Time, string Kind, string Identity, string Detail)
+{
+    public string Symbol { get; init; } = string.Empty;
+    public string Timeframe { get; init; } = string.Empty;
+    public DateTimeOffset? ObservedAt { get; init; }
+}
+public sealed record StreamHealthRow(string Symbol, string Timeframe, string NativeThrough,
+    string JournalThrough, string AnalyticalThrough, string State);
 public sealed record StageRow(string Stage, string State, string Reasons);
 public sealed record AttemptRow(string Family, string Direction, string Status, IReadOnlyList<StageRow> Stages);
 public sealed record SignalRow(string SignalId, string Time, string Family, string Direction,
-    string Entry, string Stop, string Target, string State);
+    string Entry, string Stop, string Target, string State)
+{
+    public string Symbol { get; init; } = string.Empty;
+    public string Timeframe { get; init; } = string.Empty;
+    public string StatusKey { get; init; } = "Unknown";
+    public string Delivery { get; init; } = "Unknown";
+    public DateTimeOffset? DecisionAt { get; init; }
+}
 public sealed record ExitRow(string SignalId, string Policy, string State, string InitialStop,
     string CurrentStop, string Target, string Gross, string NetBase, string NetElevated,
     string NetStress, string Adverse, string Favorable, string Duration, string Reason);

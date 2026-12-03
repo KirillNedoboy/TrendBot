@@ -68,6 +68,31 @@ Expose actual transport state, exchange/receive/update clocks and staleness;
 verify real-market updates, selection changes and reconnect without interrupting
 the protected experiment. No new strategy, parameter, execution or OOS scope.
 
+### Desktop operational freshness and paged visual history
+
+The owner authorizes a cross-instrument Signal ID journal with independent
+symbol/TF/family/status filters, read-only reconciliation against the existing
+Telegram outbox and acknowledgements, and explicit runtime/native/journal/
+snapshot freshness. A healthy Desktop display connection cannot certify healthy
+analytical workers. If the protected runtime has a defect, prepare and verify
+its fix separately; do not switch, resume or modify that process without a
+separate authorization.
+
+Load the latest 30 days through the existing public REST adapter and a separate,
+bounded Desktop SQLite cache; page older bars on left navigation, repair gaps,
+deduplicate native identities, preserve the viewport and calculate traces only
+through shared Core. Cache/backfill is visualization, never retrospective signal
+publication, a journal rewrite or a new frozen research input. Do not fetch or
+view untouched confirmation. The active profile's approved history seed is the
+access floor, including warmup; unavailable prefixes remain explicit Unknown.
+
+Compare free financial chart components with a local Avalonia WebView prototype,
+real data, licenses and measurements. Vendor assets locally without external
+CDNs or ChartsGG private APIs. Replace only the chart component if the measured
+prototype establishes a sufficient advantage; preserve the analytical engine,
+strategies, parameters, Telegram delivery and execution boundaries. No push.
+
+
 ## P0 recovery of the interrupted local experiment
 
 The user authorizes saved-data crash reproduction, root-cause/regression fixes,

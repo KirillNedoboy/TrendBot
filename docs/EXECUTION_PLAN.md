@@ -963,6 +963,18 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   analytics causal. Rehydrate full indicator history through shared Core
   contracts, display actual clocks/latency/transport state, and verify switching,
   reconnect and real-market UI updates without modifying the running experiment.
+- `P15-M07-T003`: locate analytical stalling and reconcile every saved Signal ID
+  with original outbox/delivery acknowledgements. Deliver a cross-stream journal,
+  independent filters and runtime/native/journal/snapshot health; prepare any
+  protected-runtime causal-clock fix in isolation without switching the process.
+- `P15-M07-T004`: independent public Desktop cache, latest 30 days, older-page
+  loading, gap recovery, native-key deduplication, bounded memory/storage/request
+  budgets, shared Core warmup and preserved viewport. Enforce the approved
+  profile seed as access floor; never read untouched confirmation for warmup.
+- `P15-M07-T005`: pinned-license comparison and isolated local WebView chart
+  prototype/measurements; replace only the chart component if advantage is
+  demonstrated. No external runtime CDN, paid library or second analytical engine.
+
 
 ## Phase 16 — Paper/Test Environment
 

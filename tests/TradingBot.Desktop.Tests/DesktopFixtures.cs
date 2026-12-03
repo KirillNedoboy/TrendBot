@@ -32,6 +32,21 @@ internal static class DesktopFixtures
             closed ? 18m : null, closed ? 17m : null, -2m, 20m, closed ? 1m : null,
             closed ? "ModeledClosed" : "ObservedOpen", closed ? "target-touched" : null);
     }
+
+    public static PublicSignalProfileConfiguration Profile(string timeframe)
+    {
+        PublicSignalTimeframeConfiguration Timing(string tf, int warmup) => new(tf,
+            PublicSignalDataSource.BinanceUsdMNativeKlines, "native-fixture-v1", Origin,
+            "history-fixture-v1", warmup, "seed-fixture-v1", warmup, "warmup-fixture-v1", "freshness-fixture-v1",
+            TimeSpan.FromHours(2), TimeSpan.FromHours(2));
+        PublicSignalIndicatorConfiguration indicators = new("price-context-v4", "feature-quality-v1", "lane-a-v1",
+            2, 2, 14, PriceContextAtrMode.Rma, PublicSignalValueUnit.Price, PriceContextChannelCenterKind.Ema, 20,
+            PriceContextMovingAverageKind.Ema, PublicSignalValueUnit.Price, PriceContextChannelWidthKind.Atr, 14, 1m,
+            PublicSignalValueUnit.Price, PublicSignalMultiplierUnit.Dimensionless, 1m, PublicSignalMultiplierUnit.Dimensionless,
+            9, 21, PriceContextMovingAverageKind.Ema, 2, PublicSignalValueUnit.Price, .1m, PublicSignalValueUnit.Price);
+        return new(2, "native-closed-history-fixture", Timing(timeframe, 56), Timing(timeframe == "30m" ? "1h" : "4h", 23),
+            indicators, new("fixture-universe-v1", 1, 5));
+    }
 }
 
 internal sealed class TestClock(DateTimeOffset now) : TimeProvider
@@ -80,4 +95,20 @@ internal sealed class TestLiveFeed : ILiveMarketFeed
     }
     public void RequestReconnect() => Reconnects++;
     public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+}
+
+internal sealed class TestJournalReader : IDesktopJournalReader
+{
+    private readonly Dictionary<DesktopScope, DesktopJournalState> _states = [];
+    public void Set(DesktopJournalState state) => _states[state.Scope] = state;
+    public Task<DesktopJournalState> ReadAsync(DesktopScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(_states.GetValueOrDefault(scope) ?? DesktopJournalState.Empty(scope));
+}
+
+internal sealed class TestHistoryService : IDesktopHistoryService
+{
+    public Task<DesktopFrame> ReadAsync(DesktopFrame frame, CancellationToken cancellationToken) => Task.FromResult(frame);
+    public Task<DesktopFrame> LoadOlderAsync(DesktopFrame frame, CancellationToken cancellationToken) => Task.FromResult(frame);
+    public Task<DesktopFrame> ReturnToLatestAsync(DesktopFrame frame, CancellationToken cancellationToken) => Task.FromResult(frame);
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

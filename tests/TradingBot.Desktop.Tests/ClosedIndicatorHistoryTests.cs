@@ -15,7 +15,7 @@ public sealed class ClosedIndicatorHistoryTests
     {
         ScreenerBar[] bars = Bars(timeframe, 600);
         CausalEventCursor cut = Cut(bars[^1]);
-        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), Profile(timeframe), cut);
+        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), DesktopFixtures.Profile(timeframe), cut);
         DesktopFrame frame = DesktopFixtures.Frame(DesktopFixtures.Selection(timeframe: timeframe));
         DesktopCandle[] visible = Visible(bars);
         SavedOverlayPoint[] points = SavedStateReader.ReadOverlays(frame.Snapshot, visible, cut, history);
@@ -38,7 +38,7 @@ public sealed class ClosedIndicatorHistoryTests
     {
         ScreenerBar[] bars = Bars("30m", 400);
         CausalEventCursor cut = Cut(bars[199]);
-        PublicSignalProfileConfiguration profile = Profile("30m");
+        PublicSignalProfileConfiguration profile = DesktopFixtures.Profile("30m");
         ClosedIndicatorHistory expected = NativeClosedIndicatorHistory.Calculate(new(bars[..200], null), profile, cut);
         ClosedIndicatorHistory actual = NativeClosedIndicatorHistory.Calculate(new(bars, null), profile, cut);
         Assert.Equal(expected.Features, actual.Features);
@@ -52,7 +52,7 @@ public sealed class ClosedIndicatorHistoryTests
     public void GapsRewarmTheExistingAlgorithmsInsteadOfInventingIndicatorHistory()
     {
         ScreenerBar[] bars = Bars("30m", 320).Where((_, i) => i != 200).ToArray();
-        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), Profile("30m"), Cut(bars[^1]));
+        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), DesktopFixtures.Profile("30m"), Cut(bars[^1]));
         Assert.Equal(bars[200].Bar.EventId, history.Features[200].SourceEventId);
         Assert.True(history.Features[200].GapReset);
         Assert.Null(history.Features[200].Atr8);
@@ -67,7 +67,7 @@ public sealed class ClosedIndicatorHistoryTests
     {
         ScreenerBar[] bars = Bars("30m", 400);
         CausalEventCursor cut = Cut(bars[^1]);
-        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), Profile("30m"), cut);
+        ClosedIndicatorHistory history = NativeClosedIndicatorHistory.Calculate(new(bars, null), DesktopFixtures.Profile("30m"), cut);
         BoberResearchPoint feature = history.Features[^1] with { Atr8 = 777.125m };
         BoberExitResearchPoint exit = history.Exits[^1] with { Obv = 888.25m };
         DesktopFrame frame = DesktopFixtures.Frame();
@@ -103,18 +103,4 @@ public sealed class ClosedIndicatorHistoryTests
         b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence)).ToArray();
     private static CausalEventCursor Cut(ScreenerBar bar) => new(bar.ClosedValueAvailableAt, bar.StableSequence);
 
-    private static PublicSignalProfileConfiguration Profile(string timeframe)
-    {
-        PublicSignalTimeframeConfiguration Timing(string tf, int warmup) => new(tf,
-            PublicSignalDataSource.BinanceUsdMNativeKlines, "native-fixture-v1", DesktopFixtures.Origin,
-            "history-fixture-v1", warmup, "seed-fixture-v1", warmup, "warmup-fixture-v1", "freshness-fixture-v1",
-            TimeSpan.FromHours(2), TimeSpan.FromHours(2));
-        PublicSignalIndicatorConfiguration indicators = new("price-context-v4", "feature-quality-v1", "lane-a-v1",
-            2, 2, 14, PriceContextAtrMode.Rma, PublicSignalValueUnit.Price, PriceContextChannelCenterKind.Ema, 20,
-            PriceContextMovingAverageKind.Ema, PublicSignalValueUnit.Price, PriceContextChannelWidthKind.Atr, 14, 1m,
-            PublicSignalValueUnit.Price, PublicSignalMultiplierUnit.Dimensionless, 1m, PublicSignalMultiplierUnit.Dimensionless,
-            9, 21, PriceContextMovingAverageKind.Ema, 2, PublicSignalValueUnit.Price, .1m, PublicSignalValueUnit.Price);
-        return new(2, "native-closed-history-fixture", Timing(timeframe, 56), Timing(timeframe == "30m" ? "1h" : "4h", 23),
-            indicators, new("fixture-universe-v1", 1, 5));
-    }
 }

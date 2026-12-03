@@ -63,6 +63,33 @@ public sealed class TerminalPresentationTests
     }
 
     [Fact]
+    public void PrependingHistoricalCandlesKeepsTheSameAbsoluteViewport()
+    {
+        DesktopFrame frame = DesktopFixtures.Frame();
+        using TerminalChartDocument chart = new();
+        chart.Update(frame, new HashSet<string>(), null, resetView: true);
+        double left = frame.Candles[5].ClosedAt.UtcDateTime.ToOADate();
+        double right = frame.Candles[10].ClosedAt.UtcDateTime.ToOADate();
+        chart.Plots[0].Axes.SetLimitsX(left, right);
+        DesktopCandle[] older = frame.Candles.Take(5).Select((c, i) => c with
+        {
+            EventId = "older:" + i, OpenAt = c.OpenAt - TimeSpan.FromDays(1),
+            ClosedAt = c.ClosedAt - TimeSpan.FromDays(1), AvailableAt = c.AvailableAt - TimeSpan.FromDays(1)
+        }).ToArray();
+        DesktopFrame extended = frame with
+        {
+            Candles = older.Concat(frame.Candles).ToArray(),
+            Overlays = older.Select(c => new SavedOverlayPoint(c.EventId, c.ClosedAt, null, null, [])).Concat(frame.Overlays).ToArray()
+        };
+        chart.Update(extended, new HashSet<string>(), null, resetView: false);
+        Assert.All(chart.Plots, plot =>
+        {
+            Assert.Equal(left, plot.Axes.GetLimits().Left);
+            Assert.Equal(right, plot.Axes.GetLimits().Right);
+        });
+    }
+
+    [Fact]
     public void DesktopDoesNotReferenceAnAnalyticalOrExecutionApplication()
     {
         string?[] references = typeof(TerminalViewModel).Assembly.GetReferencedAssemblies()

@@ -107,6 +107,16 @@ public sealed class SqliteNativeBarInputLedger : IDisposable
         return ReadCore(streamId, maximumReceipts);
     }
 
+    public NativeBarInputLedgerCheckpoint ReadCheckpoint(string streamId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
+        using SqliteConnection connection = OpenConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable, deferred: true);
+        NativeBarInputLedgerCheckpoint checkpoint = ReadCheckpoint(connection, transaction, streamId);
+        transaction.Commit();
+        return checkpoint;
+    }
+
     private NativeBarInputLedgerSnapshot ReadCore(string streamId, int? maximumReceipts)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
