@@ -545,6 +545,23 @@ public sealed class NativePublicKlineFeed
                 identity, evaluation, receipt.DiagnosticCode, receipt.DiagnosticMessage));
     }
 
+    /// <summary>Recovery diagnostics use saved availability and closed-bar cuts, never pretend historical REST is live/PIT.</summary>
+    internal NativePublicKlineFeedReplay ReplayHistoricalReceipt(NativeBarInputLedgerReceipt receipt)
+    {
+        NativePublicKlineFeedReplay replay = ReplayDurableReceipt(receipt);
+        if (replay.SourceKind != BinanceKlineSourceKind.Rest || replay.Kline is not { IsClosed: true } kline
+            || kline.Timeframe != SetupTimeframe || receipt.Status != NativeBarInputReceiptStatus.Accepted
+            || receipt.EventId is null || !_acceptedRevisions.TryGetValue(receipt.EventId, out BinanceKlineAcceptedRevision? revision))
+            return replay;
+        return replay with
+        {
+            Update = replay.Update with
+            {
+                Evaluation = Evaluate(revision, _nextIntakeSequence, new UtcTimestamp(_timeProvider.GetUtcNow()))
+            }
+        };
+    }
+
 
     /// <summary>
     /// Reads both native public streams through the existing reconnecting Binance

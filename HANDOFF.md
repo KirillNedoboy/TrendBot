@@ -1,3 +1,77 @@
+## T013 P0 recovery and fresh local experiment — 2026-12-03
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  The first experiment was interrupted, not completed. A separately authorized
+  fresh 48-hour period now runs as detached **PID 1128**, actual process creation
+  **2026-12-03 08:36:24.580744 UTC**, deadline
+  **2026-12-05 08:36:24.579 UTC**. The existing Windows launcher uniquely verified
+  executable, complete arguments and creation time; all ten public streams
+  reported receiving. Closing Codex or the launcher does not stop the runtime.
+  Keep the computer awake and connected. T009/T014 are not promoted or closed.
+- Exact saved-state reproduction found short Donchian candidates on
+  **SOLUSDT/XRPUSDT 30m at 2026-12-02 22:00 UTC**. Composite runtime incorrectly
+  created generic provenance format 2 while Core requires HTF Donchian format 4.
+  `SignalEvidenceRecord.ValidateFor` correctly rejected the mismatch with
+  `ArgumentException`. The consumer now uses existing
+  `SignalProvenance.CreateWithHtfDonchian`; Core validation was not weakened.
+  A per-instrument exception previously cancelled the shared runtime.
+- Instrument-local faults now quarantine only that instrument. Shared SQLite
+  integrity failures, resource exhaustion and HTTP 451 still fail globally.
+  Exhausting every market worker cannot leave a Telegram-only zombie. Fault
+  JSONL retains exception chain/stack, symbol, TF, processing stage and available
+  Signal ID, redacting credentials rather than dumping environment or arbitrary
+  exception data.
+- Every newly processed closed setup bar persists per-family/per-direction
+  readiness, causal HTF, geometry, confirmation and qualification evidence,
+  including explicit not-evaluated stages. The existing FBR state machine
+  supplies its observations without changing decisions. Donchian optional
+  auxiliary evidence is diagnostic, not an additional admission veto. Entry
+  assessment precedes alternative-exit advancement; Bober feature readiness
+  cannot veto an otherwise valid entry. Frozen strategies/parameters, original
+  protective SL, independent exit scenarios and existing economic models remain
+  unchanged.
+- Original evidence is immutable under
+  `artifacts/trendbot-bober-experimental-first-run-20261202T172327Z/`:
+  **135 files / 84793382 bytes**, SHA-256 verified again after recovery. Original
+  SQLite journals, binaries, charts, launch receipt and logs remain separate;
+  `first-run-integrity.json` records the interruption. The current frozen config
+  matches the archived `source-configuration.json`.
+- Recovery reuses the original native/journal/delivery SQLite state. Saved-data
+  replay recovered **10 streams, zero failures/network requests** after the fix.
+  The real 120.528s smoke exited 0 with empty stderr. REST/receipt recovery filled
+  the interruption: **20 setup/HTF series, 235 distinct closed bars, zero internal
+  gaps** from the 2026-12-02 21:00 UTC open through the latest applicable closes.
+  Historical availability is not fabricated as point-in-time evidence.
+  **160 closed stream bars / 534 directional family evaluations** were audited;
+  three historical Donchian candidates were recovery-suppressed, with zero
+  signals/outbox outputs. Late historical bars retain honest stale/unknown
+  reasons. Existing open scenarios are never force-closed on stop.
+- Latest complete cut: all ten setup/HTF readiness checks passed. Of 30
+  directional family evaluations, **25 NoSetup / 5 AwaitingReclaim**. Overlapping
+  concrete reasons include no upper55 break (10), insufficient existing volume
+  condition (10), fast Flow not below slow (9), no lower55 break (6), and pending
+  reclaim (5). This is not a new filter or evidence of confirmed edge.
+  Full per-stream JSON, aggregate recovery/current reasons, saved-data failing
+  and fixed traces, continuity query and launch receipts:
+  `artifacts/t013-recovery/`.
+- A fresh real saved BTC chart was visually inspected in Chromium. A separately
+  labeled non-signal Telegram test with that chart returned **Acknowledged**,
+  `tradingSignalCreated:false`. The existing live outbox uses only the isolated
+  local delivery database. Credentials are in current-user DPAPI ciphertext
+  outside the repository and inherited only through the child environment;
+  the parent's plaintext reference was cleared. No VPS was accessed.
+- Verification after final code edits: locked restore, Release build/publish
+  with zero warnings/errors; full unfiltered .NET **1429/1429, zero skipped**,
+  focused recovery/pipeline **24/24**, fault/redaction/isolation **3/3**, Python
+  **4/4**, Windows launcher **13/13**, existing three-profile launcher regression,
+  and scoped format verification passed. Temporary reproduction source was
+  removed; failing/fixed saved-data evidence remains.
+- Existing desktop shortcut **TrendBot Local.lnk** remains the control surface.
+  From the repository: `pwsh -NoProfile -File tools/trendbot-local.ps1 -Action Status`.
+  Other actions: `Chart`, `Statistics`, `Journal`, `Stop`. Stop is graceful and
+  preserves unfinished scenarios. Explicit Start/resume retains this new run's
+  absolute deadline; it cannot silently extend the observation period.
+
 ## T012 minimal Windows controls — 2026-12-02
 
 - Desktop shortcut: **TrendBot Local.lnk**, installed in the current Windows
@@ -39,16 +113,16 @@
   Market ingestion continued normally. Strategies, parameters, Core, VPS and
   remote Git were not changed by this task.
 
-## T011 engineering acceptance and active local experiment — 2026-12-02
+## T011 engineering acceptance and first interrupted local experiment — 2026-12-02
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
-  T011 engineering preparation/start is DONE; the 48-hour observation is running,
-  not completed and not statistical promotion. T009/T014 remain unchanged.
-- Detached local process **16104** started **2026-12-02 17:23:27.638 UTC**;
-  absolute deadline **2026-12-04 17:23:27.638 UTC**. Startup evidence confirms
-  all ten public streams receiving, with empty stderr. Codex need not remain
-  open. The computer must remain awake and connected; no power/VPS settings
-  were changed. Runtime/launch receipt: `artifacts/trendbot-bober-experimental-local/`.
+  T011 engineering preparation/start is DONE. Its first observation terminated
+  at **2026-12-02 22:00 UTC**, before completing 48 hours; T013 above supersedes
+  its active-run status. This is not statistical promotion; T009/T014 are unchanged.
+- Original detached process **16104** started **2026-12-02 17:23:27.638 UTC**;
+  its original deadline was **2026-12-04 17:23:27.638 UTC**. Initial startup
+  confirmed all ten public streams receiving with empty stderr. The preserved
+  first-run archive and fresh launch details are recorded under T013 above.
 - `signal-only.experimental-local.example.json` freezes the existing researched
   Donchian body-floor/13-stop/89-target parameters, research profile and Bober
   versions; no tuning, new strategy, entry veto or untouched OOS access.

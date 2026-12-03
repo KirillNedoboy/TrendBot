@@ -33,6 +33,20 @@ deployment or persistent VPS process is authorized by this amendment.
 Representative data rights/coverage, full-regression evidence, long shadow
 acceptance and P15-M05-T009 remain separate unresolved gates.
 
+## P0 recovery of the interrupted local experiment
+
+The user authorizes saved-data crash reproduction, root-cause/regression fixes,
+secret-safe full exception context, per-bar family/stage entry diagnostics and
+local instrument fault isolation. Preserve the interrupted first run separately;
+recover the existing SQLite state and missing public candles without publishing
+historical entries. After full regression and real smoke, a new isolated local
+48-hour observation may start from its actual restart time with the same frozen
+strategies, Bober exits and Telegram chat. This explicitly supersedes the
+previous period's deadline only for the separately recorded new run. No entry
+criterion, strategy parameter, indicator, VPS, execution or untouched OOS scope
+changes. Sol execution is explicitly permitted for this P0 task only; permanent
+model roles/providers/authentication stay unchanged.
+
 ## Minimal local Windows controls
 
 The user authorizes a small Windows console launcher and desktop shortcut for

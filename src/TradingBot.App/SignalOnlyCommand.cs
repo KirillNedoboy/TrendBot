@@ -275,6 +275,8 @@ public static class SignalOnlyCommand
         }
         catch (BinanceApiException exception)
         {
+            new SignalOnlyRuntimeDiagnostics(configuration.SignalJournalPath + ".runtime-faults.jsonl",
+                error, botToken, chatId).Report(exception, new("*", null, "public-api"), "runtime-stopped");
             await error.WriteLineAsync(JsonSerializer.Serialize(new
             {
                 kind = "public-api-failure",
@@ -286,26 +288,14 @@ public static class SignalOnlyCommand
         }
         catch (SqliteException exception)
         {
-            string? operation = new StackTrace(exception, false).GetFrames()
-                .Select(static frame => frame.GetMethod())
-                .Where(static method => method?.DeclaringType?.Namespace?.StartsWith(
-                    "TradingBot.", StringComparison.Ordinal) == true)
-                .Select(static method => $"{method!.DeclaringType!.Name}.{method.Name}")
-                .FirstOrDefault();
-            await error.WriteLineAsync(JsonSerializer.Serialize(new
-            {
-                kind = "signal-sqlite-failure",
-                code = exception.SqliteErrorCode,
-                extendedCode = exception.SqliteExtendedErrorCode,
-                operation
-            })).ConfigureAwait(false);
+            new SignalOnlyRuntimeDiagnostics(configuration.SignalJournalPath + ".runtime-faults.jsonl",
+                error, botToken, chatId).Report(exception, new("*", null, "sqlite"), "runtime-stopped");
             return 1;
         }
         catch (Exception exception)
         {
-            await error.WriteLineAsync(
-                $"signal-only: stopped ({exception.GetType().Name})")
-                .ConfigureAwait(false);
+            new SignalOnlyRuntimeDiagnostics(configuration.SignalJournalPath + ".runtime-faults.jsonl",
+                error, botToken, chatId).Report(exception, new("*", null, "runtime"), "runtime-stopped");
             return 1;
         }
         finally
@@ -538,6 +528,9 @@ public static class SignalOnlyCommand
         TextWriter output, CancellationTokenSource runStop, string? deliveryPath,
         string? botToken, string? chatId, IReadOnlyList<string> selectedSymbols)
     {
+        output = TextWriter.Synchronized(output);
+        SignalOnlyRuntimeDiagnostics diagnostics = new(configuration.SignalJournalPath + ".runtime-faults.jsonl",
+            output, botToken, chatId);
         using HttpClient httpClient = new();
         BinancePublicRestClient restClient = new(httpClient);
         using SqliteNativeBarInputLedger inputLedger =
@@ -571,19 +564,33 @@ public static class SignalOnlyCommand
             SignalOutboxDeliveryPolicy.Default, botToken!, chatId!,
             savedChartDirectory: configuration.SignalJournalPath + ".charts");
         List<Task> tasks = selectedSymbols
-            .Select(symbol => RunInstrumentAsync(symbol, configuration, restClient,
-                inputLedger, signalJournal, output, runStop))
+            .Select(symbol => SignalOnlyRuntimeDiagnostics.SuperviseAsync(
+                localStop => RunInstrumentAsync(symbol, configuration, restClient, inputLedger, signalJournal, output, localStop),
+                new(symbol, null, "instrument-worker"), runStop, diagnostics))
             .ToList();
+        Task marketCompletion = Task.WhenAll(tasks);
         if (sender is not null)
         {
-            tasks.Add(RunTelegramAsync(sender, selectedSymbols.Select(symbol =>
-                (IReadOnlyList<string>)configuration.ProfilesForSymbol(symbol)
-                    .Select(item => SignalOnlyStreamId.For(symbol, item.Profile.Setup!.Timeframe!))
-                    .ToArray()), output, runStop));
+            tasks.Add(SignalOnlyRuntimeDiagnostics.SuperviseAsync(
+                localStop => RunTelegramAsync(sender, selectedSymbols.Select(symbol =>
+                    (IReadOnlyList<string>)configuration.ProfilesForSymbol(symbol)
+                        .Select(item => SignalOnlyStreamId.For(symbol, item.Profile.Setup!.Timeframe!)).ToArray()),
+                    output, localStop), new("TELEGRAM", null, "outbox-delivery"), runStop, diagnostics));
         }
         try
         {
+            if (sender is not null)
+            {
+                await Task.WhenAny(marketCompletion, tasks[^1]).ConfigureAwait(false);
+                if (marketCompletion.IsCompleted && !runStop.IsCancellationRequested)
+                {
+                    runStop.Cancel();
+                    throw new InvalidOperationException("No public instrument workers remain active; inspect persisted runtime faults.");
+                }
+            }
             await Task.WhenAll(tasks).ConfigureAwait(false);
+            if (!runStop.IsCancellationRequested)
+                throw new InvalidOperationException("No public instrument workers remain active; inspect persisted runtime faults.");
         }
         catch
         {
@@ -613,6 +620,7 @@ public static class SignalOnlyCommand
         SqliteSignalJournalStore signalJournal, TextWriter output,
         CancellationTokenSource runStop)
     {
+        SignalOnlyProcessingContext processing = new(symbol, null, "instrument-initialization");
         try
         {
             IReadOnlyList<SignalOnlyTimeframeProfile> profiles = configuration.ProfilesForSymbol(symbol);
@@ -632,6 +640,7 @@ public static class SignalOnlyCommand
                 {
                     string setupTimeframe = setting.Profile.Setup!.Timeframe!;
                     string streamId = SignalOnlyStreamId.For(symbol, setupTimeframe);
+                    processing = new(symbol, setupTimeframe, "native-history-restore");
                     NativeBarInputLedgerSnapshot snapshot = inputLedger.Read(streamId);
                     NativePublicKlineFeed feed = snapshot.Receipts.Count != 0
                         ? configuration.DonchianFlowPolicy is not null
@@ -646,6 +655,7 @@ public static class SignalOnlyCommand
                                 setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false)
                             : await NativePublicKlineFeed.WarmupAsync(restClient, symbol,
                                 setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false);
+                    processing = processing with { Stage = "signal-state-recovery" };
                     SignalOnlyInstrumentConsumer consumer = new(symbol, setting.Profile,
                         setting.ScenarioPolicies, feed, inputLedger, signalJournal, multiLane,
                         configuration.ResearchStrategies, configuration.PriceLevelsPolicy,
@@ -655,8 +665,10 @@ public static class SignalOnlyCommand
                     consumers.Add((feed, consumer));
                     if (snapshot.Receipts.Count != 0)
                     {
+                        processing = processing with { Stage = "history-backfill" };
                         await consumer.BackfillAsync(runStop.Token).ConfigureAwait(false);
                     }
+                    processing = processing with { Stage = "initial-market-state" };
                     await consumer.CaptureExperimentalMarketStateAsync(runStop.Token).ConfigureAwait(false);
                     await output.WriteLineAsync(JsonSerializer.Serialize(new
                     {
@@ -667,6 +679,7 @@ public static class SignalOnlyCommand
                     })).ConfigureAwait(false);
                 }
 
+                processing = new(symbol, null, "shared-market-stream");
                 using BinanceMarketWebSocketClient marketClient = new();
                 marketClient.Diagnostic += diagnostic =>
                 {
@@ -714,9 +727,10 @@ public static class SignalOnlyCommand
                     "The public market stream ended without cancellation.");
             }
         }
-        catch
+        catch (Exception exception)
         {
             runStop.Cancel();
+            SignalOnlyRuntimeDiagnostics.Attach(exception, processing);
             throw;
         }
     }
@@ -748,15 +762,23 @@ public static class SignalOnlyCommand
                 {
                     continue;
                 }
-                await consumer.ProcessStreamEnvelopeAsync(envelope,
-                    update => WritePublicCloseAsync(update, symbol, feed.StreamId, journal, output,
-                        feed.SetupTimeframe, consumer.CaptureLiveMarketContext(update)),
-                    () => output.WriteLineAsync(JsonSerializer.Serialize(new
-                    {
-                        kind = "public-stream-receiving",
-                        symbol,
-                        setupTimeframe = feed.SetupTimeframe
-                    })), cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await consumer.ProcessStreamEnvelopeAsync(envelope,
+                        update => WritePublicCloseAsync(update, symbol, feed.StreamId, journal, output,
+                            feed.SetupTimeframe, consumer.CaptureLiveMarketContext(update)),
+                        () => output.WriteLineAsync(JsonSerializer.Serialize(new
+                        {
+                            kind = "public-stream-receiving",
+                            symbol,
+                            setupTimeframe = feed.SetupTimeframe
+                        })), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    SignalOnlyRuntimeDiagnostics.Attach(exception, consumer.ProcessingContext);
+                    throw;
+                }
             }
         }
     }

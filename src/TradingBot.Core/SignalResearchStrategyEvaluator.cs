@@ -17,7 +17,7 @@ public sealed record SignalResearchStrategyEvaluation(
 public static partial class SignalResearchStrategyEvaluator
 {
     public static SignalResearchStrategyEvaluation Evaluate(PriceContextFeatureResult context,
-        SignalResearchStrategyPolicy policy)
+        SignalResearchStrategyPolicy policy, Action<SignalResearchEntryObservation>? onObservation = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(policy);
@@ -60,7 +60,7 @@ public static partial class SignalResearchStrategyEvaluator
             else
             {
                 EvaluateStructural(bars, context.ConfirmedPivots.Pivots, policy,
-                    reclaim, retest, candidates, unknown);
+                    reclaim, retest, candidates, unknown, onObservation);
             }
         }
         if (stochastic || rsi || atr || compression)
@@ -89,7 +89,7 @@ public static partial class SignalResearchStrategyEvaluator
     private static void EvaluateStructural(ScreenerBar[] bars,
         IReadOnlyList<PriceContextPivotEvidence> pivots, SignalResearchStrategyPolicy policy,
         bool reclaim, bool retest, List<SignalResearchStrategyCandidate> candidates,
-        List<string> unknown)
+        List<string> unknown, Action<SignalResearchEntryObservation>? onObservation)
     {
         PriceContextPivotEvidence[] ordered = pivots
             .OrderBy(static pivot => pivot.ConfirmationTime.Value)
@@ -128,9 +128,9 @@ public static partial class SignalResearchStrategyEvaluator
             if (reclaim)
             {
                 ApplyReclaim(ref longReclaim, support, Direction.Long, bar, index,
-                    policy.StructuralMaximumAgeBars, current, candidates);
+                    policy.StructuralMaximumAgeBars, current, candidates, onObservation);
                 ApplyReclaim(ref shortReclaim, resistance, Direction.Short, bar, index,
-                    policy.StructuralMaximumAgeBars, current, candidates);
+                    policy.StructuralMaximumAgeBars, current, candidates, onObservation);
             }
             if (retest)
             {
@@ -149,13 +149,16 @@ public static partial class SignalResearchStrategyEvaluator
     private static void ApplyReclaim(ref StructuralEpisode episode,
         PriceContextPivotEvidence? available, Direction direction, ScreenerBar bar,
         int index, int maximumAge, bool current,
-        List<SignalResearchStrategyCandidate> candidates)
+        List<SignalResearchStrategyCandidate> candidates,
+        Action<SignalResearchEntryObservation>? onObservation)
     {
+        bool expired = false;
         if (episode.Anchor is { } anchor)
         {
             if (index - episode.StartIndex > maximumAge)
             {
                 episode = default;
+                expired = true;
             }
             else
             {
@@ -171,11 +174,14 @@ public static partial class SignalResearchStrategyEvaluator
                     }
                     episode = default;
                 }
+                Observe(reclaimed ? "ConfirmedCandidate" : "AwaitingReclaim",
+                    reclaimed ? "failed-breakout-reclaimed" : "breach-awaiting-close-back-across-level");
                 return;
             }
         }
         if (available is null)
         {
+            Observe("Unknown", direction == Direction.Long ? "confirmed-support-unavailable" : "confirmed-resistance-unavailable");
             return;
         }
         bool breached = direction == Direction.Long
@@ -183,9 +189,14 @@ public static partial class SignalResearchStrategyEvaluator
                 && bar.Bar.Low.Value < available.Anchor
             : bar.Bar.Open.Value <= available.Anchor && bar.Close.Value >= available.Anchor
                 && bar.Bar.High.Value > available.Anchor;
-        if (breached)
+        if (breached) episode = new StructuralEpisode(available, index, bar, 0, 0m);
+        Observe(breached ? "AwaitingReclaim" : "NoSetup", breached ? "failed-breakout-breach-awaiting-reclaim"
+            : expired ? "reclaim-window-expired" : "no-failed-breakout-breach");
+
+        void Observe(string state, string reason)
         {
-            episode = new StructuralEpisode(available, index, bar, 0, 0m);
+            if (current && onObservation is not null)
+                onObservation(new(SetupType.FailedBreakoutReclaim, direction, state, new([reason])));
         }
     }
 

@@ -9,7 +9,7 @@ using TradingBot.Infrastructure;
 namespace TradingBot.App;
 
 /// <summary>One serial public-input consumer for one instrument.</summary>
-public sealed class SignalOnlyInstrumentConsumer : IDisposable
+public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
 {
     private readonly SemaphoreSlim _serial = new(1, 1);
     private readonly string _streamId;
@@ -172,6 +172,10 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         await _serial.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _processingStage = "native-intake";
+            _processingInputEventId = null;
+            _processingIntakeSequence = null;
+            _processingSignalId = null;
             NativePublicKlineFeedInput input = _feed.AcceptWithReceipt(envelope);
             if (envelope.Payload is BinanceKlineEvent klineEvent)
             {
@@ -181,6 +185,11 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             }
 
             return input.Update;
+        }
+        catch (Exception exception)
+        {
+            SignalOnlyRuntimeDiagnostics.Attach(exception, ProcessingContext);
+            throw;
         }
         finally
         {
@@ -193,10 +202,23 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         await _serial.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _processingStage = "history-backfill";
+            long priorSequence = _inputLedger.Read(_streamId).Checkpoint.LastIntakeSequence;
             await _feed.BackfillAsync(cancellationToken).ConfigureAwait(false);
             foreach (NativeBarInputLedgerReceipt receipt in _inputLedger.Read(_streamId).Receipts)
             {
                 RememberRevision(receipt);
+            }
+            if (_experimentalExitSetVersion is not null)
+            {
+                foreach (NativeBarInputLedgerReceipt receipt in _inputLedger.Read(_streamId).Receipts
+                    .Where(item => item.IntakeSequence > priorSequence && item.Status == NativeBarInputReceiptStatus.Accepted))
+                {
+                    NativePublicKlineFeedReplay replay = _feed.ReplayHistoricalReceipt(receipt);
+                    if (replay.Kline is { IsClosed: true } recovered && recovered.Timeframe == _feed.SetupTimeframe)
+                        ProcessDurableInput(receipt, replay.Update, replay.Symbol, recovered,
+                            replay.SourceKind, replay.AvailabilityTime!, isRecovery: true);
+                }
             }
             CaptureExperimentalMarketState();
         }
@@ -303,6 +325,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
 
     internal SignalMarketContext? CaptureLiveMarketContext(NativePublicKlineFeedUpdate update)
     {
+        _processingStage = "capture-live-market-context";
         if (update.Evaluation is not { } evaluation
             || _multiLane is not ISignalMarketContextSource source
             || _profile.Indicators?.BoundaryMinimumChannelWidth is not { } binSize)
@@ -333,8 +356,15 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         foreach (NativeBarInputLedgerReceipt receipt in inputSnapshot.Receipts
             .Where(receipt => receipt.IntakeSequence >= firstSequence))
         {
-            NativePublicKlineFeedReplay replay = _feed.ReplayDurableReceipt(receipt);
+            NativePublicKlineFeedReplay replay = _experimentalExitSetVersion is null
+                ? _feed.ReplayDurableReceipt(receipt) : _feed.ReplayHistoricalReceipt(receipt);
+            if (replay.SourceKind == BinanceKlineSourceKind.Rest
+                && receipt.IntakeSequence == firstSequence
+                && _currentState.Checkpoint?.InputEventId.StartsWith("experimental-state:", StringComparison.Ordinal) == true)
+                continue; // An already captured REST warmup cut is not a newly missed live close.
             if (replay.SourceKind != BinanceKlineSourceKind.WebSocket
+                    && !(_experimentalExitSetVersion is not null && _currentState.Checkpoint is not null
+                        && replay.SourceKind == BinanceKlineSourceKind.Rest)
                 || !StringComparer.Ordinal.Equals(replay.Symbol, Symbol)
                 || replay.Kline is not { IsClosed: true }
                 || replay.Kline.Timeframe != _feed.SetupTimeframe
@@ -375,6 +405,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         bool isRecovery = false)
     {
         if (sourceKind != BinanceKlineSourceKind.WebSocket
+                && !(isRecovery && _experimentalExitSetVersion is not null && sourceKind == BinanceKlineSourceKind.Rest)
             || !StringComparer.Ordinal.Equals(symbol, Symbol))
         {
             return;
@@ -414,13 +445,16 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             CommitDiagnostic(inputEventId, inputHash, eventTime, availabilityTime,
                 receipt.IntakeSequence, update.DiagnosticCode
                     ?? "closed-input-not-evaluated",
-                update.DiagnosticCode is null ? [] : [update.DiagnosticCode]);
+                update.DiagnosticCode is null ? [] : [update.DiagnosticCode],
+                _experimentalExitSetVersion is null ? null
+                    : UnavailableEntryEvaluations(update.DiagnosticCode ?? "closed-input-not-evaluated", isRecovery));
             return;
         }
         if (_experimentalExitSetVersion is not null)
         {
-            ProcessExperimentalInput(evaluation, inputEventId, inputHash,
-                eventTime, availabilityTime, receipt.IntakeSequence);
+            ProcessExperimentalDecision(evaluation, inputEventId, inputHash,
+                eventTime, availabilityTime, receipt.IntakeSequence, isRecovery);
+            return;
         }
         if (_donchianFlowPolicy is not null)
         {
@@ -476,16 +510,10 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         ScreenerBar[] bars = evaluation.Input.SetupBars
             .Where(bar => bar.IsEligible(evaluation.LaneA.PriceContext.Cursor))
             .ToArray();
-        ImmutableValueList<BoberResearchPoint> features = CalculateBoberFeatures(
-            bars, _feed.SetupTimeframe);
-        ImmutableValueList<BoberExitResearchPoint> exitFeatures =
-            CalculateBoberExitFeatures(bars,
-                evaluation.LaneA.PriceContext.ConfirmedPivots.Pivots);
-        _experimentalCurrentSourceEventId = sourceEventId;
-        _experimentalCurrentFeatures = features.Count == 0 ? null : features[^1];
-        _experimentalCurrentExitFeatures = exitFeatures.Count == 0 ? null : exitFeatures[^1];
-        _experimentalFeatures = features;
-        _experimentalExitFeatures = exitFeatures;
+        if (_experimentalCurrentSourceEventId != sourceEventId || _experimentalFeatures is null || _experimentalExitFeatures is null)
+            PrepareExperimentalEvidence(evaluation, sourceEventId);
+        ImmutableValueList<BoberResearchPoint> features = _experimentalFeatures!;
+        ImmutableValueList<BoberExitResearchPoint> exitFeatures = _experimentalExitFeatures!;
         long stableSequence = NextStableSequence(intakeSequence);
         if (_currentState.Checkpoint is { } checkpoint
             && availabilityTime.Value < checkpoint.AvailabilityTime.Value)
@@ -494,7 +522,8 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             eventId, eventTime, availabilityTime, stableSequence);
         (SignalScenarioProjectionSnapshot snapshot, SignalScenarioEvent[] events) =
             SignalOnlyExitScenarioProjector.Advance(_scenarioEngine, _scenarioSnapshot,
-                input, _scenarioSnapshot.Policies, bars, exitFeatures, _signalsById);
+                input, _scenarioSnapshot.Policies, bars, exitFeatures, _signalsById,
+                signalId => _processingSignalId = signalId);
         SignalJournalChartReference[] charts = SaveChangedSignalCharts(snapshot, events, evaluation);
         SignalJournalDiagnostic diagnostic = SignalJournalDiagnostic.Create(
             _streamId, eventId, inputHash, "experimental-market-state",
@@ -653,7 +682,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
     {
         if (!evaluation.IsReady)
         {
-            if (_researchStrategies is null)
+            if (_researchStrategies is null && _entryAttempts is null)
             {
                 CommitDiagnostic(inputEventId, inputHash, evaluation.TriggerRevision.CoreBar.EventTime,
                     availabilityTime, intakeSequence, "signal-evaluation-not-ready", evaluation.ReadinessReasons);
@@ -663,6 +692,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         DonchianFlowSignalResult result = DonchianFlowSignalEvaluator.Evaluate(
             evaluation.Input.SetupBars, evaluation.LaneA.SetupObservations.Cursor,
             _donchianFlowPolicy!);
+        RecordDonchianAssessment(evaluation, result);
         if (result.SignalBar is not null && result.Upper55 is not null && result.Lower55 is not null
             && _researchStrategies is null && _experimentalExitSetVersion is null)
         {
@@ -670,7 +700,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         }
         if (result.State != DonchianFlowSignalState.Ready || result.Direction is null)
         {
-            if (_researchStrategies is null)
+            if (_researchStrategies is null && _entryAttempts is null)
             {
                 string code = result.State == DonchianFlowSignalState.Ready
                     ? "no-confirmed-setup" : "signal-evaluation-unknown";
@@ -795,9 +825,11 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         SetupCandidate candidate, string sourceEventId, string inputHash,
         UtcTimestamp availabilityTime, long intakeSequence, bool isRecovery)
     {
+        _processingStage = "candidate-anchor";
         string scenarioEventId = ScenarioInputEventId(sourceEventId, candidate);
         if (_committedInputEventIds.Contains(scenarioEventId))
         {
+            SetEntryStage(candidate, "qualification", "Passed", ["candidate-already-committed"], "AlreadyCommitted");
             return;
         }
 
@@ -818,6 +850,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             || anchorBar.EventTime.Value >= candidate.SignalBar.EventTime.Value
             || anchorBar.AvailabilityTime.Value > evaluation.LaneA.SetupObservations.Cursor.AsOf.Value)
         {
+            SetEntryStage(candidate, "geometry", "Unknown", ["confirmed-setup-anchor-unavailable"], "Rejected");
             CommitDiagnostic(scenarioEventId, inputHash, candidate.SignalBar.EventTime,
                 availabilityTime, intakeSequence,
                 "confirmed-setup-anchor-unavailable",
@@ -826,7 +859,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         }
 
         SignalMultiLaneInput? multiLaneInput = null;
-        if (_multiLane is not null)
+        if (_multiLane is not null && (!isRecovery || _experimentalExitSetVersion is null))
         {
             if (isRecovery)
             {
@@ -835,6 +868,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
                     ["multi-lane-recovery-evidence-unavailable"]);
                 return;
             }
+            _processingStage = "candidate-auxiliary-context";
             multiLaneInput = _multiLane.Capture(candidate.Direction,
                 evaluation.LaneA.SetupObservations.Cursor.AsOf);
             if (multiLaneInput.InstrumentId.Value != Symbol
@@ -849,6 +883,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             availabilityTime = multiLaneInput.DecisionAt;
             if (!assessment.IsAllowed && candidate.Family != SetupType.DonchianFlowBreakout)
             {
+                SetEntryStage(candidate, "qualification", "Failed", assessment.Reasons, "Rejected");
                 CommitDiagnostic(scenarioEventId, inputHash, candidate.SignalBar.EventTime,
                     availabilityTime, intakeSequence, "multi-lane-blocked",
                     assessment.Reasons.Append($"lane-b-{assessment.LaneB.ToString().ToLowerInvariant()}")
@@ -862,6 +897,8 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             candidate.Direction, candidate.Family, _profile.ProfileVersion!,
             candidate.AlgorithmVersion, anchorBar.Bar.EventId,
             anchorBar.EventTime, anchorBar.StableSequence);
+        SetEntryIdentity(candidate, anchor.Identity.SignalId, multiLaneInput);
+        _processingStage = "signal-provenance";
         SignalScenarioProcessedInput? prior = _scenarioSnapshot.ProcessedInputs
             .FirstOrDefault(item => StringComparer.Ordinal.Equals(item.StreamId, _streamId)
                 && StringComparer.Ordinal.Equals(item.EventId, scenarioEventId));
@@ -890,6 +927,8 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
                     signal.Evidence, out decimal initialStop,
                     out experimentalFixedTarget))
             {
+                SetEntryStage(candidate, "geometry", "Unknown",
+                    [signal.Signal.PriceLevels?.UnknownReason ?? "experimental-protective-stop-unavailable"], "Rejected");
                 CommitDiagnostic(scenarioEventId, inputHash,
                     candidate.SignalBar.EventTime, availabilityTime, intakeSequence,
                     "experimental-protective-stop-unavailable",
@@ -897,7 +936,18 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
                 return;
             }
             experimentalInitialStop = initialStop;
+            SetEntryStage(candidate, "geometry", "Passed", ["initial-protective-stop-valid"]);
         }
+        if (isRecovery && _experimentalExitSetVersion is not null)
+        {
+            SetEntryStage(candidate, "qualification", "NotApplicable",
+                ["historical-recovery-entry-not-published"], "RecoverySuppressed");
+            CommitDiagnostic(scenarioEventId, inputHash, candidate.SignalBar.EventTime,
+                availabilityTime, intakeSequence, "historical-entry-suppressed",
+                ["historical-recovery-entry-not-published"]);
+            return;
+        }
+        _processingStage = "scenario-qualification";
         SignalScenarioProjectionTransition transition = _scenarioEngine.Apply(
             _scenarioSnapshot, scenarioInput);
         if (transition.Status == SignalScenarioTransitionStatus.IdentityConflict)
@@ -909,6 +959,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         if (transition.Status is SignalScenarioTransitionStatus.Late
             or SignalScenarioTransitionStatus.UnknownPolicy)
         {
+            SetEntryStage(candidate, "qualification", "Failed", [transition.ReasonCode], "Rejected");
             CommitDiagnostic(scenarioEventId, inputHash,
                 candidate.SignalBar.EventTime, availabilityTime, intakeSequence,
                 "scenario-input-not-applied", [transition.ReasonCode]);
@@ -917,6 +968,10 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
 
         SignalScenarioEvent? alert = transition.EmittedEvents.FirstOrDefault(item =>
             item.Kind == SignalScenarioEventKind.AlertCreated);
+        SetEntryStage(candidate, "qualification", transition.Status == SignalScenarioTransitionStatus.Rejected ? "Failed" : "Passed",
+            [transition.ReasonCode, "experimental-signal-only-not-execution-qualified"],
+            transition.Status == SignalScenarioTransitionStatus.Rejected ? "Rejected"
+                : transition.Status == SignalScenarioTransitionStatus.Continued ? "Continued" : "Confirmed");
         SignalScenarioProjectionSnapshot nextSnapshot = transition.NextSnapshot;
         List<SignalScenarioEvent> emitted = [.. transition.EmittedEvents];
         SignalJournalDiagnostic? diagnostic = transition.Status
@@ -932,6 +987,7 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
                 out SignalScenarioEvent[] created);
             emitted.AddRange(created);
             SignalJournalSignal chartSignal = new(signal.Signal, signal.Evidence);
+            _processingStage = "entry-saved-evidence-chart";
             SignalJournalChartReference[] charts = SaveChangedSignalCharts(nextSnapshot,
                 emitted, evaluation, chartSignal);
             (BoberResearchPoint? boberFeatures,
@@ -993,8 +1049,9 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
         }
 
         CausalEventCursor decisionCut = evaluation.LaneA.SetupObservations.Cursor;
-        SignalProvenance provenance = SignalProvenance.Create(_profile.ProfileVersion!,
-            _profileHash, decisionCut, decisionCut, references);
+        SignalProvenance provenance = candidate.Family == SetupType.DonchianFlowBreakout && _researchStrategies is not null
+            ? SignalProvenance.CreateWithHtfDonchian(_profile.ProfileVersion!, _profileHash, decisionCut, decisionCut, references)
+            : SignalProvenance.Create(_profile.ProfileVersion!, _profileHash, decisionCut, decisionCut, references);
         IEnumerable<string> featureReasons = candidate.Family == SetupType.DonchianFlowBreakout
             && _researchStrategies is null
                 ? [] : evaluation.LaneA.Quality.Features.SelectMany(static feature => feature.Reasons);
@@ -1005,10 +1062,13 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
             .ToArray();
         SignalMarketContext? marketContext = _multiLane is ISignalMarketContextSource contextSource
             && multiLaneInput is not null && _profile.Indicators?.BoundaryMinimumChannelWidth is { } binSize
-                ? SignalMarketContextCapture.FromDecision(evaluation, multiLaneInput, contextSource, binSize)
+                ? candidate.Family == SetupType.DonchianFlowBreakout
+                    ? SignalMarketContextCapture.FromLive(evaluation, contextSource, binSize, multiLaneInput.DecisionAt)
+                    : SignalMarketContextCapture.FromDecision(evaluation, multiLaneInput, contextSource, binSize)
                 : null;
         SignalEvidenceRecord evidence = SignalEvidenceRecord.Create(identity,
-            provenance, SignalEvidenceState.Complete, qualityReasons, multiLaneInput, marketContext);
+            provenance, SignalEvidenceState.Complete, qualityReasons,
+            candidate.Family == SetupType.DonchianFlowBreakout ? null : multiLaneInput, marketContext);
         SignalPriceLevels? priceLevels = _priceLevelsPolicy is null
             || candidate.Family == SetupType.DonchianFlowBreakout ? null
             : SignalPriceLevelEvaluator.Evaluate(evaluation.LaneA.PriceContext, signalBar,
@@ -1039,10 +1099,10 @@ public sealed class SignalOnlyInstrumentConsumer : IDisposable
 
     private void CommitDiagnostic(string eventId, string inputHash,
         UtcTimestamp eventTime, UtcTimestamp availabilityTime, long intakeSequence,
-        string code, IEnumerable<string> reasons)
+        string code, IEnumerable<string> reasons, IEnumerable<SignalEntryEvaluation>? entryEvaluations = null)
     {
         SignalJournalDiagnostic diagnostic = SignalJournalDiagnostic.Create(
-            _streamId, eventId, inputHash, code, reasons);
+            _streamId, eventId, inputHash, code, reasons, entryEvaluations: entryEvaluations);
         long stableSequence = NextStableSequence(intakeSequence);
         // The journal cursor orders projections; the original receipt time remains in the input ledger.
         if (_currentState.Checkpoint is { } checkpoint

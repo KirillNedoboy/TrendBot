@@ -61,6 +61,9 @@ public sealed record SignalJournalDiagnostic
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignalJournalMarketState? MarketState { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableValueList<SignalEntryEvaluation>? EntryEvaluations { get; }
+
     [JsonConstructor]
     public SignalJournalDiagnostic(int formatVersion, string diagnosticId,
         string streamId, string inputEventId, string inputHash, string code,
@@ -68,7 +71,8 @@ public sealed record SignalJournalDiagnostic
         BoberResearchPoint? boberFeatures = null,
         BoberExitResearchPoint? boberExitFeatures = null,
         ImmutableValueList<SignalJournalChartReference>? savedCharts = null,
-        SignalJournalMarketState? marketState = null)
+        SignalJournalMarketState? marketState = null,
+        ImmutableValueList<SignalEntryEvaluation>? entryEvaluations = null)
     {
         if (formatVersion != CurrentFormatVersion)
             throw new ArgumentOutOfRangeException(nameof(formatVersion), formatVersion,
@@ -90,9 +94,20 @@ public sealed record SignalJournalDiagnostic
                 || savedCharts.Select(static chart => chart.SignalId)
                     .Distinct(StringComparer.Ordinal).Count() != savedCharts.Count))
             throw new ArgumentException("Saved chart references must have unique, ordered signal IDs.", nameof(savedCharts));
+        if (entryEvaluations is not null)
+        {
+            string[] stages = ["readiness", "htf", "geometry", "confirmation", "qualification"];
+            if (entryEvaluations.Select(static item => (item.Family, item.Direction)).Distinct().Count() != entryEvaluations.Count
+                || entryEvaluations.Any(item => !item.Stages.Select(static stage => stage.Stage).SequenceEqual(stages)
+                    || item.Stages.Any(static stage => stage.State is not ("Passed" or "Failed" or "Unknown" or "Pending" or "NotEvaluated" or "NotApplicable")
+                        || stage.ReasonCodes.Any(string.IsNullOrWhiteSpace))))
+                throw new ArgumentException("Entry diagnostics require one complete stage trace per family/direction.", nameof(entryEvaluations));
+            foreach (SignalEntryEvaluation entry in entryEvaluations)
+                if (entry.SignalId is not null) RequireSha256(entry.SignalId, nameof(entryEvaluations));
+        }
 
         string expected = ComputeId(formatVersion, streamId, inputEventId, inputHash,
-            code, reasonCodes, boberFeatures, boberExitFeatures, savedCharts, marketState);
+            code, reasonCodes, boberFeatures, boberExitFeatures, savedCharts, marketState, entryEvaluations);
         if (!StringComparer.Ordinal.Equals(diagnosticId, expected))
             throw new ArgumentException("The diagnostic identity does not match its content.", nameof(diagnosticId));
 
@@ -107,6 +122,7 @@ public sealed record SignalJournalDiagnostic
         BoberExitFeatures = boberExitFeatures;
         SavedCharts = savedCharts;
         MarketState = marketState;
+        EntryEvaluations = entryEvaluations;
     }
 
     public static SignalJournalDiagnostic Create(string streamId, string inputEventId,
@@ -114,18 +130,21 @@ public sealed record SignalJournalDiagnostic
         BoberResearchPoint? boberFeatures = null,
         BoberExitResearchPoint? boberExitFeatures = null,
         IEnumerable<SignalJournalChartReference>? savedCharts = null,
-        SignalJournalMarketState? marketState = null)
+        SignalJournalMarketState? marketState = null,
+        IEnumerable<SignalEntryEvaluation>? entryEvaluations = null)
     {
         ImmutableValueList<string> reasons = new((reasonCodes ?? [])
             .Distinct(StringComparer.Ordinal)
             .OrderBy(static reason => reason, StringComparer.Ordinal));
         ImmutableValueList<SignalJournalChartReference>? charts = savedCharts is null ? null
             : new(savedCharts.OrderBy(static chart => chart.SignalId, StringComparer.Ordinal));
+        ImmutableValueList<SignalEntryEvaluation>? entries = entryEvaluations is null ? null
+            : new(entryEvaluations.OrderBy(static item => item.Family).ThenBy(static item => item.Direction));
         string id = ComputeId(CurrentFormatVersion, streamId, inputEventId, inputHash,
-            code, reasons, boberFeatures, boberExitFeatures, charts, marketState);
+            code, reasons, boberFeatures, boberExitFeatures, charts, marketState, entries);
         return new SignalJournalDiagnostic(CurrentFormatVersion, id, streamId,
             inputEventId, inputHash, code, reasons, boberFeatures,
-            boberExitFeatures, charts, marketState);
+            boberExitFeatures, charts, marketState, entries);
     }
 
     private static string ComputeId(int formatVersion, string streamId,
@@ -133,10 +152,12 @@ public sealed record SignalJournalDiagnostic
         ImmutableValueList<string> reasonCodes, BoberResearchPoint? boberFeatures,
         BoberExitResearchPoint? boberExitFeatures,
         ImmutableValueList<SignalJournalChartReference>? savedCharts,
-        SignalJournalMarketState? marketState)
+        SignalJournalMarketState? marketState, ImmutableValueList<SignalEntryEvaluation>? entryEvaluations)
     {
-        object material = boberFeatures is null && boberExitFeatures is null
-            && savedCharts is null && marketState is null
+        object material = entryEvaluations is not null
+            ? new DiagnosticEntryMaterial(formatVersion, streamId, inputEventId, inputHash,
+                code, reasonCodes, boberFeatures, boberExitFeatures, savedCharts, marketState, entryEvaluations)
+            : boberFeatures is null && boberExitFeatures is null && savedCharts is null && marketState is null
             ? new DiagnosticMaterial(formatVersion, streamId, inputEventId,
                 inputHash, code, reasonCodes)
             : new DiagnosticEvidenceMaterial(formatVersion, streamId,
@@ -175,6 +196,12 @@ public sealed record SignalJournalDiagnostic
         BoberExitResearchPoint? BoberExitFeatures,
         ImmutableValueList<SignalJournalChartReference>? SavedCharts,
         SignalJournalMarketState? MarketState);
+
+    private sealed record DiagnosticEntryMaterial(int FormatVersion, string StreamId,
+        string InputEventId, string InputHash, string Code, ImmutableValueList<string> ReasonCodes,
+        BoberResearchPoint? BoberFeatures, BoberExitResearchPoint? BoberExitFeatures,
+        ImmutableValueList<SignalJournalChartReference>? SavedCharts, SignalJournalMarketState? MarketState,
+        ImmutableValueList<SignalEntryEvaluation> EntryEvaluations);
 }
 
 /// <summary>One per-instrument atomic projection write and its prior-cursor guard.</summary>

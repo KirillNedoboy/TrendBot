@@ -937,6 +937,11 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   Bind status to actual executable/arguments/creation time, reject duplicate
   launches, use graceful stop markers and current-user DPAPI credentials.
   Verify in isolation; do not stop/restart or mutate the active experiment.
+- `P15-M06-T013`: P0 saved-data crash recovery, full secret-safe exception
+  context, per-closed-bar Donchian/FBR stage diagnostics and instrument fault
+  isolation. Preserve first-run evidence, backfill without stale publication,
+  run full regression/real smoke, then start a separately recorded fresh 48-hour
+  period with unchanged strategies, parameters and Bober/Telegram composition.
 - T011/T012 are independent of blocked P15-M06-T008/T009 and do not promote
   any signal, exit or statistical result.
 - P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither

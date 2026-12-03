@@ -268,6 +268,10 @@ public sealed partial class NativePublicKlineFeedTests
         private readonly PublicSignalProfileConfiguration _profile;
         private readonly TimeProvider _clock;
         private readonly int _minutes;
+        private readonly KlineHandler _handler;
+        private readonly SignalResearchStrategyPolicy? _research;
+        private readonly SignalPriceLevelPolicy? _levels;
+        private readonly ISignalMultiLaneSource? _lanes;
         public string StreamId { get; }
         public string ChartDirectory => _journal.Path + ".charts";
         public SqliteNativeBarInputLedger Ledger { get; private set; }
@@ -275,29 +279,46 @@ public sealed partial class NativePublicKlineFeedTests
         public NativePublicKlineFeed Feed { get; private set; } = null!;
         public SignalOnlyInstrumentConsumer Consumer { get; private set; } = null!;
 
-        private ExperimentalFixture(string timeframe, int minutes, bool shortSide, bool advancingClock)
+        private ExperimentalFixture(string timeframe, int minutes, bool shortSide, bool advancingClock,
+            bool composite, string? laneMode, bool reclaimSeed, TimeProvider? clock)
         {
             _minutes = minutes;
             string higher = timeframe == "1h" ? "4h" : "1h";
             int higherMinutes = timeframe == "1h" ? 240 : 60;
             List<BinanceKline> bars = Enumerable.Range(0, 145)
                 .Select(index => Candle(index, 100m, 102m, shortSide ? 80m : 98m, 101m, 10m)).ToList();
+            if (reclaimSeed)
+            {
+                bars[130] = Candle(130, 100m, 102m, 96m, 101m, 10m);
+                bars[134] = Candle(134, 100m, 108m, 98m, 101m, 10m);
+            }
             for (int index = 0; index < 145 * minutes / higherMinutes; index++)
                 bars.Add(CreateKline(HistoryStart.AddMinutes(index * higherMinutes), higher, true,
                     low: 98m, openOverride: 100m, highOverride: 102m, closeOverride: 101m));
-            _http = new HttpClient(new KlineHandler(bars, false));
+            _handler = new KlineHandler(bars, false);
+            _http = new HttpClient(_handler);
             DateTimeOffset now = HistoryStart.AddMinutes(145 * minutes + minutes - 1);
-            _clock = advancingClock ? new AdvancingCaptureClock(now) : new FixedTimeProvider(now);
+            _clock = clock ?? (advancingClock ? new AdvancingCaptureClock(now) : new FixedTimeProvider(now));
             _rest = new BinancePublicRestClient(_http, new BinanceRestOptions(new Uri("https://fixture.test")), _clock);
-            _profile = CreateProfile(1, 1, TimeSpan.FromHours(8), setupTimeframe: timeframe, contextTimeframe: higher);
+            _profile = CreateProfile(1, 1, TimeSpan.FromHours(8), setupTimeframe: timeframe, contextTimeframe: higher,
+                atrMode: composite ? PriceContextAtrMode.Rma : PriceContextAtrMode.Sma, atrPeriodBars: composite ? 14 : 1);
+            if (composite)
+            {
+                string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+                SignalOnlyConfiguration configuration = SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.experimental-local.example.json"));
+                _research = configuration.ResearchStrategies;
+                _levels = configuration.PriceLevelsPolicy;
+            }
+            _lanes = laneMode is null ? null : new FixtureMultiLaneSource(laneMode);
             Ledger = SqliteNativeBarInputLedger.Open(_input.Path);
             Journal = SqliteSignalJournalStore.Open(_journal.Path);
             StreamId = SignalOnlyStreamId.For("BTCUSDT", timeframe);
         }
         public static async Task<ExperimentalFixture> CreateAsync(string timeframe, int minutes,
-            bool shortSide, bool advancingClock = false)
+            bool shortSide, bool advancingClock = false, bool composite = false,
+            string? laneMode = null, bool reclaimSeed = false, TimeProvider? clock = null)
         {
-            ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock);
+            ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock, composite, laneMode, reclaimSeed, clock);
             try
             {
                 fixture.Feed = await NativePublicKlineFeed.WarmupAsync(fixture._rest,
@@ -309,7 +330,7 @@ public sealed partial class NativePublicKlineFeedTests
             catch { fixture.Dispose(); throw; }
         }
         private SignalOnlyInstrumentConsumer CreateConsumer() => new("BTCUSDT", _profile,
-            CreateScenarioPolicies(), Feed, Ledger, Journal, null,
+            CreateScenarioPolicies(), Feed, Ledger, Journal, _lanes, _research, _levels,
             donchianFlowPolicy: new DonchianFlowSignalPolicy(0.000001m, 13, 89),
             experimentalExitSetVersion: SignalOnlyExitScenarioProjector.Version, chartDirectory: ChartDirectory);
         public async Task AcceptAsync(int index, decimal open, decimal high, decimal low, decimal close, decimal volume) =>
@@ -324,6 +345,18 @@ public sealed partial class NativePublicKlineFeedTests
             Journal = SqliteSignalJournalStore.Open(_journal.Path);
             Feed = NativePublicKlineFeed.RestoreFromLedger(_rest, "BTCUSDT", _profile, Ledger, _clock);
             Consumer = CreateConsumer();
+        }
+        public void PersistUnprocessed(int index, decimal open, decimal high, decimal low, decimal close, decimal volume) =>
+            Feed.AcceptWithReceipt(CreateEnvelope(Candle(index, open, high, low, close, volume),
+                HistoryStart.AddMinutes((index + 1) * _minutes).AddSeconds(2)));
+        public void AddRestCandle(int index, decimal open, decimal high, decimal low, decimal close, decimal volume) =>
+            _handler.Add(Candle(index, open, high, low, close, volume));
+        public void AddRestContext(int index)
+        {
+            string timeframe = _minutes == 60 ? "4h" : "1h";
+            int minutes = _minutes == 60 ? 240 : 60;
+            _handler.Add(CreateKline(HistoryStart.AddMinutes(index * minutes), timeframe, true,
+                low: 98m, openOverride: 100m, highOverride: 102m, closeOverride: 101m));
         }
         private BinanceKline Candle(int index, decimal open, decimal high, decimal low, decimal close, decimal volume)
         {

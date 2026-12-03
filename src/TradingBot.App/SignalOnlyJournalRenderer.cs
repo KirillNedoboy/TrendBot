@@ -45,6 +45,13 @@ internal static class SignalOnlyJournalRenderer
         if (view.CurrentMarketState is { } market)
             output.AppendLine(CultureInfo.InvariantCulture,
                 $"MARKET {market.SetupTimeframe}/{market.HigherTimeframe} at {market.Cursor.AsOf.Value:O}; structure={market.LocalDirection}/{market.HigherDirection}; regime={market.LocalRegime.Confirmed}/{market.HigherRegime.Confirmed}; regime reason={market.LocalRegime.UnknownReason}; saved charts={string.Join(", ", view.LatestCharts.Select(static chart => chart.FileName))}");
+        foreach (SignalOnlyEntryStatistics entry in view.EntryStatistics)
+        {
+            output.AppendLine(CultureInfo.InvariantCulture,
+                $"ENTRY {entry.Family}/{entry.Timeframe} recovery={entry.IsRecovery}: bars={entry.ClosedBars}; directional evaluations={entry.DirectionalEvaluations}; confirmed unique={entry.ConfirmedOpportunities}; no setup={entry.NoSetup}; awaiting confirmation={entry.Pending}; rejected={entry.Rejected}; unknown={entry.Unknown}; historical suppressed={entry.RecoverySuppressed}");
+            foreach (var reason in entry.ReasonCounts.OrderByDescending(static item => item.Value).ThenBy(static item => item.Key, StringComparer.Ordinal))
+                output.AppendLine(CultureInfo.InvariantCulture, $"  REASON {reason.Key}: {reason.Value}");
+        }
         foreach (SignalOnlySignalCard card in view.Signals)
         {
             output.AppendLine(CultureInfo.InvariantCulture,
@@ -108,6 +115,10 @@ internal static class SignalOnlyJournalRenderer
         {
             output.AppendLine(CultureInfo.InvariantCulture,
                 $"DIAGNOSTIC {diagnostic.Code} input={diagnostic.InputEventId}; reasons: {string.Join(", ", diagnostic.ReasonCodes)}");
+            foreach (SignalOnlyEntryEvaluationView entry in diagnostic.EntryEvaluations ?? [])
+                foreach (SignalEntryStage stage in entry.Stages)
+                    output.AppendLine(CultureInfo.InvariantCulture,
+                        $"  EVALUATION {entry.Family}/{entry.Direction} {entry.Status}; {stage.Stage}={stage.State}; {string.Join(", ", stage.ReasonCodes)}");
         }
 
         foreach (SignalOnlyScenarioEventView scenarioEvent in view.ScenarioEvents)
@@ -156,7 +167,9 @@ internal static class SignalOnlyJournalRenderer
             .Select(static item => new SignalOnlyDiagnosticView(item.DiagnosticId,
                 item.Code, item.InputEventId, item.InputHash,
                 item.ReasonCodes.ToArray(), item.BoberFeatures, item.BoberExitFeatures,
-                item.SavedCharts?.ToArray()))
+                item.SavedCharts?.ToArray(), item.EntryEvaluations?.Select(static entry => new SignalOnlyEntryEvaluationView(
+                    entry.Family.ToString(), entry.Direction.ToString(), entry.Status, entry.SignalId,
+                    entry.IsRecovery, entry.Stages.ToArray(), entry.DiagnosticContext)).ToArray()))
             .ToArray();
         SignalOnlyScenarioEventView[] scenarioEvents = snapshot.ScenarioEvents
             .Select(CreateScenarioEvent)
@@ -205,13 +218,32 @@ internal static class SignalOnlyJournalRenderer
             .ToArray();
         SignalJournalDiagnostic? latestMarket = snapshot.Diagnostics
             .LastOrDefault(static item => item.MarketState is not null);
+        var entryRows = snapshot.Diagnostics.Where(static diagnostic => diagnostic.EntryEvaluations is not null)
+            .SelectMany(static diagnostic => diagnostic.EntryEvaluations!.Select(entry => (diagnostic.InputEventId, Entry: entry))).ToArray();
+        SignalOnlyEntryStatistics[] entryStatistics = entryRows.GroupBy(static item => (item.Entry.Family, item.Entry.IsRecovery))
+            .OrderBy(static group => group.Key.Family).ThenBy(static group => group.Key.IsRecovery)
+            .Select(group => new SignalOnlyEntryStatistics(group.Key.Family.ToString(),
+                streamId[(streamId.LastIndexOf(':') + 1)..], group.Key.IsRecovery,
+                group.Select(static item => item.InputEventId).Distinct(StringComparer.Ordinal).Count(), group.Count(),
+                group.Where(static item => item.Entry.Status == "Confirmed").Select(static item => item.Entry.SignalId)
+                    .Where(static id => id is not null).Distinct(StringComparer.Ordinal).Count(),
+                group.Count(static item => item.Entry.Status == "NoSetup"),
+                group.Count(static item => item.Entry.Status == "AwaitingReclaim"),
+                group.Count(static item => item.Entry.Status == "Rejected"),
+                group.Count(static item => item.Entry.Status is "Unknown" or "NotEvaluated"),
+                group.Count(static item => item.Entry.Status == "RecoverySuppressed"),
+                group.SelectMany(static item => item.Entry.Stages.Where(static stage => stage.State is "Failed" or "Unknown" or "Pending")
+                    .SelectMany(static stage => stage.ReasonCodes.Select(reason => stage.Stage + ":" + reason)))
+                    .GroupBy(static reason => reason, StringComparer.Ordinal)
+                    .ToDictionary(static reasons => reasons.Key, static reasons => reasons.Count(), StringComparer.Ordinal)))
+            .ToArray();
         return new SignalOnlyJournalView(1, streamId, checkpoint, signals,
             diagnostics, scenarioEvents, [], snapshot.Outbox.Count,
             exits.Select(static data => new SignalOnlyExitScenarioView(data.State.ToString(), data)).ToArray(),
             statistics, latestMarket?.MarketState, latestMarket?.SavedCharts?.ToArray() ?? [],
             snapshot.Diagnostics.GroupBy(static item => item.Code, StringComparer.Ordinal)
                 .ToDictionary(static group => group.Key, static group => group.Count(), StringComparer.Ordinal),
-            latestMarket is null ? null : "EXPERIMENTAL — EDGE NOT CONFIRMED");
+            latestMarket is null ? null : "EXPERIMENTAL — EDGE NOT CONFIRMED", entryStatistics);
     }
 
     private static SignalOnlySignalCard CreateCard(SignalJournalSignal item,
@@ -311,7 +343,8 @@ internal sealed record SignalOnlyJournalView(int FormatVersion, string StreamId,
     SignalOnlyDeliveryReceiptView[] OutputReceipts, int PendingOutputCount,
     SignalOnlyExitScenarioView[] ExitScenarios, SignalOnlyExitStatistics[] ExitStatistics,
     SignalJournalMarketState? CurrentMarketState, SignalJournalChartReference[] LatestCharts,
-    IReadOnlyDictionary<string, int> DiagnosticCounts, string? ExperimentLabel);
+    IReadOnlyDictionary<string, int> DiagnosticCounts, string? ExperimentLabel,
+    SignalOnlyEntryStatistics[] EntryStatistics);
 
 internal sealed record SignalOnlyCheckpointView(long InputSequence,
     string InputEventId, string InputHash, string EventTime,
@@ -366,7 +399,9 @@ internal sealed record SignalOnlyScenarioEpisodeView(string SignalId, string Sta
 internal sealed record SignalOnlyDiagnosticView(string DiagnosticId, string Code,
     string InputEventId, string InputHash, string[] ReasonCodes,
     BoberResearchPoint? BoberFeatures, BoberExitResearchPoint? BoberExitFeatures,
-    SignalJournalChartReference[]? SavedCharts);
+    SignalJournalChartReference[]? SavedCharts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    SignalOnlyEntryEvaluationView[]? EntryEvaluations);
 
 internal sealed record SignalOnlyScenarioEventView(string EventId, string Kind,
     string SignalId, string? RelatedSignalId, string? EpisodeAlertEventId,
@@ -387,3 +422,10 @@ internal sealed record SignalOnlyExitStatistics(string Family, string Timeframe,
     int Expired, int Rejected, int Censored, decimal? MeanGrossPercent,
     decimal? MeanNetBasePercent, decimal? MeanNetElevatedPercent,
     decimal? MeanNetStressPercent);
+
+internal sealed record SignalOnlyEntryEvaluationView(string Family, string Direction, string Status,
+    string? SignalId, bool IsRecovery, SignalEntryStage[] Stages, SignalMultiLaneInput? DiagnosticContext);
+
+internal sealed record SignalOnlyEntryStatistics(string Family, string Timeframe, bool IsRecovery,
+    int ClosedBars, int DirectionalEvaluations, int ConfirmedOpportunities, int NoSetup, int Pending,
+    int Rejected, int Unknown, int RecoverySuppressed, IReadOnlyDictionary<string, int> ReasonCounts);

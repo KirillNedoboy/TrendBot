@@ -117,7 +117,7 @@ internal static class SignalOnlyExitScenarioProjector
         SignalScenarioInput input, SignalScenarioPolicySet policies,
         IReadOnlyList<ScreenerBar> bars,
         IReadOnlyList<BoberExitResearchPoint> exitFeatures,
-        IReadOnlyDictionary<string, SignalJournalSignal> signals)
+        IReadOnlyDictionary<string, SignalJournalSignal> signals, Action<string>? onSignal = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -161,6 +161,7 @@ internal static class SignalOnlyExitScenarioProjector
             if (bars[^1].CloseTime.Value <= before.CreatedAt.Value
                 || StringComparer.Ordinal.Equals(before.SourceEventId, bars[^1].Bar.EventId))
                 continue;
+            onSignal?.Invoke(before.SignalId);
 
             ExitPolicy policy = PoliciesFor(signal).SingleOrDefault(item =>
                 item.Key == before.PolicyKey && item.Version == before.PolicyVersion)

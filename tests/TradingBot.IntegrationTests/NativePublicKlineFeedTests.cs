@@ -2053,7 +2053,7 @@ public sealed partial class NativePublicKlineFeedTests
         DateTimeOffset? contextHistoryStart = null, int channelCenterPeriodBars = 1,
         string priceContextVersion = PriceContextFeatureCalculator.CurrentAlgorithmVersion,
         string setupTimeframe = "15m", string contextTimeframe = "1h",
-        PriceContextAtrMode atrMode = PriceContextAtrMode.Sma)
+        PriceContextAtrMode atrMode = PriceContextAtrMode.Sma, int atrPeriodBars = 1)
     {
         PublicSignalTimeframeConfiguration Timeframe(string timeframe, int seedBars,
             int warmupBars, DateTimeOffset? historyStart = null) => new(timeframe,
@@ -2066,14 +2066,14 @@ public sealed partial class NativePublicKlineFeedTests
             priceContextVersion: priceContextVersion,
             featureQualityVersion: FeatureQualityEvaluation.CurrentAlgorithmVersion,
             setupFamilyVersion: "lane-a-v1", pivotLeftBars: 1, pivotRightBars: 1,
-            atrPeriodBars: 1, atrMode: atrMode,
+            atrPeriodBars: atrPeriodBars, atrMode: atrMode,
             atrValueUnit: PublicSignalValueUnit.Price,
             channelCenterKind: PriceContextChannelCenterKind.Ema,
             channelCenterPeriodBars: channelCenterPeriodBars,
             hlc3SmoothingKind: PriceContextMovingAverageKind.Ema,
             channelCenterValueUnit: PublicSignalValueUnit.Price,
             channelWidthKind: PriceContextChannelWidthKind.Atr,
-            channelWidthPeriodBars: 1, channelWidthMultiplier: 1m,
+            channelWidthPeriodBars: atrPeriodBars, channelWidthMultiplier: 1m,
             channelWidthValueUnit: PublicSignalValueUnit.Price,
             channelWidthMultiplierUnit: PublicSignalMultiplierUnit.Dimensionless,
             levelBufferMultiplier: 1m,
