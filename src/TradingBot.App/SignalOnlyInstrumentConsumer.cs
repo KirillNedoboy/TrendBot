@@ -515,6 +515,9 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         ImmutableValueList<BoberResearchPoint> features = _experimentalFeatures!;
         ImmutableValueList<BoberExitResearchPoint> exitFeatures = _experimentalExitFeatures!;
         long stableSequence = NextStableSequence(intakeSequence);
+        bool adjustedForClose = availabilityTime.Value < eventTime.Value;
+        if (adjustedForClose)
+            availabilityTime = eventTime;
         if (_currentState.Checkpoint is { } checkpoint
             && availabilityTime.Value < checkpoint.AvailabilityTime.Value)
             availabilityTime = checkpoint.AvailabilityTime;
@@ -527,7 +530,9 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         SignalJournalChartReference[] charts = SaveChangedSignalCharts(snapshot, events, evaluation);
         SignalJournalDiagnostic diagnostic = SignalJournalDiagnostic.Create(
             _streamId, eventId, inputHash, "experimental-market-state",
-            ["experimental-diagnostics-only", "signal-admission-unchanged"],
+            adjustedForClose
+                ? ["experimental-diagnostics-only", "signal-admission-unchanged", "causal-close-effective-availability"]
+                : ["experimental-diagnostics-only", "signal-admission-unchanged"],
             features.Count == 0 ? null : features[^1],
             exitFeatures.Count == 0 ? null : exitFeatures[^1], charts,
             _experimentalCurrentMarketState);

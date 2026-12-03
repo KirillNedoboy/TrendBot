@@ -118,6 +118,41 @@ public sealed partial class NativePublicKlineFeedTests
     }
 
     [Theory]
+    [InlineData("30m", 30, false)]
+    [InlineData("30m", 30, true)]
+    [InlineData("1h", 60, false)]
+    [InlineData("1h", 60, true)]
+    public async Task EarlyLocalReceiveClockCannotQuarantineIndependentExperimentalExits(string timeframe, int minutes, bool shortSide)
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync(timeframe, minutes, shortSide);
+        await fixture.AcceptAsync(145, 100m, shortSide ? 101m : 104m,
+            shortSide ? 79m : 98m, shortSide ? 90m : 101m, 30m);
+        SignalJournalSnapshot entry = fixture.Journal.Read(fixture.StreamId);
+        string signalId = Assert.Single(entry.Signals).Signal.Identity.SignalId;
+        await fixture.AcceptAsync(146, shortSide ? 90m : 101m, shortSide ? 101m : 103m,
+            shortSide ? 79m : 99m, shortSide ? 80m : 102m, 10m, TimeSpan.FromMilliseconds(-750));
+        SignalJournalSnapshot advanced = fixture.Journal.Read(fixture.StreamId);
+        Assert.All(advanced.ScenarioSnapshot!.ExitScenarioStates, item =>
+        {
+            Assert.Equal(signalId, item.Data.SignalId);
+            Assert.True(item.Data.AvailabilityTime.Value >= item.Data.UpdatedAt.Value);
+            Assert.Equal(shortSide ? 102m : 98m, item.Data.InitialStop);
+        });
+        Assert.Contains(advanced.ScenarioSnapshot.ExitScenarioStates, item => item.Data.State == SignalExitScenarioState.Active);
+        Assert.Contains(advanced.ScenarioSnapshot.ExitScenarioStates, item => item.Data.State == SignalExitScenarioState.Closed);
+        using JsonDocument raw = JsonDocument.Parse(fixture.Ledger.Read(fixture.StreamId).Receipts[^1].PayloadJson);
+        DateTimeOffset sourceAvailability = raw.RootElement.GetProperty("sourceMetadata").GetProperty("availabilityTime").GetProperty("value").GetDateTimeOffset();
+        Assert.Equal(HistoryStart.AddMinutes(147 * minutes).AddMilliseconds(-750), sourceAvailability);
+        string durable = CoreJsonSerializer.Serialize(advanced.ScenarioSnapshot);
+        fixture.Restart();
+        await fixture.AcceptAsync(146, shortSide ? 90m : 101m, shortSide ? 101m : 103m,
+            shortSide ? 79m : 99m, shortSide ? 80m : 102m, 10m, TimeSpan.FromMilliseconds(-750));
+        SignalJournalSnapshot recovered = fixture.Journal.Read(fixture.StreamId);
+        Assert.Equal(durable, CoreJsonSerializer.Serialize(recovered.ScenarioSnapshot));
+        Assert.Single(recovered.Outbox, item => item.ScenarioEvent.Kind == SignalScenarioEventKind.AlertCreated);
+    }
+
+    [Theory]
     [InlineData("1h", 5)]
     [InlineData("30m", 3)]
     public async Task ExperimentalStopRetainsOpenScenariosAndRejectsFutureBoberEvidence(string timeframe, int policyCount)
@@ -333,9 +368,10 @@ public sealed partial class NativePublicKlineFeedTests
             CreateScenarioPolicies(), Feed, Ledger, Journal, _lanes, _research, _levels,
             donchianFlowPolicy: new DonchianFlowSignalPolicy(0.000001m, 13, 89),
             experimentalExitSetVersion: SignalOnlyExitScenarioProjector.Version, chartDirectory: ChartDirectory);
-        public async Task AcceptAsync(int index, decimal open, decimal high, decimal low, decimal close, decimal volume) =>
+        public async Task AcceptAsync(int index, decimal open, decimal high, decimal low, decimal close, decimal volume,
+            TimeSpan? receiveOffset = null) =>
             await Consumer.ProcessAsync(CreateEnvelope(Candle(index, open, high, low, close, volume),
-                HistoryStart.AddMinutes((index + 1) * _minutes).AddSeconds(2)), TestContext.Current.CancellationToken);
+                HistoryStart.AddMinutes((index + 1) * _minutes) + (receiveOffset ?? TimeSpan.FromSeconds(2))), TestContext.Current.CancellationToken);
         public void Restart()
         {
             Consumer.Dispose();
