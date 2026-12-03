@@ -13,7 +13,8 @@ $relativeFiles = @(
     'docs/PROJECT_SPEC.md', 'docs/EXECUTION_PLAN.md', 'docs/TASKS.md',
     'docs/sources/FINAL_TECH_SPEC.md', 'docs/decisions/README.md',
     'docs/decisions/ADR-011-data-quality-observability.md',
-    'docs/decisions/ADR-012-promotion-gates.md'
+    'docs/decisions/ADR-012-promotion-gates.md',
+    'docs/decisions/ADR-013-local-analytical-desktop.md'
 )
 
 function New-Fixture([string]$name) {
@@ -138,6 +139,13 @@ try {
     [System.IO.File]::WriteAllText($ignorePath, $ignore,
         [System.Text.UTF8Encoding]::new($false))
     Invoke-Case 'CRLF .gitignore' $crlfIgnore $true ''
+
+    $missingDesktop = New-Fixture 'missing-desktop'
+    $solutionPath = Join-Path $missingDesktop 'TradingBot.slnx'
+    $solution = [IO.File]::ReadAllText($solutionPath).Replace('src/TradingBot.Desktop/TradingBot.Desktop.csproj',
+        'src/TradingBot.Unrelated/TradingBot.Unrelated.csproj')
+    [IO.File]::WriteAllText($solutionPath, $solution, [Text.UTF8Encoding]::new($false))
+    Invoke-Case 'required Desktop project' $missingDesktop $false 'Required domain/Desktop/test projects'
 
     $duplicate = New-Fixture 'duplicate-ids'
     $duplicateTasks = Join-Path $duplicate 'docs/TASKS.md'

@@ -1,0 +1,66 @@
+using TradingBot.Core;
+using TradingBot.Desktop.Models;
+using TradingBot.Desktop.Services;
+using TradingBot.Infrastructure;
+
+namespace TradingBot.Desktop.Tests;
+
+internal static class DesktopFixtures
+{
+    public static DateTimeOffset Origin { get; } = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    public static DesktopSelection Selection(string symbol = "BTCUSDT", string timeframe = "30m", DesktopScope scope = DesktopScope.Experiment) => new(symbol, timeframe, scope);
+    public static DesktopFrame Frame(DesktopSelection? selection = null)
+    {
+        DesktopSelection selected = selection ?? Selection();
+        SignalJournalSnapshot snapshot = new(null, null, new([]), new([]), new([]), new([]));
+        DesktopCandle[] candles = Enumerable.Range(0, 20).Select(i => new DesktopCandle("bar:" + i,
+            Origin + selected.Interval * i, Origin + selected.Interval * (i + 1), 100 + i, 103 + i, 98 + i, 101 + i,
+            1000 + i, Origin + selected.Interval * (i + 1), i + 1)).ToArray();
+        return new(selected, new string('a', 64), SignalOnlyJournalRenderer.CreateView(selected.StreamId, snapshot),
+            snapshot, candles, candles.Select(c => new SavedOverlayPoint(c.EventId, c.ClosedAt, null, null, [])).ToArray(), null);
+    }
+
+    public static SignalExitScenarioData Scenario(string key, bool closed)
+    {
+        string signal = new('b', 64);
+        UtcTimestamp created = new(Origin);
+        UtcTimestamp updated = new(Origin.AddHours(1));
+        return new(SignalExitScenarioData.ComputeScenarioId(signal, key, "frozen-v1"), signal, key, "frozen-v1",
+            Direction.Long, closed ? SignalExitScenarioState.Closed : SignalExitScenarioState.Active,
+            created, updated, updated, 2, "bar:1", 90m, 95m, key == "fixed-target" ? 120m : null,
+            100m, created, closed ? updated : null, closed ? 20m : null, closed ? 19m : null,
+            closed ? 18m : null, closed ? 17m : null, -2m, 20m, closed ? 1m : null,
+            closed ? "ModeledClosed" : "ObservedOpen", closed ? "target-touched" : null);
+    }
+}
+
+internal sealed class TestClock(DateTimeOffset now) : TimeProvider
+{
+    private DateTimeOffset _now = now;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan span) => _now += span;
+}
+
+internal sealed class TestReader(Func<DesktopSelection, CancellationToken, Task<DesktopFrame>>? read = null) : ISavedStateReader
+{
+    private readonly Dictionary<DesktopSelection, DesktopFrame> _frames = [];
+    public bool Unavailable { get; set; }
+    public Task<DesktopFrame> ReadAsync(DesktopSelection selection, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Unavailable) throw new FileNotFoundException("Isolated missing journal fixture.");
+        if (read is not null) return read(selection, cancellationToken);
+        if (!_frames.TryGetValue(selection, out DesktopFrame? frame)) _frames[selection] = frame = DesktopFixtures.Frame(selection);
+        return Task.FromResult(frame);
+    }
+}
+
+internal sealed class TestRuntime : IRuntimeControl
+{
+    public RuntimeStatus Status { get; set; } = new("Running", 1128, MatchingProcessCount: 1);
+    public int Starts { get; private set; }
+    public int Stops { get; private set; }
+    public Task<RuntimeStatus> StatusAsync(DesktopScope scope, CancellationToken cancellationToken) => Task.FromResult(Status);
+    public Task<RuntimeStatus> StartAsync(DesktopScope scope, CancellationToken cancellationToken) { Starts++; return Task.FromResult(Status); }
+    public Task<RuntimeStatus> StopAsync(DesktopScope scope, CancellationToken cancellationToken) { Stops++; return Task.FromResult(new RuntimeStatus("Stopping", 1, MatchingProcessCount: 1)); }
+}

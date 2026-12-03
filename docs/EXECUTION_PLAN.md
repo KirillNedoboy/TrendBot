@@ -947,6 +947,18 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
 - P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither
   source terms nor filters/exits/publication, and cannot activate Demo/live.
 
+### P15-M07 — Local analytical Desktop
+
+- `P15-M07-T001`: build a separate .NET 10 Avalonia/MVVM terminal using existing
+  read-only SQLite/snapshot/evidence/lifecycle projections. Select a free
+  interactive chart library with verified license and measured rendering.
+  Deliver instruments/TF, candle overlays, indicator panels, entry diagnostics,
+  independent exit statistics, signals/scenarios/events and safe launcher controls.
+  The current PID 1128 experiment remains read-only; verify mutations only in
+  an isolated local workspace without mandatory Telegram or exchange credentials.
+  Acceptance includes refresh/switch/unavailable-state tests, real native
+  screenshots, resource evidence, a shortcut and a local-only commit.
+
 ## Phase 16 — Paper/Test Environment
 
 ### P16-M01 — Local paper simulation

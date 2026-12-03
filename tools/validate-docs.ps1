@@ -27,7 +27,8 @@ $required = @(
     'docs/PROJECT_SPEC.md', 'docs/EXECUTION_PLAN.md', 'docs/TASKS.md',
     'docs/sources/FINAL_TECH_SPEC.md', 'docs/decisions/README.md',
     'docs/decisions/ADR-011-data-quality-observability.md',
-    'docs/decisions/ADR-012-promotion-gates.md'
+    'docs/decisions/ADR-012-promotion-gates.md',
+    'docs/decisions/ADR-013-local-analytical-desktop.md'
 )
 foreach ($relative in $required) { Require-File $relative }
 
@@ -251,13 +252,15 @@ if ($packageProps -notmatch '<ManagePackageVersionsCentrally>true</ManagePackage
 $solution = Get-Content -LiteralPath (Join-Path $repo 'TradingBot.slnx') -Raw
 $productionProjects = [regex]::Matches($solution, '(?m)^\s*<Project Path="src/[^/]+/[^/]+\.csproj"')
 $testProjects = [regex]::Matches($solution, '(?m)^\s*<Project Path="tests/[^/]+/[^/]+\.csproj"')
-if ($productionProjects.Count -ne 5 -or $testProjects.Count -ne 5) {
+if ($productionProjects.Count -ne 6 -or $testProjects.Count -ne 6) {
     throw "Required project graph mismatch: production=$($productionProjects.Count); tests=$($testProjects.Count)."
 }
 if ($solution -notmatch 'TradingBot\.Exchange\.Binance' -or
     $solution -notmatch 'TradingBot\.IntegrationTests' -or
-    $solution -notmatch 'TradingBot\.Replay\.Tests') {
-    throw 'Required exchange/integration/replay projects are missing from the solution.'
+    $solution -notmatch 'TradingBot\.Replay\.Tests' -or
+    $solution -notmatch 'src/TradingBot\.Desktop/TradingBot\.Desktop\.csproj' -or
+    $solution -notmatch 'tests/TradingBot\.Desktop\.Tests/TradingBot\.Desktop\.Tests\.csproj') {
+    throw 'Required domain/Desktop/test projects are missing from the solution.'
 }
 
 $gitIgnore = Get-Content -LiteralPath (Join-Path $repo '.gitignore') -Raw

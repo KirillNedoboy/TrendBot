@@ -1,3 +1,62 @@
+## Desktop MVP — 2026-12-03
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  `P15-M07-T001` delivers a running .NET 10 Avalonia/MVVM terminal. The
+  **TrendBot Desktop.lnk** shortcut was installed and actually launched.
+  Published application: `artifacts/trendbot-desktop-app/TradingBot.Desktop.exe`.
+  From this repository: `pwsh -NoProfile -File tools/trendbot-desktop.ps1`.
+  The existing **TrendBot Local.lnk** remains unchanged.
+- The default attachment is read-only. Protected **PID 1128** still has creation
+  **2026-12-03 08:36:24.580744 UTC**, deadline **2026-12-05 08:36:24.579 UTC**,
+  one matching process and no stop request. Its launch receipt and pinned
+  binaries predate Desktop work; the frozen configuration still matches the
+  original archived source configuration. Closing and reopening Desktop did
+  not stop or restart it. No hot publish, credential read, VPS access or push.
+- The dark terminal shows all five instruments, 30m/1h with 1h/4h HTF, saved
+  structure/regime and staged admission reasons, candles, volume, Donchian,
+  KEMAD, confirmed Pivot SuperTrend, saved signal levels/events, OBV/HMA, DI
+  and ATR/MTR. Layers change presentation only. Mouse zoom/pan, synchronized
+  crosshair, instrument/TF switching, independent scenario/statistics tabs and
+  the committed event journal were exercised in the actual Windows window.
+- Existing read-only SQLite contracts and the unchanged shared
+  `SignalOnlyJournalRenderer` projection supply the data. Desktop does not run
+  indicators or strategies. The chart window contains 240 actual closed
+  candles per stream. At the inspected cut, saved numeric indicator coverage
+  was 37/240 for 30m and 19/240 for 1h; older missing numeric history remains
+  gaps/Unknown, not reconstructed from candles or SVGs. There were zero saved
+  signals/scenarios at this cut; the UI does not fabricate example trades.
+- Five-second background refresh was observed independently of candle time.
+  Current WebSocket connectivity remains Unknown: a saved observation is not
+  a heartbeat. Missing local state shows NotPrepared/Unknown without creating
+  files or showing another stream's OHLC. Manual zoom disables following;
+  obsolete selection results and queued cursor events cannot leak old prices.
+- Explicit **Локальный Signal-only** Start/Stop uses the existing launcher in
+  its own `artifacts/trendbot-desktop-local/` workspace, frozen configuration,
+  independent journals/receipt and public-only child environment. Telegram is
+  optional and disabled there; no plaintext credential storage is introduced.
+  Duplicate prevention, process identity and graceful stop were verified with
+  isolated process fixtures. Merely viewing that scope does not prepare/start
+  it; no second real analytical runtime was started during this acceptance.
+- Verification: locked restore, zero-warning Release build/publish, scoped
+  format verification, **23/23 Desktop tests**, **16/16 Windows launcher
+  fixtures**, existing three-profile credential/lock guards, documentation
+  validation and **12/12 documentation fixtures** passed. Native UI acceptance
+  covered all ten streams, automatic refresh, unavailable state, tabs,
+  layer controls, cursor, zoom/pan, shortcut launch and independent UI lifetime.
+- ScottPlot.Avalonia 5.1.59, Avalonia 12.2.1 and DataGrid 12.1.2 have verified
+  MIT metadata; notices ship with Desktop. On this six-logical-processor host:
+  ten-stream read 1238 ms; five-panel composition 35 ms; 1280x800 rendering
+  125 ms cold / 12 ms warm. A 10.023-second idle sample with refresh active
+  used 46.875 ms CPU (0.08% total host CPU), working set 256442368 bytes
+  (about 245 MiB). These are local bounded measurements, not a long-run claim.
+- Evidence and unmodified native screenshots:
+  `artifacts/desktop-mvp-acceptance/`, especially
+  `desktop-btc-30m-journal.png`, `desktop-xrp-1h-statistics.png`,
+  `desktop-local-runtime-unavailable.png`, `ui-ten-streams-final.json`,
+  `desktop-idle-resources.json` and `protected-runtime-integrity.json`.
+  ADR-013 records the read-only, library and process-control boundaries.
+  T009/T014, strategies, research results, OOS and execution gates are unchanged.
+
 ## T013 P0 recovery and fresh local experiment — 2026-12-03
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**

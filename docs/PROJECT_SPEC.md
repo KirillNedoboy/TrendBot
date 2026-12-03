@@ -33,6 +33,25 @@ deployment or persistent VPS process is authorized by this amendment.
 Representative data rights/coverage, full-regression evidence, long shadow
 acceptance and P15-M05-T009 remain separate unresolved gates.
 
+## Local analytical Desktop MVP amendment — 2026-12-03
+
+The user authorizes `TradingBot.Desktop`, a separate .NET 10 Avalonia/MVVM
+terminal over existing signal-only journals, native bars, saved indicators,
+snapshots and lifecycle projections. ScottPlot is a presentation dependency,
+not an analytical engine. The UI must not recalculate trading indicators or
+modify strategy parameters, admission, research results, execution or Demo.
+Expose missing/stale/Unknown evidence and independent alternative-exit economics.
+
+The active PID 1128 experiment is strictly read-only: do not stop, restart,
+republish into its runtime directory, change its configuration or mutate its
+journals. Start/stop acceptance uses an isolated local workspace and the existing
+launcher contracts; Telegram and private credentials are optional. Closing the
+Desktop stops only its readers. The user explicitly selects the current Sol
+model for this task; permanent roles/providers/authentication stay unchanged.
+Deliver a real Windows application, shortcut, interactive saved-market charts,
+automatic updates, tests, resource measurements, screenshots, documentation and
+a separate verified local commit. No push or untouched OOS access is authorized.
+
 ## P0 recovery of the interrupted local experiment
 
 The user authorizes saved-data crash reproduction, root-cause/regression fixes,

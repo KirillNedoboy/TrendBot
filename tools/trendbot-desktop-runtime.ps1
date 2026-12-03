@@ -1,0 +1,93 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Status', 'Start', 'Stop')][string]$Action = 'Status',
+    [ValidateSet('Experiment', 'Local')][string]$Mode = 'Experiment',
+    [string]$Repository = (Split-Path -Parent $PSScriptRoot)
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$Repository = [IO.Path]::GetFullPath($Repository)
+. (Join-Path $Repository 'tools/trendbot-local.ps1') -Action $Action
+
+function New-DesktopRuntimeWorkspace {
+    param([string]$Workspace)
+    $source = Get-TrendBotContext -Root $Repository
+    $config = Get-Content -LiteralPath (Join-Path $Repository 'signal-only.experimental-local.example.json') -Raw | ConvertFrom-Json
+    $relative = 'artifacts/trendbot-bober-experimental-local'
+    if ($config.inputLedgerPath -cne "$relative/native-bars.sqlite" -or
+        $config.signalJournalPath -cne "$relative/signal-journal.sqlite") {
+        throw 'Desktop requires the unchanged relative public-only state paths.'
+    }
+    $marker = Join-Path $Workspace 'desktop-workspace.json'
+    if ((Test-Path -LiteralPath $Workspace) -and -not (Test-Path -LiteralPath $marker) -and
+        @(Get-ChildItem -LiteralPath $Workspace -Force).Count -gt 0) {
+        throw 'The Desktop workspace contains unowned files; nothing was overwritten.'
+    }
+    [IO.Directory]::CreateDirectory($Workspace) | Out-Null
+    if ((Get-Item -LiteralPath $Workspace).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'Desktop workspace must not redirect to another directory.'
+    }
+    $directory = Join-Path $Workspace $relative
+    $runtime = Join-Path $directory 'runtime'
+    $tools = Join-Path $Workspace 'tools'
+    foreach ($path in @($directory, $runtime, $tools)) { [IO.Directory]::CreateDirectory($path) | Out-Null }
+    [IO.File]::WriteAllText($marker, '{"kind":"trendbot-desktop-isolated-public-workspace","execution":"none","telegram":false}')
+    Copy-Item -LiteralPath (Join-Path $Repository 'signal-only.experimental-local.example.json') -Destination $Workspace
+    foreach ($name in @('trendbot-local.ps1', 'run-research-profile.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $Repository "tools/$name") -Destination $tools
+    }
+    foreach ($file in @(Get-ChildItem -LiteralPath (Split-Path -Parent $source.App) -Force)) {
+        Copy-Item -LiteralPath $file.FullName -Destination $runtime -Recurse -Force
+    }
+    $receiptPath = Join-Path $directory 'launch.json'
+    if (Test-Path -LiteralPath $receiptPath) {
+        Copy-Item -LiteralPath $receiptPath -Destination (Join-Path $directory ('previous-launch-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '.json'))
+    }
+    $now = [DateTimeOffset]::UtcNow
+    $until = $now.AddHours(48).ToString('o')
+    $app = Join-Path $runtime 'TradingBot.App.dll'
+    $receipt = @{
+        kind = 'desktop-isolated-public-signal-only-launch'; execution = 'none'; telegram = $false
+        pid = 0; startUtc = $now.ToString('o'); deadlineUtc = $until
+        executable = $source.Dotnet; workingDirectory = $Workspace; stopFile = Join-Path $directory 'stop.request'
+        args = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json',
+            '--until', $until, '--stop-file', "$relative/stop.request")
+    }
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
+}
+
+try {
+    if (-not $IsWindows -or $PSVersionTable.PSVersion -lt [version]'7.5') { throw 'PowerShell 7.5+ on Windows is required.' }
+    if ($Mode -eq 'Experiment') {
+        if ($Action -ne 'Status') { throw 'The existing experiment is strictly read-only in Desktop.' }
+        Get-TrendBotState (Get-TrendBotContext -Root $Repository) | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
+    $workspace = Join-Path $Repository 'artifacts/trendbot-desktop-local'
+    $receipt = Join-Path $workspace 'artifacts/trendbot-bober-experimental-local/launch.json'
+    if ($Action -eq 'Status' -and -not (Test-Path -LiteralPath $receipt)) {
+        @{ State = 'NotPrepared'; Pid = $null; MatchingProcessCount = 0; Execution = 'none' } | ConvertTo-Json -Compress
+        exit 0
+    }
+    if ($Action -eq 'Stop') {
+        Stop-TrendBotLocal (Get-TrendBotContext -Root $workspace) | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
+    if ($Action -eq 'Status') {
+        Get-TrendBotState (Get-TrendBotContext -Root $workspace) | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
+    $guardPath = Join-Path $Repository 'artifacts/desktop-workspace-control.lock'
+    $guard = [IO.File]::Open($guardPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $existing = if (Test-Path -LiteralPath $receipt) { Get-TrendBotState (Get-TrendBotContext -Root $workspace) } else { $null }
+        if ($null -eq $existing -or $existing.State -eq 'Expired') { New-DesktopRuntimeWorkspace $workspace }
+        Start-TrendBotLocal (Get-TrendBotContext -Root $workspace) -Resume | ConvertTo-Json -Depth 4 -Compress
+    }
+    finally { $guard.Dispose() }
+}
+catch {
+    [Console]::Error.WriteLine("Desktop runtime action failed: $($_.Exception.Message)")
+    exit 1
+}

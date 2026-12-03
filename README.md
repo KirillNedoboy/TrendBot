@@ -6,6 +6,32 @@ profiles, commits signals locally, and can deliver them to Telegram. It does
 not place orders. The supplied profiles are exploratory: profitability and
 statistical validation are unknown.
 
+## Local analytical Desktop
+
+The .NET 10 Avalonia/MVVM terminal reads saved native candles, calculated
+indicators, staged entry reasons and independent exit scenarios. It never
+recalculates trading indicators or places orders. Its default attachment to the
+current 48-hour experiment is strictly read-only; Start/Stop are disabled there.
+The separate local mode reuses the existing launcher without requiring Telegram
+or private exchange credentials. Closing the window does not stop analytics.
+
+```powershell
+$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
+& $dotnet restore TradingBot.slnx --locked-mode
+& $dotnet publish src/TradingBot.Desktop/TradingBot.Desktop.csproj -c Release --no-restore -o artifacts/trendbot-desktop-app
+pwsh -NoProfile -File tools/trendbot-desktop.ps1 -Action InstallShortcut
+pwsh -NoProfile -File tools/trendbot-desktop.ps1
+```
+
+Use the **TrendBot Desktop** shortcut, choose an instrument and 30m/1h, then use
+the wheel to zoom, drag to pan, and hover for a synchronized crosshair. Visual
+layer switches cannot change admission. Missing historical saved indicators are
+gaps/Unknown, not recalculated curves. A process being Running does not prove a
+WebSocket heartbeat; freshness and observed-source time are shown separately.
+See [ADR-013](docs/decisions/ADR-013-local-analytical-desktop.md) and current
+acceptance evidence in [HANDOFF](HANDOFF.md). All results remain
+**EXPERIMENTAL — EDGE NOT CONFIRMED**.
+
 ## Start the public signal bot
 
 From the repository root in PowerShell, with the pinned .NET SDK installed:
@@ -205,6 +231,7 @@ src/TradingBot.Exchange.Binance  Binance public and private exchange boundaries
 src/TradingBot.Infrastructure    File-backed SQLite journals and persistence
 src/TradingBot.Backtesting       Replay and research reporting
 src/TradingBot.App               Public signal and other explicit application modes
+src/TradingBot.Desktop           Read-only Avalonia MVVM analytics and isolated launcher controls
 tools/TradingBot.DataTool        Data-tool entry point
 tests/*                           Unit and integration tests
 docs/                             Specification, plan, backlog, and decisions

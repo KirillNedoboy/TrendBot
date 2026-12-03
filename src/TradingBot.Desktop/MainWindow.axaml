@@ -1,0 +1,209 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" x:Class="TradingBot.Desktop.MainWindow"
+        Title="TrendBot Desktop — EXPERIMENTAL" Width="1740" Height="1000" MinWidth="1320" MinHeight="840"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="70,42,*,210,28" ColumnDefinitions="172,*,320">
+    <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
+      <Grid ColumnDefinitions="205,275,*,220" ColumnSpacing="16">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="TRENDBOT" FontSize="20" FontWeight="Bold" LetterSpacing="2" />
+          <TextBlock Text="DESKTOP / SIGNAL-ONLY" Classes="caption" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+          <TextBlock Text="ЛОКАЛЬНЫЙ ИСТОЧНИК" Classes="caption" />
+          <ComboBox Name="ScopePicker" ItemsSource="{Binding Scopes}" SelectedIndex="{Binding SelectedScope, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}" HorizontalAlignment="Stretch" MinHeight="30" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding RuntimeText}" FontWeight="SemiBold" Foreground="#8EC4AE" />
+          <TextBlock Text="{Binding MarketFreshness}" FontSize="12" />
+          <TextBlock Text="{Binding ConnectionText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionText}" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
+          <Button Name="StartRuntimeButton" Content="Запуск" Command="{Binding StartCommand}" ToolTip.Tip="Запуск/продолжение только отдельной локальной сессии. Защищённый эксперимент не изменяется." />
+          <Button Name="StopRuntimeButton" Content="Стоп" Command="{Binding StopCommand}" ToolTip.Tip="Корректная остановка локальной сессии. Незавершённые сценарии сохраняются." />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Grid.Column="0" Background="#161B22" Padding="14,12,8,8"><TextBlock Text="ИНСТРУМЕНТЫ" Classes="caption" /></Border>
+    <Border Grid.Row="1" Grid.Column="1" Background="#161B22" Padding="12,4">
+      <Grid ColumnDefinitions="*,90,90,90,94" ColumnSpacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ChartTitle}" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding LatestPrice}" Foreground="#C8D1DD" FontFamily="Consolas" FontSize="15" />
+        </StackPanel>
+        <ComboBox Name="TimeframePicker" Grid.Column="1" ItemsSource="{Binding Timeframes}" SelectedItem="{Binding SelectedTimeframe, Mode=TwoWay}" MinHeight="30" />
+        <Button Grid.Column="2" Content="Обзор" Command="{Binding FitCommand}" ToolTip.Tip="Показать весь сохранённый диапазон" />
+        <Button Grid.Column="3" Content="Обновить" Command="{Binding RefreshCommand}" />
+        <CheckBox Grid.Column="4" Content="Следить" IsChecked="{Binding FollowLatest, Mode=TwoWay}" ToolTip.Tip="Следовать новым закрытым свечам. Масштабирование мышью отключает слежение." />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.Column="2" Background="#161B22" Padding="14,12,8,8"><TextBlock Text="ФАКТЫ / JOURNAL" Classes="caption" /></Border>
+
+    <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" Padding="6,6,6,12">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="8,16,6,0" Spacing="12">
+          <TextBlock Text="{Binding ModeNote}" TextWrapping="Wrap" FontSize="12" Foreground="#D3AA68" />
+          <TextBlock Text="EXPERIMENTAL&#10;EDGE NOT CONFIRMED" Foreground="#DC9C82" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="Окно можно закрыть. Аналитика продолжит работу независимо от Desktop." Classes="caption" TextWrapping="Wrap" />
+          <TextBlock Text="Нет ордеров. Нет Demo. Telegram и приватные биржевые credentials не требуются." Classes="caption" TextWrapping="Wrap" />
+        </StackPanel>
+        <ListBox Name="InstrumentList" ItemsSource="{Binding Instruments}" SelectedItem="{Binding SelectedInstrument, Mode=TwoWay}" Background="Transparent" BorderThickness="0">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="4,8" Spacing="3">
+                <TextBlock Text="{Binding Symbol}" FontSize="15" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Price}" FontFamily="Consolas" Foreground="#BAC5D2" />
+                <TextBlock Text="{Binding ClosedAt}" Classes="caption" FontSize="10" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Border Grid.Row="2" Grid.Column="1" Background="#10161D" BorderBrush="#2A323D" BorderThickness="0,0,1,1">
+      <Grid RowDefinitions="Auto,Auto,*,25">
+        <ItemsControl ItemsSource="{Binding Layers}" Margin="10,3">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="{Binding Role}" Margin="0,0,12,0" /></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Grid.Row="1" IsVisible="{Binding HasError}" Background="#38272A" Padding="10,6">
+          <TextBlock Text="{Binding Error}" Foreground="#F0B6B8" TextWrapping="Wrap" />
+        </Border>
+        <charts:TerminalChartControl Name="MarketChart" Grid.Row="2" Frame="{Binding CurrentFrame}" Layers="{Binding Layers}"
+            FocusedSignalId="{Binding FocusedSignalId}" Revision="{Binding ChartRevision}" FitRevision="{Binding FitRevision}"
+            FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
+        <TextBlock Grid.Row="3" Text="{Binding CursorText}" FontFamily="Consolas" FontSize="11" Margin="10,3" Foreground="#B2BECC" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Grid.Column="2" Background="#161B22" BorderBrush="#2A323D" BorderThickness="0,0,0,1">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="14,10" Spacing="13">
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+            <TextBlock Text="СТРУКТУРА" Classes="caption" /><TextBlock Grid.Column="1" Text="HTF" Classes="caption" />
+            <TextBlock Grid.Row="1" Text="{Binding StructureText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HtfText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          </Grid>
+          <StackPanel Spacing="4">
+            <TextBlock Text="РЕЖИМ · ДИАГНОСТИКА" Classes="caption" />
+            <TextBlock Text="{Binding RegimeText}" Foreground="#D3AA68" />
+            <TextBlock Text="{Binding RegimeReason}" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+          <Expander Header="Сохранённые уровни">
+            <TextBlock Text="{Binding LevelsText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+          </Expander>
+          <Border Height="1" Background="#303945" />
+          <StackPanel Spacing="4">
+            <TextBlock Text="УСЛОВИЯ СТРАТЕГИЙ" Classes="heading" />
+            <TextBlock Text="{Binding AdmissionText}" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Attempts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="#11171E" BorderBrush="#303945" BorderThickness="1" Padding="10" Margin="0,0,0,8" CornerRadius="3">
+                  <StackPanel Spacing="5">
+                    <TextBlock Text="{Binding Family}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="{Binding Direction}" /><TextBlock Text="{Binding Status}" Foreground="#D3AA68" /></StackPanel>
+                    <ItemsControl ItemsSource="{Binding Stages}">
+                      <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,3" Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Stage}" FontSize="11" /><TextBlock Text="{Binding State}" FontSize="11" Foreground="#9BA8B8" /></StackPanel>
+                        <TextBlock Text="{Binding Reasons}" FontSize="10" Foreground="#96A3B4" TextWrapping="Wrap" />
+                      </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Spacing="5">
+            <TextBlock Text="BOBER · СОХРАНЁННЫЕ ЗНАЧЕНИЯ" Classes="caption" />
+            <TextBlock Text="{Binding FeatureText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+            <TextBlock Text="KEMAD, MTR, ATR/MTR — только диагностика. OBV+DI и Pivot ST — альтернативные выходы, не дополнительные фильтры входа." Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+          <Expander Header="CVD / Lane B/C · контекст">
+            <TextBox Text="{Binding AuxiliaryContext}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="10" MinHeight="80" MaxHeight="250" />
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <TabControl Name="JournalTabs" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Background="#13181F">
+      <TabItem Header="Сигналы">
+        <Grid RowDefinitions="24,*">
+          <TextBlock Text="Одна возможность = один Signal ID. Уровни — сохранённые модельные ориентиры, не исполнения." Classes="caption" Margin="12,4" />
+          <DataGrid Grid.Row="1" ItemsSource="{Binding Signals}" SelectedItem="{Binding SelectedSignal, Mode=TwoWay}" AutoGenerateColumns="False" CanUserResizeColumns="True">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="UTC" Binding="{Binding Time}" Width="120" /><DataGridTextColumn Header="Стратегия" Binding="{Binding Family}" Width="180" />
+              <DataGridTextColumn Header="Напр." Binding="{Binding Direction}" Width="80" /><DataGridTextColumn Header="Entry" Binding="{Binding Entry}" Width="100" />
+              <DataGridTextColumn Header="Initial SL" Binding="{Binding Stop}" Width="100" /><DataGridTextColumn Header="TP" Binding="{Binding Target}" Width="100" />
+              <DataGridTextColumn Header="Состояние" Binding="{Binding State}" Width="140" /><DataGridTextColumn Header="Signal ID" Binding="{Binding SignalId}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Активные сценарии">
+        <Grid RowDefinitions="30,*">
+          <Grid ColumnDefinitions="*,Auto" Margin="12,2">
+            <TextBlock Text="Независимые альтернативы одного входа. Модельные исходы, не исполнения." Classes="caption" VerticalAlignment="Center" />
+            <CheckBox Grid.Column="1" Content="Включая завершённые" IsChecked="{Binding ShowCompletedScenarios, Mode=TwoWay}" />
+          </Grid>
+          <DataGrid Grid.Row="1" ItemsSource="{Binding VisibleExits}" AutoGenerateColumns="False" CanUserResizeColumns="True">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Exit policy" Binding="{Binding Policy}" Width="160" /><DataGridTextColumn Header="Состояние" Binding="{Binding State}" Width="90" />
+              <DataGridTextColumn Header="Initial SL" Binding="{Binding InitialStop}" Width="95" /><DataGridTextColumn Header="Текущий SL" Binding="{Binding CurrentStop}" Width="95" />
+              <DataGridTextColumn Header="Target" Binding="{Binding Target}" Width="95" /><DataGridTextColumn Header="Gross" Binding="{Binding Gross}" Width="90" />
+              <DataGridTextColumn Header="Net Base" Binding="{Binding NetBase}" Width="90" /><DataGridTextColumn Header="Elevated" Binding="{Binding NetElevated}" Width="90" />
+              <DataGridTextColumn Header="Stress" Binding="{Binding NetStress}" Width="90" /><DataGridTextColumn Header="MAE %" Binding="{Binding Adverse}" Width="85" />
+              <DataGridTextColumn Header="MFE %" Binding="{Binding Favorable}" Width="85" /><DataGridTextColumn Header="Длительность" Binding="{Binding Duration}" Width="110" />
+              <DataGridTextColumn Header="Причина / outcome" Binding="{Binding Reason}" Width="240" /><DataGridTextColumn Header="Signal ID" Binding="{Binding SignalId}" Width="300" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Статистика">
+        <TabControl TabStripPlacement="Left">
+          <TabItem Header="Допуск">
+            <DataGrid ItemsSource="{Binding EntryStatistics}" AutoGenerateColumns="False" CanUserResizeColumns="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Стратегия" Binding="{Binding Family}" Width="190" /><DataGridTextColumn Header="Режим" Binding="{Binding Mode}" Width="90" />
+                <DataGridTextColumn Header="Свечей" Binding="{Binding Bars}" Width="80" /><DataGridTextColumn Header="Оценок" Binding="{Binding Evaluations}" Width="80" />
+                <DataGridTextColumn Header="Confirmed" Binding="{Binding Confirmed}" Width="90" /><DataGridTextColumn Header="NoSetup" Binding="{Binding NoSetup}" Width="90" />
+                <DataGridTextColumn Header="Pending" Binding="{Binding Pending}" Width="80" /><DataGridTextColumn Header="Rejected" Binding="{Binding Rejected}" Width="80" />
+                <DataGridTextColumn Header="Unknown" Binding="{Binding Unknown}" Width="90" /><DataGridTextColumn Header="Recovery suppressed" Binding="{Binding Suppressed}" Width="140" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </TabItem>
+          <TabItem Header="Выходы">
+            <Grid RowDefinitions="24,*">
+              <TextBlock Text="Modeled net Base/Elevated/Stress. Альтернативные результаты нельзя суммировать как независимые сделки." Classes="caption" Margin="8,4" />
+              <DataGrid Grid.Row="1" ItemsSource="{Binding Statistics}" AutoGenerateColumns="False" CanUserResizeColumns="True">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Стратегия" Binding="{Binding Family}" Width="160" /><DataGridTextColumn Header="Policy" Binding="{Binding Policy}" Width="150" />
+                  <DataGridTextColumn Header="Возможн." Binding="{Binding Opportunities}" Width="80" /><DataGridTextColumn Header="Active" Binding="{Binding Active}" Width="70" />
+                  <DataGridTextColumn Header="Завершено" Binding="{Binding Completed}" Width="90" /><DataGridTextColumn Header="Wins" Binding="{Binding Wins}" Width="60" /><DataGridTextColumn Header="Losses" Binding="{Binding Losses}" Width="65" />
+                  <DataGridTextColumn Header="Gross" Binding="{Binding Gross}" Width="90" /><DataGridTextColumn Header="Base" Binding="{Binding Base}" Width="90" /><DataGridTextColumn Header="Elevated" Binding="{Binding Elevated}" Width="90" /><DataGridTextColumn Header="Stress" Binding="{Binding Stress}" Width="90" /><DataGridTextColumn Header="Неопределённость" Binding="{Binding Unresolved}" Width="320" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Grid>
+          </TabItem>
+        </TabControl>
+      </TabItem>
+      <TabItem Header="Журнал событий">
+        <DataGrid ItemsSource="{Binding Events}" AutoGenerateColumns="False" CanUserResizeColumns="True">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="UTC" Binding="{Binding Time}" Width="125" /><DataGridTextColumn Header="Событие" Binding="{Binding Kind}" Width="200" />
+            <DataGridTextColumn Header="Причины / контекст" Binding="{Binding Detail}" Width="*" /><DataGridTextColumn Header="Signal / input ID" Binding="{Binding Identity}" Width="300" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="4" Grid.ColumnSpan="3" Background="#171C23" Padding="12,5">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+        <TextBlock Text="{Binding SnapshotText}" Classes="caption" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding RowCounts}" Classes="caption" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -5,6 +5,7 @@
     <Project Path="src/TradingBot.Infrastructure/TradingBot.Infrastructure.csproj" />
     <Project Path="src/TradingBot.Backtesting/TradingBot.Backtesting.csproj" />
     <Project Path="src/TradingBot.App/TradingBot.App.csproj" />
+    <Project Path="src/TradingBot.Desktop/TradingBot.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TradingBot.Core.Tests/TradingBot.Core.Tests.csproj" />
@@ -12,6 +13,7 @@
     <Project Path="tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj" />
     <Project Path="tests/TradingBot.IntegrationTests/TradingBot.IntegrationTests.csproj" />
     <Project Path="tests/TradingBot.Replay.Tests/TradingBot.Replay.Tests.csproj" />
+    <Project Path="tests/TradingBot.Desktop.Tests/TradingBot.Desktop.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/TradingBot.DataTool/TradingBot.DataTool.csproj" />

@@ -1,0 +1,103 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using ScottPlot.Avalonia;
+using TradingBot.Desktop.Models;
+using TradingBot.Desktop.ViewModels;
+
+namespace TradingBot.Desktop.Charts;
+
+public sealed class TerminalChartControl : UserControl, IDisposable
+{
+    public static readonly StyledProperty<DesktopFrame?> FrameProperty = AvaloniaProperty.Register<TerminalChartControl, DesktopFrame?>(nameof(Frame));
+    public static readonly StyledProperty<IReadOnlyList<LayerOption>?> LayersProperty = AvaloniaProperty.Register<TerminalChartControl, IReadOnlyList<LayerOption>?>(nameof(Layers));
+    public static readonly StyledProperty<string?> FocusedSignalIdProperty = AvaloniaProperty.Register<TerminalChartControl, string?>(nameof(FocusedSignalId));
+    public static readonly StyledProperty<int> RevisionProperty = AvaloniaProperty.Register<TerminalChartControl, int>(nameof(Revision));
+    public static readonly StyledProperty<int> FitRevisionProperty = AvaloniaProperty.Register<TerminalChartControl, int>(nameof(FitRevision));
+    public static readonly StyledProperty<bool> FollowLatestProperty = AvaloniaProperty.Register<TerminalChartControl, bool>(nameof(FollowLatest), true);
+    private readonly AvaPlot _plot = new() { Menu = null };
+    private readonly TerminalChartDocument _document;
+    private readonly TextBlock _empty;
+    private DesktopFrame? _renderedFrame;
+    private bool _queued;
+    private bool _disposed;
+    private int _lastFit;
+
+    static TerminalChartControl()
+    {
+        FrameProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        LayersProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        FocusedSignalIdProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        RevisionProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        FitRevisionProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        FollowLatestProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+    }
+
+    public TerminalChartControl()
+    {
+        _document = new(_plot.Plot);
+        _plot.Multiplot = _document.Multiplot;
+        _empty = new TextBlock
+        {
+            Text = "Нет сохранённых свечей для выбранного потока\nUnknown — фиктивные данные не используются",
+            Foreground = Brush.Parse("#97A2B1"), FontSize = 15, TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, IsHitTestVisible = false
+        };
+        Grid grid = new();
+        grid.Children.Add(_plot);
+        grid.Children.Add(_empty);
+        Content = grid;
+        _plot.PointerMoved += OnPointerMoved;
+        _plot.PointerExited += (_, _) => { _document.HideCrosshair(); _plot.Refresh(); };
+        _plot.AddHandler(PointerWheelChangedEvent, (_, _) => SetCurrentValue(FollowLatestProperty, false), RoutingStrategies.Tunnel, handledEventsToo: true);
+        _plot.AddHandler(PointerPressedEvent, (_, _) => SetCurrentValue(FollowLatestProperty, false), RoutingStrategies.Tunnel, handledEventsToo: true);
+        DetachedFromVisualTree += (_, _) => Dispose();
+    }
+
+    public event Action<string>? CursorChanged;
+    public DesktopFrame? Frame { get => GetValue(FrameProperty); set => SetValue(FrameProperty, value); }
+    public IReadOnlyList<LayerOption>? Layers { get => GetValue(LayersProperty); set => SetValue(LayersProperty, value); }
+    public string? FocusedSignalId { get => GetValue(FocusedSignalIdProperty); set => SetValue(FocusedSignalIdProperty, value); }
+    public int Revision { get => GetValue(RevisionProperty); set => SetValue(RevisionProperty, value); }
+    public int FitRevision { get => GetValue(FitRevisionProperty); set => SetValue(FitRevisionProperty, value); }
+    public bool FollowLatest { get => GetValue(FollowLatestProperty); set => SetValue(FollowLatestProperty, value); }
+
+    private void QueueUpdate()
+    {
+        if (_queued || _disposed) return;
+        _queued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _queued = false;
+            if (_disposed) return;
+            HashSet<string> layers = Layers?.Where(static l => l.Enabled).Select(static l => l.Key).ToHashSet(StringComparer.Ordinal) ?? [];
+            _document.Update(Frame, layers, FocusedSignalId, FollowLatest || FitRevision != _lastFit);
+            _renderedFrame = Frame;
+            _lastFit = FitRevision;
+            _empty.IsVisible = Frame is null || Frame.Candles.Count == 0;
+            _plot.Refresh();
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (Frame is null || !ReferenceEquals(Frame, _renderedFrame)) return;
+        Point point = e.GetPosition(_plot);
+        string? text = _document.MoveCrosshair(new ScottPlot.Pixel((float)point.X, (float)point.Y));
+        if (text is null) return;
+        CursorChanged?.Invoke(text);
+        _plot.Refresh();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _document.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

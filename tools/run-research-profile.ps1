@@ -40,7 +40,9 @@ if ($Profile -eq 'experimental') {
         [Console]::Error.WriteLine('The experiment is running or its identity/lock is unresolved; no second instance was started.')
         exit 1
     }
-    if (-not $EnableTelegram) { throw 'The frozen experimental launch requires its existing Telegram outbox.' }
+    if ([bool]$EnableTelegram -ne $experiment.Receipt.telegram) {
+        throw 'Telegram delivery must match the existing isolated launch receipt.'
+    }
     if (-not $PSBoundParameters.ContainsKey('DotnetPath')) { $DotnetPath = $experiment.Dotnet }
     if ([string]::IsNullOrWhiteSpace($AppPath)) { $AppPath = $experiment.App }
     if ([IO.Path]::GetFullPath($AppPath) -ine $experiment.App -or

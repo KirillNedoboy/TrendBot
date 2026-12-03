@@ -16,5 +16,6 @@
 | ADR-010 | Fail-closed policy and explicit real-money activation gate |
 | ADR-011 | Bounded research capture and data-quality observability |
 | ADR-012 | Frozen out-of-sample and predeclared promotion gates |
+| ADR-013 | Read-only Avalonia/MVVM Desktop, MIT ScottPlot charts and isolated launcher controls |
 
 The canonical decisions make the source amendments explicit in working documents. Unknown parameters, missing external sources, and remote GitHub CI status remain unresolved until their own evidence exists.

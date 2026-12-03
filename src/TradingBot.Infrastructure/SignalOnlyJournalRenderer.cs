@@ -3,11 +3,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TradingBot.Core;
-using TradingBot.Infrastructure;
 
-namespace TradingBot.App;
+namespace TradingBot.Infrastructure;
 
-internal static class SignalOnlyJournalRenderer
+public static class SignalOnlyJournalRenderer
 {
     private static readonly string[] ConfigurationUnavailableReasons =
         ["public-configuration-unavailable"];
@@ -144,7 +143,7 @@ internal static class SignalOnlyJournalRenderer
             publishedAt = (string?)null
         }, JsonOptions);
 
-    private static SignalOnlyJournalView CreateView(string streamId,
+    public static SignalOnlyJournalView CreateView(string streamId,
         SignalJournalSnapshot snapshot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
@@ -336,7 +335,7 @@ internal static class SignalOnlyJournalRenderer
         timestamp.Value.ToString("O", CultureInfo.InvariantCulture);
 }
 
-internal sealed record SignalOnlyJournalView(int FormatVersion, string StreamId,
+public sealed record SignalOnlyJournalView(int FormatVersion, string StreamId,
     SignalOnlyCheckpointView? Checkpoint, SignalOnlySignalCard[] Signals,
     SignalOnlyDiagnosticView[] Diagnostics,
     SignalOnlyScenarioEventView[] ScenarioEvents,
@@ -346,12 +345,12 @@ internal sealed record SignalOnlyJournalView(int FormatVersion, string StreamId,
     IReadOnlyDictionary<string, int> DiagnosticCounts, string? ExperimentLabel,
     SignalOnlyEntryStatistics[] EntryStatistics);
 
-internal sealed record SignalOnlyCheckpointView(long InputSequence,
+public sealed record SignalOnlyCheckpointView(long InputSequence,
     string InputEventId, string InputHash, string EventTime,
     string AvailabilityTime, long StableSequence, string CommitHash,
     string ScenarioSnapshotHash);
 
-internal sealed record SignalOnlySignalCard(string SignalId, string RecordHash,
+public sealed record SignalOnlySignalCard(string SignalId, string RecordHash,
     string EvidenceHash, string Instrument, string Venue, string Direction,
     string Family, string SetupTimeframe, string ProfileVersion,
     string FamilyAlgorithmVersion, string AssessmentState, string EvidenceState,
@@ -369,53 +368,53 @@ internal sealed record SignalOnlySignalCard(string SignalId, string RecordHash,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     SignalMarketContext? MarketContext);
 
-internal sealed record SignalOnlyMultiLaneView(string AlgorithmVersion, string DecisionAt,
+public sealed record SignalOnlyMultiLaneView(string AlgorithmVersion, string DecisionAt,
     string LaneB, string LaneC, string[] Reasons);
 
-internal sealed record SignalOnlyIntervalView(string Timeframe, string OpenTime,
+public sealed record SignalOnlyIntervalView(string Timeframe, string OpenTime,
     string CloseTime);
 
-internal sealed record SignalOnlyCausalCutView(string AsOf, long MaxStableSequence);
+public sealed record SignalOnlyCausalCutView(string AsOf, long MaxStableSequence);
 
-internal sealed record SignalOnlyScenarioAnchorView(string EventId,
+public sealed record SignalOnlyScenarioAnchorView(string EventId,
     SignalOnlyInputReferenceView CausalInput);
 
-internal sealed record SignalOnlyReferenceView(string Kind, string SourceId,
+public sealed record SignalOnlyReferenceView(string Kind, string SourceId,
     string SourceVersion, string EventId, string ObservedAt, decimal Price);
 
-internal sealed record SignalOnlyPriceLevelsView(string State, string? FormulaVersion,
+public sealed record SignalOnlyPriceLevelsView(string State, string? FormulaVersion,
     string? PolicyVersion, int? AtrPeriodBars, decimal? Atr, decimal? StopLoss,
     decimal? TakeProfit1, decimal? TakeProfit2, string? UnknownReason);
 
-internal sealed record SignalOnlyInputReferenceView(string Role, string Timeframe,
+public sealed record SignalOnlyInputReferenceView(string Role, string Timeframe,
     string SourceId, string SourceVersion, string EventId, string PayloadHash,
     string EventTime, string AvailabilityTime, long StableSequence);
 
 
-internal sealed record SignalOnlyScenarioEpisodeView(string SignalId, string State,
+public sealed record SignalOnlyScenarioEpisodeView(string SignalId, string State,
     string AlertEventId, string CreatedAt, string ExpiresAt, string? TerminalAt,
     string? TerminalEventId);
 
-internal sealed record SignalOnlyDiagnosticView(string DiagnosticId, string Code,
+public sealed record SignalOnlyDiagnosticView(string DiagnosticId, string Code,
     string InputEventId, string InputHash, string[] ReasonCodes,
     BoberResearchPoint? BoberFeatures, BoberExitResearchPoint? BoberExitFeatures,
     SignalJournalChartReference[]? SavedCharts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     SignalOnlyEntryEvaluationView[]? EntryEvaluations);
 
-internal sealed record SignalOnlyScenarioEventView(string EventId, string Kind,
+public sealed record SignalOnlyScenarioEventView(string EventId, string Kind,
     string SignalId, string? RelatedSignalId, string? EpisodeAlertEventId,
     string? RelatedEpisodeAlertEventId, string CauseEventId, string EventTime,
     string AvailabilityTime, long StableSequence, string? EffectiveAt,
     string? ReasonCode);
 
-internal sealed record SignalOnlyDeliveryReceiptView(string ReceiptId,
+public sealed record SignalOnlyDeliveryReceiptView(string ReceiptId,
     string SignalId, string SignalRecordHash, string Channel, string Status,
     string OccurredAt);
 
-internal sealed record SignalOnlyExitScenarioView(string State, SignalExitScenarioData Data);
+public sealed record SignalOnlyExitScenarioView(string State, SignalExitScenarioData Data);
 
-internal sealed record SignalOnlyExitStatistics(string Family, string Timeframe,
+public sealed record SignalOnlyExitStatistics(string Family, string Timeframe,
     string PolicyKey, string PolicyVersion, int ConfirmedOpportunities,
     int DetectedClosedBarCandidates, IReadOnlyDictionary<string, int> RejectionReasonCounts, int Active,
     int Completed, int Profitable, int Losing, int Ambiguous, int Unknown,
@@ -423,9 +422,9 @@ internal sealed record SignalOnlyExitStatistics(string Family, string Timeframe,
     decimal? MeanNetBasePercent, decimal? MeanNetElevatedPercent,
     decimal? MeanNetStressPercent);
 
-internal sealed record SignalOnlyEntryEvaluationView(string Family, string Direction, string Status,
+public sealed record SignalOnlyEntryEvaluationView(string Family, string Direction, string Status,
     string? SignalId, bool IsRecovery, SignalEntryStage[] Stages, SignalMultiLaneInput? DiagnosticContext);
 
-internal sealed record SignalOnlyEntryStatistics(string Family, string Timeframe, bool IsRecovery,
+public sealed record SignalOnlyEntryStatistics(string Family, string Timeframe, bool IsRecovery,
     int ClosedBars, int DirectionalEvaluations, int ConfirmedOpportunities, int NoSetup, int Pending,
     int Rejected, int Unknown, int RecoverySuppressed, IReadOnlyDictionary<string, int> ReasonCounts);

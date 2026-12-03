@@ -16,10 +16,12 @@ function Get-TrendBotContext {
     $receipt = Get-Content -LiteralPath (Join-Path $directory 'launch.json') -Raw | ConvertFrom-Json -DateKind String
     $app = Join-Path $directory 'runtime/TradingBot.App.dll'
     $until = [DateTimeOffset]::Parse($receipt.deadlineUtc, [Globalization.CultureInfo]::InvariantCulture)
-    $arguments = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json',
-        '--telegram-state', "$relative/telegram-delivery.sqlite", '--until', $receipt.deadlineUtc,
-        '--stop-file', "$relative/stop.request")
-    if ($receipt.execution -ne 'none' -or $receipt.telegram -ne $true -or $until.Offset -ne [TimeSpan]::Zero -or
+    $arguments = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json')
+    if ($receipt.telegram -eq $true) {
+        $arguments += @('--telegram-state', "$relative/telegram-delivery.sqlite")
+    }
+    $arguments += @('--until', $receipt.deadlineUtc, '--stop-file', "$relative/stop.request")
+    if ($receipt.execution -ne 'none' -or $receipt.telegram -isnot [bool] -or $until.Offset -ne [TimeSpan]::Zero -or
         [IO.Path]::GetFullPath($receipt.workingDirectory) -ine $rootPath -or
         [string]::Join([char]0, $receipt.args) -cne [string]::Join([char]0, $arguments) -or
         [IO.Path]::GetFullPath($receipt.stopFile) -ine (Join-Path $directory 'stop.request')) {
@@ -210,15 +212,18 @@ function Start-TrendBotLocal {
             throw "Start refused: $($state.State). Original deadline and existing processes are preserved."
         }
         if ($state.StopRequested -and -not $Resume) { throw 'A stop request exists. Resume requires explicit confirmation.' }
-        $credentials = Read-TrendBotCredentials $Context
+        $credentials = if ($Context.Receipt.telegram) { Read-TrendBotCredentials $Context } else {
+            @{ TRADINGBOT_TELEGRAM_BOT_TOKEN = $null; TRADINGBOT_TELEGRAM_CHAT_ID = $null }
+        }
         try {
             $credentials.CREDENTIALS_DIRECTORY = $null
             $stamp = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')
             $stdout = Join-Path $Context.Directory "launcher-$stamp.stdout.log"
             $stderr = Join-Path $Context.Directory "launcher-$stamp.stderr.log"
             $runner = Join-Path $Context.Root 'tools/run-research-profile.ps1'
-            $workerArgs = @('-NoProfile', '-File', $runner, '-Profile', 'experimental', '-EnableTelegram',
+            $workerArgs = @('-NoProfile', '-File', $runner, '-Profile', 'experimental',
                 '-DotnetPath', $Context.Dotnet, '-AppPath', $Context.App, '-Until', $Context.Receipt.deadlineUtc)
+            if ($Context.Receipt.telegram) { $workerArgs += '-EnableTelegram' }
             if ($state.StopRequested) { Remove-Item -LiteralPath $Context.StopFile }
             $worker = Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory $Context.Root `
                 -ArgumentList @($workerArgs | ForEach-Object { '"' + $_ + '"' }) -Environment $credentials `
@@ -332,7 +337,7 @@ function Invoke-TrendBotAction {
             $state = Get-TrendBotState $Context
             $resume = $false
             if ($state.State -in @('Stopped', 'StoppedByRequest')) {
-                if (-not (Test-Path -LiteralPath (Join-Path $Context.PrivateDirectory 'telegram.dpapi.json'))) {
+                if ($Context.Receipt.telegram -and -not (Test-Path -LiteralPath (Join-Path $Context.PrivateDirectory 'telegram.dpapi.json'))) {
                     Set-TrendBotCredentialsInteractively $Context
                 }
                 if ($state.StopRequested) { $resume = (Read-Host 'Resume with the ORIGINAL deadline? [y/N]') -eq 'y' }

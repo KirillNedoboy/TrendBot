@@ -1,0 +1,38 @@
+TrendBot Desktop uses these free, open-source presentation libraries:
+
+ScottPlot / ScottPlot.Avalonia 5.1.59 - MIT
+https://github.com/ScottPlot/ScottPlot
+Copyright (c) 2018 Scott Harden / Harden Technologies, LLC
+
+Avalonia / Avalonia.Desktop / Avalonia.Themes.Fluent 12.2.1 and
+Avalonia.Controls.DataGrid 12.1.2 - MIT
+https://github.com/AvaloniaUI/Avalonia
+Copyright (c) 2013-2026 The AvaloniaUI Project
+
+MIT License (applies separately to the above copyright holders):
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Native rendering dependencies retain their own licenses in their upstream
+NuGet packages, including SkiaSharp (MIT, with third-party notices) and
+HarfBuzzSharp (MIT, with HarfBuzz third-party notices). The pinned package lock
+files identify the exact transitive dependency versions.
+
+Existing Bober research source remains MPL-2.0 in TradingBot.Core; Desktop
+reads its persisted outputs and does not contain a second implementation.

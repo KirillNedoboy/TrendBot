@@ -35,6 +35,26 @@ function Pass-Fixture {
     Write-Output "PASS $Name"
 }
 
+function Invoke-DesktopFixtureAction {
+    param([string]$Name)
+    $start = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', $bridge,
+        '-Repository', $fixtureRoot, '-Mode', 'Local', '-Action', $Name)) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $reply = $process.StandardOutput.ReadLineAsync()
+        Assert-Launcher ($reply.Wait(10000)) 'Desktop did not publish its response frame.'
+        Assert-Launcher ($process.WaitForExit(3000)) 'Desktop controller did not exit independently of the worker.'
+        Assert-Launcher ($process.ExitCode -eq 0) 'Desktop controller failed.'
+        return $reply.Result | ConvertFrom-Json
+    }
+    finally { $process.Dispose() }
+}
+
 try {
     $env:LOCALAPPDATA = Join-Path $fixtureRoot 'private'
     $env:CREDENTIALS_DIRECTORY = 'synthetic-parent-value-must-not-reach-child'
@@ -56,9 +76,13 @@ using System.IO;
 using System.Threading;
 var options = new Dictionary<string, string>();
 for (int i = 1; i < args.Length; i += 2) options.Add(args[i], args[i + 1]);
-if (Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_BOT_TOKEN") != "123456:synthetic_launcher_fixture" ||
-    Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_CHAT_ID") != "-1000000000" ||
-    !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY"))) return 3;
+bool telegram = options.ContainsKey("--telegram-state");
+if (telegram
+    ? Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_BOT_TOKEN") != "123456:synthetic_launcher_fixture" ||
+      Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_CHAT_ID") != "-1000000000"
+    : !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_BOT_TOKEN")) ||
+      !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TRADINGBOT_TELEGRAM_CHAT_ID"))) return 3;
+if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY"))) return 3;
 string state = Path.GetDirectoryName(options["--stop-file"]);
 using var guard = new FileStream(Path.Combine(state, "signal-journal.sqlite.run-lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 File.AppendAllText(Path.Combine(state, "fixture-starts.txt"), "isolated-fixture-no-market-data\n");
@@ -181,6 +205,38 @@ return File.Exists(options["--stop-file"]) ? 0 : 4;
     Expect-LauncherFailure { Start-TrendBotLocal $context -Resume }
     Assert-Launcher (@(Get-Content -LiteralPath $startCountPath).Count -eq 2) 'Expired experiment started a new runtime.'
     Pass-Fixture 'expired experiment cannot start a fresh 48-hour run'
+
+    $receipt.telegram = $false
+    $receipt.args = @((Join-Path $runtime 'TradingBot.App.dll'), 'signal-only', '--config', 'signal-only.experimental-local.example.json',
+        '--until', $until, '--stop-file', 'artifacts/trendbot-bober-experimental-local/stop.request')
+    [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))
+    Remove-Item -LiteralPath $credentialPath
+    $context = Get-TrendBotContext -Root $fixtureRoot
+    $public = Start-TrendBotLocal $context -Resume
+    Assert-Launcher ($public.State -eq 'Running') 'Public-only runtime required Telegram credentials.'
+    $publicAgain = Start-TrendBotLocal $context
+    Assert-Launcher ($publicAgain.Pid -eq $public.Pid) 'Public-only start duplicated the runtime.'
+    Stop-TrendBotLocal $context | Out-Null
+    Wait-FixtureExit $public.Pid
+    Assert-Launcher ((Get-FileHash -LiteralPath $context.Journal).Hash -eq $journalHash) 'Public-only lifecycle mutated unfinished journal evidence.'
+    Pass-Fixture 'public-only receipt starts without credentials, rejects duplicates and stops gracefully'
+
+    $bridge = Join-Path $repository 'tools/trendbot-desktop-runtime.ps1'
+    $denied = @(& pwsh -NoProfile -File $bridge -Repository $fixtureRoot -Mode Experiment -Action Stop 2>&1)
+    Assert-Launcher ($LASTEXITCODE -eq 1) 'Desktop allowed a mutation of its experiment attachment.'
+    Pass-Fixture 'Desktop experiment attachment rejects mutation before runtime control'
+    $notPrepared = Invoke-DesktopFixtureAction 'Status'
+    Assert-Launcher ($notPrepared.State -eq 'NotPrepared') 'Missing local workspace did not report NotPrepared.'
+    Assert-Launcher (-not (Test-Path -LiteralPath (Join-Path $fixtureRoot 'artifacts/trendbot-desktop-local'))) 'A read-only status check created a workspace.'
+    $desktopStarted = Invoke-DesktopFixtureAction 'Start'
+    Assert-Launcher ($desktopStarted.State -eq 'Running') 'Isolated Desktop bridge failed to start.'
+    $desktopAgain = Invoke-DesktopFixtureAction 'Start'
+    Assert-Launcher ($desktopAgain.Pid -eq $desktopStarted.Pid) 'Desktop bridge started a second local instance.'
+    $desktopStopped = Invoke-DesktopFixtureAction 'Stop'
+    Assert-Launcher ($desktopStopped.State -in @('Stopping', 'StoppedByRequest')) 'Desktop bridge did not request a graceful stop.'
+    Wait-FixtureExit $desktopStarted.Pid
+    Assert-Launcher (-not (Test-Path -LiteralPath $credentialPath)) 'Public Desktop workspace required or copied Telegram credentials.'
+    Pass-Fixture 'isolated Desktop bridge handles absent state, start, duplicate prevention and graceful stop without Telegram'
 
     $desktop = Join-Path $fixtureRoot 'desktop'
     [IO.Directory]::CreateDirectory($desktop) | Out-Null
