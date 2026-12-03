@@ -863,8 +863,7 @@ public sealed class NativePublicKlineFeed
         PriceContextFeatureInput input = new(_sourceId,
             new InstrumentId(_symbol), SetupTimeframe, setupStart, setupBars, ContextTimeframe, contextStart,
             contextBars, Array.Empty<PriceVolumeObservation>());
-        PriceContextFeatureConfiguration priceConfiguration = CreatePriceConfiguration(
-            setup, context, indicators);
+        PriceContextFeatureConfiguration priceConfiguration = _profile.CreatePriceContextConfiguration();
         FeatureQualityPolicy qualityPolicy = new(null,
             ConservativeTtl(setup), ConservativeTtl(context), null);
         LaneASignalEvaluationResult laneA = LaneASignalEvaluator.Evaluate(input, cursor,
@@ -942,21 +941,6 @@ public sealed class NativePublicKlineFeed
                 && bar.StableSequence <= sequence)
             .ToArray();
 
-    internal static PriceContextFeatureConfiguration CreatePriceConfiguration(
-        PublicSignalTimeframeConfiguration? setup,
-        PublicSignalTimeframeConfiguration? context,
-        PublicSignalIndicatorConfiguration? indicators) => new(
-        setup?.Timeframe, context?.Timeframe,
-        indicators?.PriceContextVersion is { } version
-            ? new PriceContextFeatureVersion(version) : null,
-        indicators?.PivotLeftBars, indicators?.PivotRightBars, indicators?.AtrPeriodBars,
-        indicators?.AtrMode, indicators?.ChannelCenterKind,
-        indicators?.ChannelCenterPeriodBars, indicators?.Hlc3SmoothingKind,
-        indicators?.ChannelWidthKind, indicators?.ChannelWidthPeriodBars,
-        indicators?.ChannelWidthMultiplier, indicators?.LevelBufferMultiplier,
-        indicators?.HtfFastPeriodBars, indicators?.HtfSlowPeriodBars,
-        indicators?.HtfMovingAverageKind, indicators?.HtfConfirmationBars,
-        null, null, null);
 
     private static TimeSpan? ConservativeTtl(PublicSignalTimeframeConfiguration? timeframe)
     {

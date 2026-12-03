@@ -8,7 +8,7 @@ using TradingBot.Desktop.Services;
 
 namespace TradingBot.Desktop.ViewModels;
 
-public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
+public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposable
 {
     private const string CursorHint = "Наведите курсор на свечу · колесо: масштаб · перетаскивание: панорама";
     private static readonly string[] Symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
@@ -38,12 +38,19 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
     private bool _showCompletedScenarios;
 
     public TerminalViewModel(ISavedStateReader reader, IRuntimeControl runtime,
-        Func<Action, Task> dispatch, TimeProvider clock)
+        Func<Action, Task> dispatch, TimeProvider clock, ILiveMarketFeed liveFeed)
     {
         _reader = reader;
         _runtime = runtime;
         _dispatch = dispatch;
         _clock = clock;
+        _liveFeed = liveFeed;
+        ReconnectCommand = new(() =>
+        {
+            _liveFeed.RequestReconnect();
+            ApplyLiveView();
+            return Task.CompletedTask;
+        }, () => LiveView.State != LiveConnectionState.Blocked, ShowCommandError);
         Instruments = new(Symbols.Select(static s => new InstrumentItem(s)));
         _selectedInstrument = Instruments[0];
         Layers = new([
@@ -129,13 +136,10 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
     public string MarketFreshness => CurrentFrame?.LastClosedAt is { } closed
         ? $"{(_clock.GetUtcNow() - closed <= Selection.Interval * 2 ? "Свежие" : "Устаревшие")} закрытые данные · {DisplayText.Utc(closed)} UTC"
         : "Закрытые данные: Unknown";
-    public string ConnectionText => CurrentFrame?.LastWebSocketObservation is { } observed
-        ? $"WS наблюдался {DisplayText.Utc(observed)} UTC · текущая связь Unknown"
-        : "Связь WS: Unknown · read-only snapshot не является heartbeat";
-    public string LatestPrice => DisplayText.Number(CurrentFrame?.LastCandle?.Close);
+    public string ClosedPriceText => "Close " + DisplayText.Number(CurrentFrame?.LastCandle?.Close);
     public string ChartTitle => $"{SelectedSymbol} · {SelectedTimeframe} / HTF {(SelectedTimeframe == "30m" ? "1h" : "4h")}";
     public string SnapshotText => CurrentFrame is { } frame
-        ? $"Snapshot {DisplayText.Utc(frame.CapturedAt)} UTC · {frame.Candles.Count} свечей · индикаторы {frame.IndicatorCoverage}/{frame.Candles.Count} · UI проверка {DisplayText.Utc(_lastRefreshAt)} UTC"
+        ? $"Аналитика {DisplayText.Utc(frame.CapturedAt)} UTC · {frame.Candles.Count} закрытых свечей · индикаторы {frame.IndicatorCoverage}/{frame.Candles.Count} · Core history {frame.ReconstructedIndicatorPoints} · UI {DisplayText.Utc(_lastRefreshAt)} UTC"
         : $"Сохранённый snapshot недоступен. Без фиктивных свечей · UI проверка {DisplayText.Utc(_lastRefreshAt)} UTC";
     public string StructureText => CurrentFrame?.View.CurrentMarketState is { } m ? DisplayText.Direction(m.LocalDirection) : DisplayText.Unknown;
     public string HtfText => CurrentFrame?.View.CurrentMarketState is { } m ? $"{m.HigherTimeframe} · {DisplayText.Direction(m.HigherDirection)}" : DisplayText.Unknown;
@@ -163,6 +167,8 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
 
     public void StartMonitoring()
     {
+        _marketMonitoring ??= _liveFeed.RunAsync(_lifetime.Token);
+        _liveMonitoring ??= MonitorLiveAsync(_lifetime.Token);
         _monitoring ??= MonitorAsync(_lifetime.Token);
     }
 
@@ -193,18 +199,9 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
             }
             DesktopFrame? frame = null;
             string? error = null;
-            List<DesktopFrame> overview = [];
-            List<string> unavailableInstruments = [];
             try
             {
                 frame = await _reader.ReadAsync(selection, cancellationToken).ConfigureAwait(false);
-                overview.Add(frame);
-                foreach (string symbol in Instruments.Select(static item => item.Symbol).Where(s => s != selection.Symbol))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    try { overview.Add(await _reader.ReadAsync(selection with { Symbol = symbol }, cancellationToken).ConfigureAwait(false)); }
-                    catch (Exception e) when (IsReadFailure(e)) { unavailableInstruments.Add(symbol); }
-                }
             }
             catch (Exception e) when (IsReadFailure(e))
             {
@@ -215,17 +212,10 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
                 if (version != Interlocked.Read(ref _selectionVersion)) return;
                 if (status is not null) { Status = status; _statusScope = selection.Scope; _lastStatusAt = _clock.GetUtcNow(); }
                 if (frame is not null) CurrentFrame = frame;
-                foreach (DesktopFrame item in overview)
-                {
-                    InstrumentItem instrument = Instruments.First(i => i.Symbol == item.Selection.Symbol);
-                    instrument.Price = DisplayText.Number(item.LastCandle?.Close);
-                    instrument.ClosedAt = DisplayText.Utc(item.LastClosedAt) + " UTC";
-                }
-                foreach (string symbol in unavailableInstruments)
-                    Instruments.First(i => i.Symbol == symbol).ClosedAt = "Unknown · чтение недоступно";
                 Error = error ?? string.Empty;
                 _lastRefreshAt = _clock.GetUtcNow();
                 Raise(nameof(HasError));
+                ApplyLiveView();
                 NotifySummary();
             }).ConfigureAwait(false);
         }
@@ -242,11 +232,12 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
         {
             _statusScope = null;
             Status = RuntimeStatus.Unknown;
-            foreach (InstrumentItem item in Instruments) { item.Price = DisplayText.Unknown; item.ClosedAt = "нет snapshot"; }
+            foreach (InstrumentItem item in Instruments) { item.Price = DisplayText.Unknown; item.UpdatedAt = "нет live-данных"; }
         }
         Error = string.Empty;
         Raise(nameof(HasError));
         NotifySummary();
+        ApplyLiveView();
         if (_monitoring is not null) RefreshCommand.Execute(null);
     }
 
@@ -304,6 +295,7 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
         foreach (string property in new[] { nameof(RuntimeText), nameof(IsReadOnly), nameof(ModeNote), nameof(MarketFreshness),
             nameof(ConnectionText), nameof(LatestPrice), nameof(ChartTitle), nameof(SnapshotText), nameof(StructureText), nameof(HtfText),
             nameof(RegimeText), nameof(RegimeReason), nameof(LevelsText), nameof(FeatureText), nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId) }) Raise(property);
+        Raise(nameof(ClosedPriceText));
         NotifyCommands();
     }
 
@@ -311,6 +303,9 @@ public sealed class TerminalViewModel : ObservableObject, IAsyncDisposable
     {
         await _lifetime.CancelAsync().ConfigureAwait(false);
         if (_monitoring is not null) await _monitoring.ConfigureAwait(false);
+        if (_liveMonitoring is not null) await _liveMonitoring.ConfigureAwait(false);
+        if (_marketMonitoring is not null) await _marketMonitoring.ConfigureAwait(false);
+        await _liveFeed.DisposeAsync().ConfigureAwait(false);
         await _refreshSerial.WaitAsync().ConfigureAwait(false);
         _refreshSerial.Release();
         foreach (LayerOption layer in Layers) layer.PropertyChanged -= LayerChanged;

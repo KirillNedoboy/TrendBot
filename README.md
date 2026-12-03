@@ -8,12 +8,15 @@ statistical validation are unknown.
 
 ## Local analytical Desktop
 
-The .NET 10 Avalonia/MVVM terminal reads saved native candles, calculated
-indicators, staged entry reasons and independent exit scenarios. It never
-recalculates trading indicators or places orders. Its default attachment to the
-current 48-hour experiment is strictly read-only; Start/Stop are disabled there.
-The separate local mode reuses the existing launcher without requiring Telegram
-or private exchange credentials. Closing the window does not stop analytics.
+The .NET 10 Avalonia/MVVM terminal reads staged entry reasons and independent
+exit scenarios from the existing analytical journal. A separate public Binance
+WebSocket supplies current last-trade prices and forming candles; these never
+enter signal analytics. Full closed indicator history is projected by existing
+Core calculations over the accepted native ledger and frozen profile, not by
+UI formulas. Original journal points remain authoritative. The current 48-hour
+experiment stays read-only; Start/Stop are disabled there. Separate local mode
+uses the existing launcher without Telegram or private exchange credentials.
+Closing Desktop stops its display feed/readers, not the analytical runtime.
 
 ```powershell
 $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
@@ -24,10 +27,13 @@ pwsh -NoProfile -File tools/trendbot-desktop.ps1
 ```
 
 Use the **TrendBot Desktop** shortcut, choose an instrument and 30m/1h, then use
-the wheel to zoom, drag to pan, and hover for a synchronized crosshair. Visual
-layer switches cannot change admission. Missing historical saved indicators are
-gaps/Unknown, not recalculated curves. A process being Running does not prove a
-WebSocket heartbeat; freshness and observed-source time are shown separately.
+the wheel to zoom, drag to pan, and hover for a synchronized crosshair. Amber
+LIVE candles and the current-price guide are visualization only. Indicator
+panels, strategy reasons, HTF, levels and signals use closed analytical cuts.
+Layer switches cannot change admission. Reconstructed history is labeled;
+gaps/insufficient warmup remain Unknown. The header shows the display transport
+state, exchange/receive times, age and network lag separately from runtime PID
+and snapshot time. **WS заново** reconnects only the Desktop public connection.
 See [ADR-013](docs/decisions/ADR-013-local-analytical-desktop.md) and current
 acceptance evidence in [HANDOFF](HANDOFF.md). All results remain
 **EXPERIMENTAL — EDGE NOT CONFIRMED**.

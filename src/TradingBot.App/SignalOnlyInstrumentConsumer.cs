@@ -557,11 +557,11 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         ImmutableValueList<BoberResearchPoint> features = _experimentalFeatures is { } cached
             && cached.Count == bars.Length && cached.Count != 0
             && cached[^1].SourceEventId == bars[^1].Bar.EventId
-                ? cached : CalculateBoberFeatures(bars, local.Timeline.Timeframe);
+                ? cached : BoberResearchAccumulator.CalculateSeries(bars, local.Timeline.Timeframe);
         ImmutableValueList<BoberExitResearchPoint> exitFeatures = _experimentalExitFeatures is { } cachedExits
             && cachedExits.Count == bars.Length && cachedExits.Count != 0
             && cachedExits[^1].SourceEventId == bars[^1].Bar.EventId
-                ? cachedExits : CalculateBoberExitFeatures(bars,
+                ? cachedExits : BoberExitResearch.CalculateSegments(bars,
                     evaluation.LaneA.PriceContext.ConfirmedPivots.Pivots);
         if (features.Count != bars.Length || exitFeatures.Count != bars.Length)
             throw new InvalidDataException("Saved chart features do not align with the causal bars.");
@@ -618,47 +618,6 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         return [.. charts];
     }
 
-    private static ImmutableValueList<BoberResearchPoint> CalculateBoberFeatures(
-        ScreenerBar[] bars, string timeframe)
-    {
-        ArgumentNullException.ThrowIfNull(bars);
-        if (bars.Length > 20_000)
-            throw new ArgumentException("The saved Bober feature window exceeds its bounded history.", nameof(bars));
-        if (bars.Length == 0)
-            return new([]);
-        BoberResearchAccumulator stream = new(bars[0].InstrumentId, timeframe);
-        List<BoberResearchPoint> points = new(bars.Length);
-        foreach (ScreenerBar bar in bars)
-            points.Add(stream.Apply(bar, new(bar.ClosedValueAvailableAt, bar.StableSequence)));
-        return new(points);
-    }
-
-    private static ImmutableValueList<BoberExitResearchPoint> CalculateBoberExitFeatures(
-        ScreenerBar[] bars,
-        IReadOnlyList<PriceContextPivotEvidence> structuralPivots)
-    {
-        ArgumentNullException.ThrowIfNull(bars);
-        ArgumentNullException.ThrowIfNull(structuralPivots);
-        if (bars.Length > 20_000)
-            throw new ArgumentException("The saved Bober exit window exceeds its bounded history.", nameof(bars));
-        List<BoberExitResearchPoint> points = new(bars.Length);
-        int start = 0;
-        while (start < bars.Length)
-        {
-            int end = start + 1;
-            while (end < bars.Length
-                && bars[end - 1].InstrumentId == bars[end].InstrumentId
-                && bars[end - 1].CloseTime == bars[end].Bar.OpenTime
-                && bars[end - 1].StableSequence < bars[end].StableSequence
-                && bars[end - 1].ClosedValueAvailableAt.Value
-                    <= bars[end].ClosedValueAvailableAt.Value)
-                end++;
-            points.AddRange(BoberExitResearch.Calculate(
-                bars.Skip(start).Take(end - start).ToArray(), structuralPivots));
-            start = end;
-        }
-        return new(points);
-    }
     private (BoberResearchPoint? Features, BoberExitResearchPoint? ExitFeatures)
         ReadCurrentBoberEvidence(NativePublicKlineEvaluation evaluation, string sourceEventId)
     {
@@ -667,10 +626,10 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         ScreenerBar[] bars = evaluation.Input.SetupBars
             .Where(bar => bar.IsEligible(evaluation.LaneA.PriceContext.Cursor))
             .ToArray();
-        ImmutableValueList<BoberResearchPoint> features = CalculateBoberFeatures(
+        ImmutableValueList<BoberResearchPoint> features = BoberResearchAccumulator.CalculateSeries(
             bars, _feed.SetupTimeframe);
         ImmutableValueList<BoberExitResearchPoint> exitFeatures =
-            CalculateBoberExitFeatures(bars,
+            BoberExitResearch.CalculateSegments(bars,
                 evaluation.LaneA.PriceContext.ConfirmedPivots.Pivots);
         return (features.Count == 0 ? null : features[^1],
             exitFeatures.Count == 0 ? null : exitFeatures[^1]);

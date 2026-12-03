@@ -13,7 +13,7 @@ public static partial class SignalRetrospectiveCommand
         SignalOnlyConfiguration donchianConfiguration = SignalOnlyConfiguration.Load(request.DonchianConfiguration);
         PublicSignalProfileConfiguration profile = baseline.ProfilesForSymbol(cell.Symbol)
             .FirstOrDefault(item => item.Profile.Setup!.Timeframe == cell.Timeframe)?.Profile ?? donchianConfiguration.Profile;
-        PriceContextFeatureConfiguration configuration = NativePublicKlineFeed.CreatePriceConfiguration(profile.Setup, profile.Context, profile.Indicators);
+        PriceContextFeatureConfiguration configuration = profile.CreatePriceContextConfiguration();
         if (configuration.SetupTimeframe != cell.Timeframe) throw new InvalidDataException("Missing exact native timeframe profile.");
         FeatureQualityPolicy ttl = new(null, profile.Setup!.MaximumMarketDataAge, profile.Context!.MaximumMarketDataAge, null);
         LaneASignalEvaluationConfiguration laneConfiguration = new(configuration, ttl, profile.Indicators!.BoundaryMinimumChannelWidth);

@@ -23,12 +23,13 @@ public sealed class SavedStateReaderTests
             Receipt(5, "corrected", end, end, NativeBarInputReceiptStatus.Correction),
             Receipt(6, "future-sequence", end, end)];
         var native = new NativeBarInputLedgerSnapshot(new(6, null, null), receipts);
-        var result = SavedStateReader.ReadCandles(native, selection, new(new(end), 5), TestContext.Current.CancellationToken);
-        DesktopCandle candle = Assert.Single(result.Candles);
-        Assert.Equal("kept", candle.EventId);
-        Assert.Equal(101.25m, candle.Close);
-        Assert.Equal(end, candle.ClosedAt);
-        Assert.Equal(end, result.Observed);
+        var result = NativeClosedIndicatorHistory.Read(native, selection.StreamId, selection.Symbol, selection.Timeframe,
+            new(new(end), 5), TestContext.Current.CancellationToken);
+        ScreenerBar candle = Assert.Single(result.Bars);
+        Assert.Equal("kept", candle.Bar.EventId);
+        Assert.Equal(101.25m, candle.Close.Value);
+        Assert.Equal(end, candle.CloseTime.Value);
+        Assert.Equal(end, result.LastWebSocketObservation);
     }
 
     [Fact]
@@ -90,7 +91,7 @@ public sealed class SavedStateReaderTests
             {
                 openTimeMilliseconds = closed.AddMinutes(-30).ToUnixTimeMilliseconds(),
                 closeTimeMilliseconds = closed.ToUnixTimeMilliseconds() - 1, open = 100m, high = 105m, low = 95m,
-                close = 101.25m, volume = 250m, timeframe, isClosed = true
+                close = 101.25m, volume = 250m, quoteAssetVolume = 25000m, timeframe, isClosed = true
             },
             sourceMetadata = new { kind = "webSocket", availabilityTime = new { value = available } }
         });

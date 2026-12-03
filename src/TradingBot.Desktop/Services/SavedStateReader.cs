@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
@@ -14,6 +13,7 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
 {
     public const int MaximumVisibleCandles = 240;
     private readonly Dictionary<DesktopSelection, DesktopFrame> _cache = [];
+    private readonly Dictionary<(DesktopScope Scope, string Timeframe), PublicSignalProfileConfiguration> _profiles = [];
     private readonly SemaphoreSlim _serial = new(1, 1);
 
     public async Task<DesktopFrame> ReadAsync(DesktopSelection selection, CancellationToken cancellationToken)
@@ -41,81 +41,68 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
         using SqliteNativeBarInputLedger ledger = SqliteNativeBarInputLedger.OpenReadOnly(
             Path.Combine(directory, "native-bars.sqlite"), commandTimeoutSeconds: 1);
         NativeBarInputLedgerSnapshot native = ledger.Read(selection.StreamId);
-        (DesktopCandle[] candles, DateTimeOffset? observed) = ReadCandles(native, selection, market.Cursor, cancellationToken);
-        SavedOverlayPoint[] overlays = ReadOverlays(snapshot, candles, market.Cursor);
-        DesktopFrame frame = new(selection, snapshot.Checkpoint!.CommitHash, view, snapshot, candles, overlays, observed);
+        NativeClosedHistory history = NativeClosedIndicatorHistory.Read(native, selection.StreamId,
+            selection.Symbol, selection.Timeframe, market.Cursor, cancellationToken);
+        DesktopCandle[] candles = history.Bars.TakeLast(MaximumVisibleCandles).Select(static b => new DesktopCandle(
+            b.Bar.EventId, b.Bar.OpenTime.Value, b.CloseTime.Value, b.Bar.Open.Value, b.Bar.High.Value,
+            b.Bar.Low.Value, b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence)).ToArray();
+        ClosedIndicatorHistory calculated = NativeClosedIndicatorHistory.Calculate(history, ReadProfile(selection), market.Cursor);
+        SavedOverlayPoint[] overlays = ReadOverlays(snapshot, candles, market.Cursor, calculated);
+        DesktopFrame frame = new(selection, snapshot.Checkpoint!.CommitHash, view, snapshot, candles, overlays, history.LastWebSocketObservation);
         _cache[selection] = frame;
         return frame;
     }
 
-    public static (DesktopCandle[] Candles, DateTimeOffset? Observed) ReadCandles(
-        NativeBarInputLedgerSnapshot native, DesktopSelection selection, CausalEventCursor cut,
-        CancellationToken cancellationToken = default)
+    private PublicSignalProfileConfiguration ReadProfile(DesktopSelection selection)
     {
-        ArgumentNullException.ThrowIfNull(native);
-        ArgumentNullException.ThrowIfNull(selection);
-        List<DesktopCandle> candles = [];
-        DateTimeOffset? observed = null;
-        foreach (NativeBarInputLedgerReceipt receipt in native.Receipts)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using JsonDocument document = JsonDocument.Parse(receipt.PayloadJson);
-            JsonElement root = document.RootElement;
-            if (root.GetProperty("formatVersion").GetInt32() != 1)
-                throw new InvalidDataException("Unsupported saved native candle payload.");
-            JsonElement metadata = root.GetProperty("sourceMetadata");
-            DateTimeOffset? availability = metadata.ValueKind == JsonValueKind.Object
-                && metadata.TryGetProperty("availabilityTime", out JsonElement time) && time.ValueKind == JsonValueKind.Object
-                ? time.GetProperty("value").GetDateTimeOffset() : null;
-            if (metadata.ValueKind == JsonValueKind.Object && metadata.TryGetProperty("kind", out JsonElement kind)
-                && kind.ValueKind == JsonValueKind.String && kind.GetString() == "webSocket"
-                && receipt.IntakeSequence <= cut.MaxStableSequence && availability is { } observation
-                && observation <= cut.AsOf.Value && (observed is null || observation > observed)) observed = observation;
-            if (receipt.Status != NativeBarInputReceiptStatus.Accepted || receipt.EventId is null
-                || receipt.IntakeSequence > cut.MaxStableSequence || availability is null || availability > cut.AsOf.Value)
-                continue;
-            JsonElement kline = root.GetProperty("kline");
-            if (kline.ValueKind != JsonValueKind.Object || !kline.GetProperty("isClosed").GetBoolean()
-                || kline.GetProperty("timeframe").GetString() != selection.Timeframe) continue;
-            DateTimeOffset closed = DateTimeOffset.FromUnixTimeMilliseconds(checked(kline.GetProperty("closeTimeMilliseconds").GetInt64() + 1));
-            if (closed > cut.AsOf.Value) continue;
-            candles.Add(new(receipt.EventId,
-                DateTimeOffset.FromUnixTimeMilliseconds(kline.GetProperty("openTimeMilliseconds").GetInt64()), closed,
-                Decimal(kline, "open"), Decimal(kline, "high"), Decimal(kline, "low"), Decimal(kline, "close"),
-                Decimal(kline, "volume"), availability.Value, receipt.IntakeSequence));
-        }
-        return (candles.OrderBy(static c => c.OpenAt).TakeLast(MaximumVisibleCandles).ToArray(), observed);
+        var key = (selection.Scope, selection.Timeframe);
+        if (_profiles.TryGetValue(key, out PublicSignalProfileConfiguration? cached)) return cached;
+        string path = Path.Combine(DesktopPaths.Workspace(repositoryRoot, selection.Scope), "signal-only.experimental-local.example.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        IEnumerable<JsonElement> profiles = new[] { document.RootElement.GetProperty("profile") };
+        if (document.RootElement.TryGetProperty("additionalProfiles", out JsonElement additional))
+            profiles = profiles.Concat(additional.EnumerateArray().Select(static item => item.GetProperty("profile")));
+        PublicSignalProfileConfiguration profile = profiles.Select(static element =>
+            CoreJsonSerializer.Deserialize<PublicSignalProfileConfiguration>(element.GetRawText()))
+            .Single(p => p.Setup?.Timeframe == selection.Timeframe);
+        _profiles.Add(key, profile);
+        return profile;
     }
 
     public static SavedOverlayPoint[] ReadOverlays(SignalJournalSnapshot snapshot,
-        IReadOnlyList<DesktopCandle> candles, CausalEventCursor cut)
+        IReadOnlyList<DesktopCandle> candles, CausalEventCursor cut, ClosedIndicatorHistory? reconstructed = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(candles);
         Dictionary<string, BoberResearchPoint> features = [];
         Dictionary<string, BoberExitResearchPoint> exits = [];
         Dictionary<string, ImmutableValueList<DonchianChannelEvidence>> channels = [];
+        HashSet<string> savedFeatures = [], savedExits = [];
+        if (reconstructed is not null)
+        {
+            foreach (BoberResearchPoint point in reconstructed.Features) features[point.SourceEventId] = point;
+            foreach (BoberExitResearchPoint point in reconstructed.Exits) exits[point.SourceEventId] = point;
+            foreach (DonchianChannelStep point in reconstructed.Channels) channels[point.SourceEventId] = point.Channels;
+        }
         foreach (SignalJournalDiagnostic diagnostic in snapshot.Diagnostics)
         {
             if (diagnostic.BoberFeatures is { } point && point.AvailableAt.Value <= cut.AsOf.Value
-                && point.StableSequence <= cut.MaxStableSequence) features[point.SourceEventId] = point;
+                && point.StableSequence <= cut.MaxStableSequence)
+            { features[point.SourceEventId] = point; savedFeatures.Add(point.SourceEventId); }
             if (diagnostic.BoberExitFeatures is { } exit && exit.AvailableAt.Value <= cut.AsOf.Value
-                && exit.StableSequence <= cut.MaxStableSequence) exits[exit.SourceEventId] = exit;
+                && exit.StableSequence <= cut.MaxStableSequence)
+            { exits[exit.SourceEventId] = exit; savedExits.Add(exit.SourceEventId); }
             if (diagnostic.MarketState is { } market && market.Cursor.AsOf.Value <= cut.AsOf.Value
                 && market.Cursor.MaxStableSequence <= cut.MaxStableSequence && market.LocalRegime.SourceEventId is { } source)
                 channels[source] = market.Donchian;
         }
         return candles.Select(c => new SavedOverlayPoint(c.EventId, c.ClosedAt,
             features.GetValueOrDefault(c.EventId), exits.GetValueOrDefault(c.EventId),
-            channels.TryGetValue(c.EventId, out var saved) ? saved : Array.Empty<DonchianChannelEvidence>())).ToArray();
+            channels.TryGetValue(c.EventId, out var saved) ? saved : Array.Empty<DonchianChannelEvidence>(),
+            reconstructed is not null && (features.ContainsKey(c.EventId) && !savedFeatures.Contains(c.EventId)
+                || exits.ContainsKey(c.EventId) && !savedExits.Contains(c.EventId)))).ToArray();
     }
 
-    private static decimal Decimal(JsonElement parent, string property)
-    {
-        JsonElement value = parent.GetProperty(property);
-        return value.ValueKind == JsonValueKind.String
-            ? decimal.Parse(value.GetString()!, CultureInfo.InvariantCulture) : value.GetDecimal();
-    }
 
     public void Dispose()
     {

@@ -52,6 +52,22 @@ Deliver a real Windows application, shortcut, interactive saved-market charts,
 automatic updates, tests, resource measurements, screenshots, documentation and
 a separate verified local commit. No push or untouched OOS access is authorized.
 
+### Desktop live-data correction
+
+The subsequent owner request adds a public-only live visualization channel:
+current last-trade price and forming native klines are presentation data, never
+Core signal inputs or journal writes. Reuse the existing Binance public adapter;
+Desktop may reference that module for read-only subscriptions, not private or
+execution APIs. Its connection/reconnect lifecycle is independent of PID 1128.
+Restore complete indicator traces from the accepted closed native ledger using
+the same Core calculations and frozen profile as runtime, outside UI/renderers.
+Distinguish reconstructed historical visualization from original journal
+evidence; do not manufacture historical point-in-time availability. Live
+updates cannot change confirmed signals, exits, HTF or analytical snapshots.
+Expose actual transport state, exchange/receive/update clocks and staleness;
+verify real-market updates, selection changes and reconnect without interrupting
+the protected experiment. No new strategy, parameter, execution or OOS scope.
+
 ## P0 recovery of the interrupted local experiment
 
 The user authorizes saved-data crash reproduction, root-cause/regression fixes,

@@ -27,7 +27,7 @@ public sealed record DesktopCandle(string EventId, DateTimeOffset OpenAt, DateTi
 
 public sealed record SavedOverlayPoint(string EventId, DateTimeOffset ClosedAt,
     BoberResearchPoint? Features, BoberExitResearchPoint? ExitFeatures,
-    IReadOnlyList<DonchianChannelEvidence> Donchian);
+    IReadOnlyList<DonchianChannelEvidence> Donchian, bool Reconstructed = false);
 
 public sealed record DesktopFrame(DesktopSelection Selection, string CommitHash,
     SignalOnlyJournalView View, SignalJournalSnapshot Snapshot,
@@ -38,6 +38,7 @@ public sealed record DesktopFrame(DesktopSelection Selection, string CommitHash,
     public DateTimeOffset? LastClosedAt => LastCandle?.ClosedAt;
     public DateTimeOffset? CapturedAt => View.CurrentMarketState?.Cursor.AsOf.Value;
     public int IndicatorCoverage => Overlays.Count(point => point.Features is not null || point.ExitFeatures is not null);
+    public int ReconstructedIndicatorPoints => Overlays.Count(static point => point.Reconstructed);
 }
 
 public sealed record RuntimeStatus(string State, int? Pid = null, string? ProcessCreatedUtc = null,

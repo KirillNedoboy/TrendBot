@@ -48,8 +48,8 @@ public sealed class LayerOption(string key, string name, string role, bool enabl
 public sealed class InstrumentItem(string symbol) : ObservableObject
 {
     private string _price = "Unknown";
-    private string _closedAt = "нет snapshot";
+    private string _updatedAt = "нет live-данных";
     public string Symbol { get; } = symbol;
     public string Price { get => _price; set => Set(ref _price, value); }
-    public string ClosedAt { get => _closedAt; set => Set(ref _closedAt, value); }
+    public string UpdatedAt { get => _updatedAt; set => Set(ref _updatedAt, value); }
 }

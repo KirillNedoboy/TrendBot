@@ -63,13 +63,12 @@ public sealed class TerminalPresentationTests
     }
 
     [Fact]
-    public void DesktopDoesNotReferenceAnExchangeExecutionOrSecondAnalyticalApplication()
+    public void DesktopDoesNotReferenceAnAnalyticalOrExecutionApplication()
     {
         string?[] references = typeof(TerminalViewModel).Assembly.GetReferencedAssemblies()
             .Where(a => a.Name?.StartsWith("TradingBot.", StringComparison.Ordinal) == true).Select(a => a.Name).ToArray();
         Assert.Contains("TradingBot.Infrastructure", references);
         Assert.DoesNotContain("TradingBot.App", references);
-        Assert.DoesNotContain("TradingBot.Exchange.Binance", references);
         Assert.DoesNotContain("TradingBot.Backtesting", references);
     }
 }

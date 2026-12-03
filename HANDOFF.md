@@ -1,3 +1,49 @@
+## Desktop live market correction — 2026-12-03
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  `P15-M07-T002` supersedes the closed-price, connectivity and sparse-history
+  limitations recorded in the historical MVP section below. The updated
+  application is published at `artifacts/trendbot-desktop-app/TradingBot.Desktop.exe`
+  and uses the existing **TrendBot Desktop.lnk** shortcut.
+- Root cause: native analytical ingestion intentionally rejects forming
+  candles, while Desktop previously read only committed closed snapshots and
+  labeled their close as the latest price. Journal diagnostics store one
+  point per committed update, not the complete warmup indicator series.
+  Binance and the protected analytical runtime were not the broken boundary.
+- Desktop now uses the existing Binance public WebSocket adapter in a separate
+  read-only display service for all five symbols and both setup timeframes.
+  LIVE price, forming candle and volume update independently of closed
+  analytics; no open bar enters Core admission, journals or signal lifecycle.
+  Reconnect affects this display connection only. Exchange/receive clocks,
+  age, Connected/Reconnecting/Stale/Blocked states and reconnect count are
+  explicit. Signed `lag` is receive minus exchange time, including local clock
+  offset; it is not a measured one-way network latency.
+- Full closed history reuses shared Core Bober/price-context contracts, exact
+  frozen profiles and accepted native ledger receipts with the committed
+  causal cut. Existing saved diagnostic points remain authoritative. Older
+  visual reconstruction is labeled Core history, not historical point-in-time
+  evidence. Confirmed signals and strategy parameters are unchanged.
+- Real-market acceptance covered BTC/ETH/SOL/BNB/XRP at 30m and 1h with the
+  existing 1h/4h HTF. All ten streams had 240/240 numeric ATR, MTR, ATR/MTR,
+  KEMAD, OBV/HMA, DI, confirmed Pivot and Donchian points. The bounded public
+  WS probe recovered all ten streams after reconnect in **2114 ms**. Actual
+  Windows selection, live price changes without a new analytical commit,
+  reconnect and the next **14:00 UTC** closed analytical refresh were observed.
+- Verification: **41/41 Desktop**, **17/17 Core Bober**, **11/11 Binance
+  WebSocket** and **92/92 native-feed** targeted tests passed, zero skipped.
+  Locked restore, zero-warning Release build/publish, scoped format verification,
+  documentation validation and **12/12 documentation fixtures** passed.
+- Protected **PID 1128** retains creation **2026-12-03 08:36:24.580744 UTC**,
+  deadline **2026-12-05 08:36:24.579 UTC**, one matching process and no stop
+  request. Its launch receipt/pinned binaries are unchanged; the frozen config
+  matches the archived original. No experiment restart, second analytical
+  runtime, credential read, VPS access, OOS view or push occurred.
+- Evidence: `artifacts/desktop-live-acceptance/`, including
+  `real-market-live-smoke.json`, `ui-live-30m.json`, `ui-live-1h.json`,
+  `ui-live-price-changed.json`, `ui-real-reconnect.json`,
+  `desktop-live-xrp-1h-final.png` and `protected-runtime-integrity.json`.
+  T009/T014 and all execution/promotion gates remain unchanged.
+
 ## Desktop MVP — 2026-12-03
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**

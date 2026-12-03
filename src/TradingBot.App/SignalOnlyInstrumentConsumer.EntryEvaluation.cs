@@ -88,8 +88,8 @@ public sealed partial class SignalOnlyInstrumentConsumer
     private void PrepareExperimentalEvidence(NativePublicKlineEvaluation evaluation, string sourceEventId)
     {
         ScreenerBar[] bars = evaluation.Input.SetupBars.Where(bar => bar.IsEligible(evaluation.LaneA.PriceContext.Cursor)).ToArray();
-        ImmutableValueList<BoberResearchPoint> features = CalculateBoberFeatures(bars, _feed.SetupTimeframe);
-        ImmutableValueList<BoberExitResearchPoint> exits = CalculateBoberExitFeatures(bars, evaluation.LaneA.PriceContext.ConfirmedPivots.Pivots);
+        ImmutableValueList<BoberResearchPoint> features = BoberResearchAccumulator.CalculateSeries(bars, _feed.SetupTimeframe);
+        ImmutableValueList<BoberExitResearchPoint> exits = BoberExitResearch.CalculateSegments(bars, evaluation.LaneA.PriceContext.ConfirmedPivots.Pivots);
         _experimentalCurrentSourceEventId = sourceEventId;
         _experimentalCurrentFeatures = features.Count == 0 ? null : features[^1];
         _experimentalCurrentExitFeatures = exits.Count == 0 ? null : exits[^1];

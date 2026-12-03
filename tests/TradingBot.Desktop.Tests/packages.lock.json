@@ -410,7 +410,14 @@
           "Avalonia.Themes.Fluent": "[12.2.1, )",
           "ScottPlot.Avalonia": "[5.1.59, )",
           "TradingBot.Core": "[1.0.0, )",
+          "TradingBot.Exchange.Binance": "[1.0.0, )",
           "TradingBot.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "tradingbot.exchange.binance": {
+        "type": "Project",
+        "dependencies": {
+          "TradingBot.Core": "[1.0.0, )"
         }
       },
       "tradingbot.infrastructure": {

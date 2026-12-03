@@ -69,7 +69,7 @@ internal sealed class SignalFrozenStudyReader : IDisposable
         if (setup.Count == 0 || higher.Count == 0) throw new InvalidDataException("Frozen cell lacks its declared native context.");
         PublicSignalProfileConfiguration profile = _baseline.ProfilesForSymbol(symbol)
             .FirstOrDefault(item => item.Profile.Setup!.Timeframe == timeframe)?.Profile ?? _donchian.Profile;
-        PriceContextFeatureConfiguration configuration = NativePublicKlineFeed.CreatePriceConfiguration(profile.Setup, profile.Context, profile.Indicators);
+        PriceContextFeatureConfiguration configuration = profile.CreatePriceContextConfiguration();
         if (configuration.SetupTimeframe != timeframe) throw new InvalidDataException("Exact frozen timeframe configuration is missing.");
         return new(manifest, new("official-binance-archive", new(symbol), timeframe, setup[0].Bar.OpenTime, setup,
             context, higher[0].Bar.OpenTime, higher, []), configuration);

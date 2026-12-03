@@ -294,6 +294,12 @@
       "tradingbot.core": {
         "type": "Project"
       },
+      "tradingbot.exchange.binance": {
+        "type": "Project",
+        "dependencies": {
+          "TradingBot.Core": "[1.0.0, )"
+        }
+      },
       "tradingbot.infrastructure": {
         "type": "Project",
         "dependencies": {

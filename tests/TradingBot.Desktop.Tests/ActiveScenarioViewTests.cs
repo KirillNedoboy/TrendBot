@@ -18,7 +18,7 @@ public sealed class ActiveScenarioViewTests
                     new("Active", DesktopFixtures.Scenario("trailing21", closed: false))]
             } });
         });
-        await using TerminalViewModel model = new(reader, new TestRuntime(), action => { action(); return Task.CompletedTask; }, TimeProvider.System);
+        await using TerminalViewModel model = new(reader, new TestRuntime(), action => { action(); return Task.CompletedTask; }, TimeProvider.System, new TestLiveFeed());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         ExitRow active = Assert.Single(model.VisibleExits);
         Assert.Equal("trailing21", active.Policy);

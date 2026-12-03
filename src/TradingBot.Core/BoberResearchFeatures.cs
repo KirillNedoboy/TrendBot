@@ -135,6 +135,20 @@ public sealed class BoberResearchAccumulator
         };
     }
 
+    public static ImmutableValueList<BoberResearchPoint> CalculateSeries(
+        ScreenerBar[] bars, string timeframe)
+    {
+        ArgumentNullException.ThrowIfNull(bars);
+        if (bars.Length > 20_000)
+            throw new ArgumentException("The saved Bober feature window exceeds its bounded history.", nameof(bars));
+        if (bars.Length == 0) return new([]);
+        BoberResearchAccumulator stream = new(bars[0].InstrumentId, timeframe);
+        List<BoberResearchPoint> points = new(bars.Length);
+        foreach (ScreenerBar bar in bars)
+            points.Add(stream.Apply(bar, new(bar.ClosedValueAvailableAt, bar.StableSequence)));
+        return new(points);
+    }
+
     public BoberResearchPoint Apply(ScreenerBar bar, CausalEventCursor cursor)
     {
         ArgumentNullException.ThrowIfNull(bar);

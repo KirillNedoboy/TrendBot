@@ -2,7 +2,7 @@
         xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" x:Class="TradingBot.Desktop.MainWindow"
         Title="TrendBot Desktop — EXPERIMENTAL" Width="1740" Height="1000" MinWidth="1320" MinHeight="840"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="70,42,*,210,28" ColumnDefinitions="172,*,320">
+  <Grid RowDefinitions="86,42,*,210,28" ColumnDefinitions="172,*,320">
     <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
       <Grid ColumnDefinitions="205,275,*,220" ColumnSpacing="16">
         <StackPanel VerticalAlignment="Center">
@@ -17,8 +17,10 @@
           <TextBlock Text="{Binding RuntimeText}" FontWeight="SemiBold" Foreground="#8EC4AE" />
           <TextBlock Text="{Binding MarketFreshness}" FontSize="12" />
           <TextBlock Text="{Binding ConnectionText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionText}" />
+          <TextBlock Text="{Binding LiveTimingText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LiveTimingText}" />
         </StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
+          <Button Content="WS заново" Command="{Binding ReconnectCommand}" ToolTip.Tip="Переподключить только публичный live-канал Desktop. Эксперимент не затрагивается." />
           <Button Name="StartRuntimeButton" Content="Запуск" Command="{Binding StartCommand}" ToolTip.Tip="Запуск/продолжение только отдельной локальной сессии. Защищённый эксперимент не изменяется." />
           <Button Name="StopRuntimeButton" Content="Стоп" Command="{Binding StopCommand}" ToolTip.Tip="Корректная остановка локальной сессии. Незавершённые сценарии сохраняются." />
         </StackPanel>
@@ -30,7 +32,13 @@
       <Grid ColumnDefinitions="*,90,90,90,94" ColumnSpacing="8">
         <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
           <TextBlock Text="{Binding ChartTitle}" FontSize="14" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding LatestPrice}" Foreground="#C8D1DD" FontFamily="Consolas" FontSize="15" />
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding LatestPrice}" Foreground="#C8D1DD" FontFamily="Consolas" FontSize="15" />
+              <TextBlock Text="{Binding PriceStateText}" Classes="caption" Foreground="#D3AA68" />
+            </StackPanel>
+            <TextBlock Text="{Binding ClosedPriceText}" Classes="caption" FontSize="10" />
+          </StackPanel>
         </StackPanel>
         <ComboBox Name="TimeframePicker" Grid.Column="1" ItemsSource="{Binding Timeframes}" SelectedItem="{Binding SelectedTimeframe, Mode=TwoWay}" MinHeight="30" />
         <Button Grid.Column="2" Content="Обзор" Command="{Binding FitCommand}" ToolTip.Tip="Показать весь сохранённый диапазон" />
@@ -54,7 +62,7 @@
               <StackPanel Margin="4,8" Spacing="3">
                 <TextBlock Text="{Binding Symbol}" FontSize="15" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Price}" FontFamily="Consolas" Foreground="#BAC5D2" />
-                <TextBlock Text="{Binding ClosedAt}" Classes="caption" FontSize="10" />
+                <TextBlock Text="{Binding UpdatedAt}" Classes="caption" FontSize="10" />
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -73,7 +81,7 @@
         </Border>
         <charts:TerminalChartControl Name="MarketChart" Grid.Row="2" Frame="{Binding CurrentFrame}" Layers="{Binding Layers}"
             FocusedSignalId="{Binding FocusedSignalId}" Revision="{Binding ChartRevision}" FitRevision="{Binding FitRevision}"
-            FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
+            LiveView="{Binding LiveView}" FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
         <TextBlock Grid.Row="3" Text="{Binding CursorText}" FontFamily="Consolas" FontSize="11" Margin="10,3" Foreground="#B2BECC" TextTrimming="CharacterEllipsis" />
       </Grid>
     </Border>
@@ -118,9 +126,10 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <StackPanel Spacing="5">
-            <TextBlock Text="BOBER · СОХРАНЁННЫЕ ЗНАЧЕНИЯ" Classes="caption" />
+            <TextBlock Text="BOBER · ЗАКРЫТЫЕ СВЕЧИ / CORE HISTORY" Classes="caption" />
             <TextBlock Text="{Binding FeatureText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
             <TextBlock Text="KEMAD, MTR, ATR/MTR — только диагностика. OBV+DI и Pivot ST — альтернативные выходы, не дополнительные фильтры входа." Classes="caption" TextWrapping="Wrap" />
+            <TextBlock Text="История восстановлена общими Core-контрактами. Журнал — оригинальная аналитика; формирующаяся LIVE-свеча не участвует в индикаторах и сигналах." Classes="caption" TextWrapping="Wrap" />
           </StackPanel>
           <Expander Header="CVD / Lane B/C · контекст">
             <TextBox Text="{Binding AuxiliaryContext}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="10" MinHeight="80" MaxHeight="250" />

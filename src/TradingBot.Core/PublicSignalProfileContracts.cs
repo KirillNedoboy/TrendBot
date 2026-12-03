@@ -418,6 +418,18 @@ public sealed record PublicSignalProfileConfiguration
             : PublicSignalProfileState.UnknownConfiguration;
     }
 
+    public PriceContextFeatureConfiguration CreatePriceContextConfiguration() => new(
+        Setup?.Timeframe, Context?.Timeframe,
+        Indicators?.PriceContextVersion is { } version ? new PriceContextFeatureVersion(version) : null,
+        Indicators?.PivotLeftBars, Indicators?.PivotRightBars, Indicators?.AtrPeriodBars,
+        Indicators?.AtrMode, Indicators?.ChannelCenterKind,
+        Indicators?.ChannelCenterPeriodBars, Indicators?.Hlc3SmoothingKind,
+        Indicators?.ChannelWidthKind, Indicators?.ChannelWidthPeriodBars,
+        Indicators?.ChannelWidthMultiplier, Indicators?.LevelBufferMultiplier,
+        Indicators?.HtfFastPeriodBars, Indicators?.HtfSlowPeriodBars,
+        Indicators?.HtfMovingAverageKind, Indicators?.HtfConfirmationBars,
+        null, null, null);
+
     private List<string> BuildUnknownReasons()
     {
         List<string> reasons = [];

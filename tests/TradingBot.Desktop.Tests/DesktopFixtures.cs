@@ -64,3 +64,20 @@ internal sealed class TestRuntime : IRuntimeControl
     public Task<RuntimeStatus> StartAsync(DesktopScope scope, CancellationToken cancellationToken) { Starts++; return Task.FromResult(Status); }
     public Task<RuntimeStatus> StopAsync(DesktopScope scope, CancellationToken cancellationToken) { Stops++; return Task.FromResult(new RuntimeStatus("Stopping", 1, MatchingProcessCount: 1)); }
 }
+
+internal sealed class TestLiveFeed : ILiveMarketFeed
+{
+    private readonly Dictionary<(string Symbol, string Timeframe), LiveMarketView> _views = [];
+    public int Reconnects { get; private set; }
+    public bool Disposed { get; private set; }
+    public void Set(LiveMarketView view) => _views[(view.Symbol, view.Timeframe)] = view;
+    public LiveMarketView Read(string symbol, string timeframe, DateTimeOffset now) =>
+        _views.GetValueOrDefault((symbol, timeframe)) ?? LiveMarketView.Empty(symbol, timeframe);
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    }
+    public void RequestReconnect() => Reconnects++;
+    public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
+}

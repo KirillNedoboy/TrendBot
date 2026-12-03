@@ -12,9 +12,10 @@ numeric history must not be reconstructed in Desktop or presented as zero.
 
 ## Decision
 
-- Add `TradingBot.Desktop` and its own deterministic tests. Desktop references
-  Core and Infrastructure only, never App, Backtesting, Exchange or execution.
-  Core remains BCL-only; Infrastructure still references Core only.
+- Add `TradingBot.Desktop` and its own deterministic tests. Core and Infrastructure
+  supply analytical contracts. The live-data correction additionally permits
+  the existing Binance **public** adapter for visualization only, never App,
+  Backtesting, private APIs or execution. Infrastructure still references Core only.
 - Move the existing `SignalOnlyJournalRenderer` and its unchanged read-model
   projection to Infrastructure, expose its view, and reuse it from both the CLI
   and Desktop. Do not copy economic grouping, lifecycle or strategy algorithms.
@@ -27,6 +28,21 @@ numeric history must not be reconstructed in Desktop or presented as zero.
   serialize refreshes and discard results from obsolete instrument/TF/scope
   selections. Reuse unchanged frames; preserve manual horizontal viewport on
   refresh/layer changes. Cancelling/closing the window cancels readers only.
+- A separate public WebSocket connection supplies display-only last-trade prices
+  and forming 30m/1h candles for all five symbols. It has its own cancellation,
+  bounded reconnect backoff, silence/latency state and explicit reconnect command.
+  HTTP 451 blocks without retry. It never writes a ledger, snapshot or outbox,
+  never starts a runtime and cannot provide Core signal input. Desktop polls
+  this in-memory view at 250 ms; a lightweight price/volume layer refresh does
+  not rebuild closed indicator plots. Closing Desktop stops only this channel.
+- Reconstruct the full closed indicator trace from original accepted native
+  receipts, their real availability/sequence cut and the exact frozen profile.
+  Infrastructure invokes the same Core profile factory, Bober series, segmented
+  exit series and market-structure timeline used by runtime. These are shared
+  calculations, not a second decision engine or formulas in the renderer.
+  Original journal points override reconstructed points. Reconstructed warmup
+  history is visualization, not proof it was available at historical candle time;
+  real gaps still rewarm/retain Unknown. No analytical journal is backfilled.
 - The default experiment attachment permits **Status only**. Mutation is rejected
   independently by the view-model, C# launcher client and PowerShell bridge.
   Local Start/Stop uses the existing Windows/profile launcher in a separately
@@ -74,8 +90,9 @@ without a subscription or new analytical implementation.
 
 Layer controls change visibility only. KEMAD/MTR/ATR-MTR remain diagnostic;
 OBV/DI and confirmed Pivot SuperTrend are alternative-exit evidence, not new
-entry vetoes. Historical numeric feature gaps stay visible as gaps/Unknown;
-coverage is reported beside the selected snapshot. Signals and exit policies
+entry vetoes. Reconstructed indicator history is explicitly distinguished from
+original journal evidence; unavailable values stay gaps/Unknown and coverage is
+reported beside the selected snapshot. Signals and exit policies
 retain separate denominators and Base/Elevated/Stress results; their returns are
 never pooled into an account curve. The events view is bounded to the latest
 500 committed records; complete evidence remains in the unchanged journal.

@@ -6,7 +6,7 @@ using TradingBot.Desktop.Models;
 
 namespace TradingBot.Desktop.Charts;
 
-public sealed class TerminalChartDocument : IDisposable
+public sealed partial class TerminalChartDocument : IDisposable
 {
     private static readonly Color Background = Color.FromHex("#10161D");
     private static readonly Color Text = Color.FromHex("#9BA8B8");
@@ -43,6 +43,10 @@ public sealed class TerminalChartDocument : IDisposable
         AxisLimits previous = Plots[0].Axes.GetLimits();
         bool sameSelection = _frame?.Selection == frame?.Selection;
         _frame = frame;
+        _liveView = null;
+        _liveCandles = [];
+        _livePlottables.Clear();
+        LastLivePrice = null;
         foreach (Plot plot in Plots) plot.Clear();
         if (frame is null || frame.Candles.Count == 0) { _crosshairs = []; _times = []; return; }
         _times = frame.Candles.Select(static c => c.ClosedAt.UtcDateTime.ToOADate()).ToArray();
@@ -68,15 +72,7 @@ public sealed class TerminalChartDocument : IDisposable
             right = previous.Right;
         }
         foreach (Plot plot in Plots) plot.Axes.SetLimitsX(left, right);
-        _crosshairs = Plots.Select(plot =>
-        {
-            Crosshair crosshair = plot.Add.Crosshair(_times[^1], 0);
-            crosshair.LineColor = Text.WithAlpha(.55);
-            crosshair.LineWidth = 1;
-            crosshair.LinePattern = LinePattern.Dotted;
-            crosshair.IsVisible = false;
-            return crosshair;
-        }).ToArray();
+        CreateCrosshairs(_times[^1]);
     }
 
     private void AddDonchian(DesktopFrame frame)
@@ -193,7 +189,7 @@ public sealed class TerminalChartDocument : IDisposable
         AddSeries(Plots[4], frame, p => p.Features?.Mtr8, "MTR8", Amber);
         Scatter? ratio = AddSeries(Plots[4], frame, p => p.Features?.AtrMtr, "ATR/MTR · right axis", Green.WithAlpha(.75));
         if (ratio is not null) ratio.Axes.YAxis = Plots[4].Axes.Right;
-        string[] titles = ["PRICE · saved runtime evidence", "VOLUME · base asset", "OBV / HMA22 · alternative-exit evidence", "DI60 + / − · alternative-exit evidence", "ATR8 / MTR8 · diagnostic; ratio: right axis"];
+        string[] titles = ["PRICE · closed Core history + LIVE visualization", "VOLUME · base asset", "OBV / HMA22 · closed alternative-exit evidence", "DI60 + / − · closed alternative-exit evidence", "ATR8 / MTR8 · closed diagnostic; ratio: right axis"];
         for (int i = 0; i < Plots.Length; i++)
         {
             Plots[i].Title(titles[i]);
@@ -220,7 +216,7 @@ public sealed class TerminalChartDocument : IDisposable
     public string? MoveCrosshair(Pixel pixel)
     {
         Plot? active = Multiplot.GetPlotAtPixel(pixel);
-        if (active is null || _frame is null || _times.Length == 0) return null;
+        if (active is null || _times.Length == 0 && _liveCandles.Length == 0) return null;
         Coordinates coordinate = active.GetCoordinates(pixel);
         for (int i = 0; i < Plots.Length; i++)
         {
@@ -229,6 +225,8 @@ public sealed class TerminalChartDocument : IDisposable
             _crosshairs[i].Y = coordinate.Y;
             _crosshairs[i].HorizontalLine.IsVisible = ReferenceEquals(active, Plots[i]);
         }
+        if (LiveReadout(coordinate.X) is { } liveText) return liveText;
+        if (_frame is null || _times.Length == 0) return null;
         int index = Array.BinarySearch(_times, coordinate.X);
         if (index < 0) index = Math.Clamp(~index, 0, _times.Length - 1);
         if (index > 0 && Math.Abs(_times[index - 1] - coordinate.X) < Math.Abs(_times[index] - coordinate.X)) index--;
@@ -250,7 +248,7 @@ public sealed class TerminalChartDocument : IDisposable
         plot.Axes.Left.TickLabelStyle.FontSize = 10;
         plot.Axes.Right.TickLabelStyle.FontSize = 10;
         plot.Axes.Bottom.TickLabelStyle.IsVisible = last;
-        plot.Legend.BackgroundColor = Background;
+        plot.Legend.BackgroundColor = Colors.Transparent;
         plot.Legend.FontColor = Text;
         plot.Legend.OutlineColor = Background;
         plot.Legend.ShadowColor = Colors.Transparent;

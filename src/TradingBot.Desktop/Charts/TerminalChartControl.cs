@@ -18,22 +18,26 @@ public sealed class TerminalChartControl : UserControl, IDisposable
     public static readonly StyledProperty<int> RevisionProperty = AvaloniaProperty.Register<TerminalChartControl, int>(nameof(Revision));
     public static readonly StyledProperty<int> FitRevisionProperty = AvaloniaProperty.Register<TerminalChartControl, int>(nameof(FitRevision));
     public static readonly StyledProperty<bool> FollowLatestProperty = AvaloniaProperty.Register<TerminalChartControl, bool>(nameof(FollowLatest), true);
+    public static readonly StyledProperty<LiveMarketView?> LiveViewProperty = AvaloniaProperty.Register<TerminalChartControl, LiveMarketView?>(nameof(LiveView));
     private readonly AvaPlot _plot = new() { Menu = null };
     private readonly TerminalChartDocument _document;
     private readonly TextBlock _empty;
     private DesktopFrame? _renderedFrame;
+    private LiveMarketView? _renderedLiveView;
     private bool _queued;
+    private bool _fullUpdate;
     private bool _disposed;
     private int _lastFit;
 
     static TerminalChartControl()
     {
         FrameProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        LiveViewProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate(full: false));
         LayersProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
         FocusedSignalIdProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
         RevisionProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
         FitRevisionProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
-        FollowLatestProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate());
+        FollowLatestProperty.Changed.AddClassHandler<TerminalChartControl>((c, _) => c.QueueUpdate(full: false));
     }
 
     public TerminalChartControl()
@@ -60,32 +64,40 @@ public sealed class TerminalChartControl : UserControl, IDisposable
 
     public event Action<string>? CursorChanged;
     public DesktopFrame? Frame { get => GetValue(FrameProperty); set => SetValue(FrameProperty, value); }
+    public LiveMarketView? LiveView { get => GetValue(LiveViewProperty); set => SetValue(LiveViewProperty, value); }
     public IReadOnlyList<LayerOption>? Layers { get => GetValue(LayersProperty); set => SetValue(LayersProperty, value); }
     public string? FocusedSignalId { get => GetValue(FocusedSignalIdProperty); set => SetValue(FocusedSignalIdProperty, value); }
     public int Revision { get => GetValue(RevisionProperty); set => SetValue(RevisionProperty, value); }
     public int FitRevision { get => GetValue(FitRevisionProperty); set => SetValue(FitRevisionProperty, value); }
     public bool FollowLatest { get => GetValue(FollowLatestProperty); set => SetValue(FollowLatestProperty, value); }
 
-    private void QueueUpdate()
+    private void QueueUpdate(bool full = true)
     {
+        _fullUpdate |= full;
         if (_queued || _disposed) return;
         _queued = true;
         Dispatcher.UIThread.Post(() =>
         {
             _queued = false;
             if (_disposed) return;
-            HashSet<string> layers = Layers?.Where(static l => l.Enabled).Select(static l => l.Key).ToHashSet(StringComparer.Ordinal) ?? [];
-            _document.Update(Frame, layers, FocusedSignalId, FollowLatest || FitRevision != _lastFit);
-            _renderedFrame = Frame;
-            _lastFit = FitRevision;
-            _empty.IsVisible = Frame is null || Frame.Candles.Count == 0;
+            if (_fullUpdate)
+            {
+                _fullUpdate = false;
+                HashSet<string> layers = Layers?.Where(static l => l.Enabled).Select(static l => l.Key).ToHashSet(StringComparer.Ordinal) ?? [];
+                _document.Update(Frame, layers, FocusedSignalId, FollowLatest || FitRevision != _lastFit);
+                _renderedFrame = Frame;
+                _lastFit = FitRevision;
+            }
+            _document.UpdateLive(LiveView, FollowLatest);
+            _renderedLiveView = LiveView;
+            _empty.IsVisible = _document.CandleCount == 0 && _document.LiveCandleCount == 0;
             _plot.Refresh();
         }, DispatcherPriority.Background);
     }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (Frame is null || !ReferenceEquals(Frame, _renderedFrame)) return;
+        if (!ReferenceEquals(Frame, _renderedFrame) || !ReferenceEquals(LiveView, _renderedLiveView)) return;
         Point point = e.GetPosition(_plot);
         string? text = _document.MoveCrosshair(new ScottPlot.Pixel((float)point.X, (float)point.Y));
         if (text is null) return;

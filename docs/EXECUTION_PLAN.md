@@ -958,6 +958,11 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   an isolated local workspace without mandatory Telegram or exchange credentials.
   Acceptance includes refresh/switch/unavailable-state tests, real native
   screenshots, resource evidence, a shortcut and a local-only commit.
+- `P15-M07-T002`: repair Desktop live market visualization with a separate
+  read-only public subscription, forming candles and current price; keep closed
+  analytics causal. Rehydrate full indicator history through shared Core
+  contracts, display actual clocks/latency/transport state, and verify switching,
+  reconnect and real-market UI updates without modifying the running experiment.
 
 ## Phase 16 — Paper/Test Environment
 

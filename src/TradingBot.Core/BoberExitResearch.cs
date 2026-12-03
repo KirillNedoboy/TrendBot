@@ -106,6 +106,30 @@ public static class BoberExitResearch
         return new(points);
     }
 
+    public static ImmutableValueList<BoberExitResearchPoint> CalculateSegments(
+        ScreenerBar[] bars, IReadOnlyList<PriceContextPivotEvidence> structuralPivots)
+    {
+        ArgumentNullException.ThrowIfNull(bars);
+        ArgumentNullException.ThrowIfNull(structuralPivots);
+        if (bars.Length > 20_000)
+            throw new ArgumentException("The saved Bober exit window exceeds its bounded history.", nameof(bars));
+        List<BoberExitResearchPoint> points = new(bars.Length);
+        int start = 0;
+        while (start < bars.Length)
+        {
+            int end = start + 1;
+            while (end < bars.Length
+                && bars[end - 1].InstrumentId == bars[end].InstrumentId
+                && bars[end - 1].CloseTime == bars[end].Bar.OpenTime
+                && bars[end - 1].StableSequence < bars[end].StableSequence
+                && bars[end - 1].ClosedValueAvailableAt.Value <= bars[end].ClosedValueAvailableAt.Value)
+                end++;
+            points.AddRange(Calculate(bars.Skip(start).Take(end - start).ToArray(), structuralPivots));
+            start = end;
+        }
+        return new(points);
+    }
+
     private static decimal Ohlc4(ScreenerBar bar) => (bar.Bar.Open.Value + bar.Bar.High.Value + bar.Bar.Low.Value + bar.Close.Value) / 4m;
     private static decimal Hl2(ScreenerBar bar) => (bar.Bar.High.Value + bar.Bar.Low.Value) / 2m;
 

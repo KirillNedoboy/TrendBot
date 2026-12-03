@@ -25,7 +25,7 @@ public sealed class TerminalViewModelTests
             }
             return DesktopFixtures.Frame(selection);
         });
-        await using TerminalViewModel model = new(reader, new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)));
+        await using TerminalViewModel model = new(reader, new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed());
         Task old = model.RefreshAsync(TestContext.Current.CancellationToken);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         model.SelectedSymbol = "ETHUSDT";
@@ -42,7 +42,7 @@ public sealed class TerminalViewModelTests
         TestReader reader = new();
         TestRuntime runtime = new();
         TestClock clock = new(DesktopFixtures.Origin.AddHours(10));
-        await using TerminalViewModel model = new(reader, runtime, Immediate, clock);
+        await using TerminalViewModel model = new(reader, runtime, Immediate, clock, new TestLiveFeed());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         DesktopFrame saved = model.CurrentFrame!;
         reader.Unavailable = true;
@@ -66,7 +66,7 @@ public sealed class TerminalViewModelTests
     [InlineData("XRPUSDT", "30m")]
     public async Task InstrumentAndTimeframeSwitchUseTheirOwnEvidence(string symbol, string timeframe)
     {
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)));
+        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         model.SelectedSymbol = symbol;
         model.SelectedTimeframe = timeframe;
@@ -84,7 +84,7 @@ public sealed class TerminalViewModelTests
     [InlineData(2)]
     public async Task ChangingTheStreamClearsThePreviousCandleReadout(int selection)
     {
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, TimeProvider.System);
+        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, TimeProvider.System, new TestLiveFeed());
         string hint = model.CursorText;
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         model.CursorText = $"BTCUSDT · O {model.CurrentFrame!.LastCandle!.Open}";
@@ -102,20 +102,22 @@ public sealed class TerminalViewModelTests
     public async Task ClosingTheWindowReaderNeverStartsOrStopsTheRuntime()
     {
         TestRuntime runtime = new();
-        TerminalViewModel model = new(new TestReader(), runtime, Immediate, TimeProvider.System);
+        TestLiveFeed live = new();
+        TerminalViewModel model = new(new TestReader(), runtime, Immediate, TimeProvider.System, live);
         model.StartMonitoring();
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         await model.DisposeAsync();
         Assert.Equal(0, runtime.Starts);
         Assert.Equal(0, runtime.Stops);
         Assert.Equal("Running", runtime.Status.State);
+        Assert.True(live.Disposed);
     }
 
     [Fact]
     public async Task MissingLocalWorkspaceAllowsStartButNeverStopsTheProtectedExperiment()
     {
         TestRuntime runtime = new() { Status = new("NotPrepared") };
-        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Immediate, TimeProvider.System);
+        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Immediate, TimeProvider.System, new TestLiveFeed());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.False(model.CanStart);
         model.SelectedScope = 1;
