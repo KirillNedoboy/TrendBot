@@ -126,9 +126,14 @@ public sealed partial class NativePublicKlineFeedTests
     {
         using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync(timeframe, minutes, shortSide);
         await fixture.AcceptAsync(145, 100m, shortSide ? 101m : 104m,
-            shortSide ? 79m : 98m, shortSide ? 90m : 101m, 30m);
+            shortSide ? 79m : 98m, shortSide ? 90m : 101m, 30m, TimeSpan.FromMilliseconds(-750));
         SignalJournalSnapshot entry = fixture.Journal.Read(fixture.StreamId);
         string signalId = Assert.Single(entry.Signals).Signal.Identity.SignalId;
+        Assert.All(entry.ScenarioSnapshot!.ExitScenarioStates,
+            item => Assert.True(item.Data.AvailabilityTime.Value >= item.Data.CreatedAt.Value));
+        using JsonDocument entryRaw = JsonDocument.Parse(fixture.Ledger.Read(fixture.StreamId).Receipts[^1].PayloadJson);
+        Assert.Equal(HistoryStart.AddMinutes(146 * minutes).AddMilliseconds(-750),
+            entryRaw.RootElement.GetProperty("sourceMetadata").GetProperty("availabilityTime").GetProperty("value").GetDateTimeOffset());
         await fixture.AcceptAsync(146, shortSide ? 90m : 101m, shortSide ? 101m : 103m,
             shortSide ? 79m : 99m, shortSide ? 80m : 102m, 10m, TimeSpan.FromMilliseconds(-750));
         SignalJournalSnapshot advanced = fixture.Journal.Read(fixture.StreamId);

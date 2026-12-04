@@ -19,6 +19,12 @@ public sealed partial class SignalOnlyInstrumentConsumer
         string inputEventId, string inputHash, UtcTimestamp eventTime,
         UtcTimestamp availabilityTime, long intakeSequence, bool isRecovery)
     {
+        UtcTimestamp sourceAvailabilityTime = availabilityTime;
+        if (availabilityTime.Value < eventTime.Value)
+            availabilityTime = eventTime;
+        if (_currentState.Checkpoint is { } checkpoint
+            && availabilityTime.Value < checkpoint.AvailabilityTime.Value)
+            availabilityTime = checkpoint.AvailabilityTime;
         _processingInputEventId = inputEventId;
         _processingIntakeSequence = intakeSequence;
         _processingSignalId = null;
@@ -57,7 +63,7 @@ public sealed partial class SignalOnlyInstrumentConsumer
             // Entry persistence precedes alternative-exit observation; exits cannot roll back an admitted entry.
             _processingStage = "alternative-exit-observation";
             _processingSignalId = null;
-            ProcessExperimentalInput(evaluation, inputEventId, inputHash, eventTime, availabilityTime, intakeSequence);
+            ProcessExperimentalInput(evaluation, inputEventId, inputHash, eventTime, sourceAvailabilityTime, intakeSequence);
             _processingStage = "closed-input-committed";
         }
         catch (Exception exception)
