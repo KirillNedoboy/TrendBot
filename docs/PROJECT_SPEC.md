@@ -6,6 +6,81 @@ This document is the indexed product/system specification for TradingBot. The ve
 
 Build a C#/.NET 10 modular monolith for autonomous, deterministic, multi-lane intraday trading research and eventual execution on Binance USD-M perpetual futures. The system must support one Core decision path for replay, backtest, shadow, paper, limited-live, and production modes, with explicit gates before real orders.
 
+## Market Intelligence planning amendment — 2026-12-06
+
+The owner authorizes **MI-00 only** against
+[`TrendBot_Market_Intelligence_Spec.md`](../TrendBot_Market_Intelligence_Spec.md):
+local technical audit, ADR, formal backlog/dependencies/acceptance/test planning
+and native documentation validation. The current model is explicitly selected
+for this request; permanent model roles/providers/authentication stay unchanged.
+The [local audit](architecture/market-intelligence.md) supersedes the draft's
+outdated Desktop/project-count assumptions, not its product goal.
+
+[ADR-014](decisions/ADR-014-market-intelligence-isolation.md) proposes isolated
+History/Forecast modules inside the existing .NET 10 project graph, preserving
+BCL-only Core and the existing Signal Engine. P15-M08 registers MI-00…MI-10;
+registration does not authorize MI-01+, new Spot/archive access, historical
+first views, source-terms assent or any implementation/runtime mutation.
+Proposed symbols, macro intervals, horizons, names and UX targets remain design
+candidates, not new trading parameters or approved performance thresholds.
+
+Preserve canonical source, prior task states, strategies/parameters, active
+experiments, journals, immutable research/OOS/first-view evidence and execution
+gates. Keep the existing Desktop renderer unless separate measured evidence
+justifies a change. New history must not replace signal inputs or use the
+mutable/evictable Desktop cache as research evidence. No new packages, deploy,
+push, Telegram send, order operation or protected-process control is in MI-00.
+“All history” cannot bypass protected intervals: read/fetch/aggregation/warmup
+and forecast continuations require an explicit access policy and separate
+authorization before new data use.
+
+### MI-01-only implementation authorization
+
+The subsequent owner request authorizes P15-M08-T002 using the current model:
+pure BCL-only History identities, case-sensitive UTC calendar/raw clocks,
+immutable revisions/provenance, coverage, causal slices, hourly aggregation
+and fail-closed access contracts with synthetic deterministic tests.
+Existing signal contracts, strategies, parameters and runtime remain unchanged.
+MI-02+ are not authorized. No SQLite/HTTP/import/data access, terms assent,
+OOS first view, deployment, Telegram or order operation follows from MI-01.
+
+### MI-02-only implementation authorization
+
+The subsequent owner request authorizes P15-M08-T003 using the current model:
+an isolated versioned Infrastructure History SQLite store, exact decimal TEXT,
+append-only provenance/revisions, explicit accepted-resolution receipts, bounded
+indexed keyset reads, atomic checkpoint/coverage, immutable pinned snapshots,
+local export and WAL-aware backup/restore, with temporary synthetic tests.
+No new package, project reference, Core/signal change or existing DB migration.
+MI-03+ remain unauthorized: no import, HTTP, Desktop/App composition, live data
+root selection, source-terms assent, OOS, Telegram, deployment or order operation.
+
+### MI-03-only archive implementation and bounded pilot authorization
+
+The owner authorizes P15-M08-T004 using the current model: prepare full available
+BTCUSDT Spot and USD-M Perpetual native 1h/1d archive import, reusing MI-01/02.
+Full available history is an implementation capability, not a bulk data grant.
+Every whole fetched archive requires explicit allowed ranges/terms/eligibility.
+No protected OOS, old archive cache, Desktop cache, Signal Engine, runtime journal
+or frozen dataset is opened or changed. MI-04 remains unauthorized.
+
+The subsequent interactive approval accepts personal non-commercial non-production
+access under Vision Dataset Terms v1.0 (2026-08-26) and applicable Binance ToU.
+Only [2024-03-01, 2024-04-01) UTC is approved for the four BTC native series,
+including daily comparison on March 15; all viewed inputs are development.
+Use LOCALAPPDATA/TrendBot/MarketIntelligence/mi03-btc-pilot, never OneDrive.
+Limits: sequential official Vision only, at least 1 s pacing, 30 s request/artifact
+deadline, 5 min acquisition, 20 GET / 32 MiB payloads, 64 MiB main DB / 32 MiB
+archive cache inside a 512 MiB pilot disk envelope and 1 GiB free-space reserve.
+No REST/WS, endpoint/proxy bypass, terms changes or wider download is implied.
+Source refusal stops the pilot. The one-shot opt-in existing DataTool runner is
+MI-03 diagnostics only, not the App worker/versioned public CLI of MI-04.
+The archive pilot subsequently passed. The owner explicitly declined the
+separately proposed four-public-request REST comparison; it was not performed.
+MI-03 engineering/pilot evidence does not waive that registered validation item:
+formal task acceptance remains BLOCKED in TASKS, not DONE. No new source or
+larger range may be inferred from successful acquisition of this month.
+
 ## Quantitative signal-only validation amendment — 2026-12-01
 
 The current `промт.txt` authorizes Stage 3 development, quantitative diagnostics,
@@ -436,6 +511,13 @@ The original bootstrap contained no domain contracts, strategy logic, Binance ca
 | REQ-SIGNAL-004 | User-visible JSON/console and Telegram output are output-only; durable attempts/acknowledgments, expiry, bounded retries, ambiguous delivery, and secret redaction are explicit. |
 | REQ-SIGNAL-005 | Signal outcomes and studies use frozen inputs and predeclared boundaries; opportunity coverage, unknowns, uncertainty, and causal publication timing remain visible and do not imply execution results. |
 | REQ-SIGNAL-006 | Prospective public operation is bounded and restart/replay-verifiable; software readiness is separate from statistical evidence, and private/order activity remains absent. |
+| REQ-MI-GOV-001 | Register the Market Intelligence audit and proposed stages in the existing 00–18 graph; preserve canonical bytes, prior task evidence, Signal Engine, strategies, parameters, journals and independent authorization gates; MI-01+ requires separate approval. |
+| REQ-MI-DATA-001 | Isolate long-lived market history from signal ledgers and visual caches; retain exact decimals, source receipts, immutable revisions, explicit conflict resolution, coverage, versioned SQLite/snapshots, bounded sync and crash/backup recovery without silent replacement. |
+| REQ-MI-CLOCK-001 | Distinguish venue/product/native-derived series and case-sensitive fixed/calendar intervals, raw ms/us clocks and end-exclusive UTC; preserve causal availability/sequence and enforce access exclusions before fetch/read/warmup/aggregation/forecast dependencies. |
+| REQ-MI-UI-001 | Extend the existing Desktop with bounded range/LOD queries, offline history, explicit source/quality, stable viewport and causal Bar Replay without future leakage or implicit writers; keep original signal views and runtime isolation. |
+| REQ-MI-ANALYTICS-001 | Reuse compatible causal MarketStructure and implement separately versioned deterministic geometry/Fibonacci/analogs and optional Elliott; confirmed anchors, quality, bounded candidates and abstention remain explicit, independent of viewport and signal admission. |
+| REQ-MI-FORECAST-001 | Persist immutable dataset/config/model-bound forecasts and idempotent scenario/outcome events; distinguish heuristic evidence from calibrated probabilities, ambiguity/censoring and source quality from market invalidation; no signal veto, sizing or execution integration. |
+| REQ-MI-VAL-001 | Validate forecasts against same-cut baselines with frozen train/calibration/OOS splits, purging/embargo, interval contamination/first-view controls, dependence-aware metrics and separate engineering/research/edge verdicts; new OOS and promotion need separate approval. |
 
 ## Planning invariants
 

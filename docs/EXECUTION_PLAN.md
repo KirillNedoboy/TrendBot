@@ -6,6 +6,38 @@ The startup selector chooses the first `READY` task in document order whose depe
 
 Every replay-facing milestone preserves the causal tuple of event time, exchange time when available, receive/availability time, and stable processing sequence. Shared risk math is kept separate from fill simulation. Private execution, local paper simulation, exchange test execution, and real-money activation are separate gates.
 
+## Market Intelligence — MI-00-only authorization, 2026-12-06
+
+The owner explicitly selects the current model for this audit. The local
+[MI-00 architecture audit and test plan](architecture/market-intelligence.md)
+reconcile the [supplied draft](../TrendBot_Market_Intelligence_Spec.md) with
+the actual Desktop, history cache, source contracts and research-access gates.
+[ADR-014](decisions/ADR-014-market-intelligence-isolation.md) is the proposed
+implementation boundary. P15-M08 below registers all eleven work IDs inside
+the existing Phase 15 public-research branch; no new phase, dependency package
+or project reference is introduced. Only MI-00 is authorized. Future task
+status/dependencies/acceptance/evidence live exclusively in TASKS.md.
+
+Subsequent owner authorization selects **MI-01 only** (P15-M08-T002), current
+model, after MI-00 DONE. Implement only new BCL-only Core/History contracts
+and synthetic tests; MI-02+ remain BLOCKED. No storage, transport, real-data
+access or Signal Engine integration is part of this step.
+
+The next owner request authorizes **MI-02 only** (P15-M08-T003), current model,
+after MI-01 DONE: isolated Infrastructure storage/snapshot/backup contracts and
+synthetic failure/recovery tests. No MI-03 import, network, real-data root or
+App/Desktop/runtime composition. Actual evidence remains in TASKS/HANDOFF.
+
+The next owner request authorizes **MI-03 only** (P15-M08-T004), current model:
+isolated BTC Spot/USD-M archive importer, additive History-only receipt migration,
+bounded streaming validation/resume and synthetic fixtures. A separate interactive
+grant permits the March-2024 four-series Vision pilot under explicit terms/range/
+LOCALAPPDATA/network/disk budgets (PROJECT_SPEC); no full-history/OOS or REST/WS
+grant. Opt-in DataTool pilot diagnostics do not implement the MI-04 App worker/CLI.
+Archive engineering and the bounded pilot subsequently passed. The owner declined
+the separate REST comparison; MI-03 formal acceptance remains BLOCKED on that
+unrun check. No MI-04 transition follows; all evidence/status remains in TASKS/HANDOFF.
+
 ## Bybit demo execution amendment — 2026-11-20
 
 The user authorized `P16-M02-T004` as a separate Bybit Demo executor, not a
@@ -986,6 +1018,65 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   Engineering launch acceptance is separate from completion of the 48-hour
   observation and cannot close statistical/promotion gates.
 
+
+### P15-M08 — Isolated Desktop Market Intelligence
+
+- Goal: plan, then separately authorize durable public market history, causal
+  Desktop/Bar Replay and immutable forecast research without replacing signals.
+- Dependencies: MI-00 reuses the DONE P15-M07-T005 Desktop/history audit baseline;
+  it deliberately does not depend on unfinished experiment-resume tasks.
+  Individual implementation dependencies are in the formal backlog.
+- Scope: MI-00/MI-01/MI-02 are DONE; the subsequent owner request authorizes MI-03
+  archive implementation and a separately bounded March-2024 acquisition pilot.
+  MI-04+ remain BLOCKED. Existing tasks outside MI-03, P17, research gates
+  and canonical bytes remain unchanged.
+- Architecture: Core History/Forecast is BCL-only; Exchange, Infrastructure and
+  Backtesting retain Core-only references; App composes; Desktop keeps its
+  existing graph and uses explicit versioned App CLI/read-only read models.
+  Signal feed, sequence, profiles, journals and strategies are not migrated.
+- Access gate: no dataset probes, new terms assent or historical/OOS read
+  follows from registration. Protected ranges apply to native-1d bootstrap,
+  warmup, derived parents, UI/LOD, replay and analog continuations. Define an
+  immutable allowed/excluded access manifest before any new use.
+- Contracts: market/product/native-derived identities, case-sensitive UTC
+  calendar and raw-unit conversion precede storage/import; revision conflicts
+  are retained; frozen forecasts pin inputs. Separate jobs/coverage/connection,
+  viewport/replay and forecast lifecycle transitions before side effects.
+- Vertical slices: BTC first, other four pairs after BTC acceptance. History
+  release MI-01…05; structure/validation before analog MI-06…08; forecast UI/
+  evaluation MI-10. MI-09 is optional, not a prerequisite for MI-10.
+- `P15-M08-T001`: MI-00 local audit, 720-bar root cause, reuse/conflict/contract
+  inventory, ADR, formal mapping and docs verification.
+- `P15-M08-T002`: MI-01 Core History identity/calendar/revision/coverage/slice/
+  aggregation/access contracts and boundary fixtures; no signal contract edits.
+- `P15-M08-T003`: MI-02 isolated exact-decimal History SQLite, immutable revision
+  selection, range queries, atomic checkpoint/coverage, frozen export and backup/restore;
+  transport job orchestration remains MI-04.
+- `P15-M08-T004`: MI-03 bounded BTC Spot/USD-M monthly/daily 1h/1d archive import;
+  access/terms gate, checksum/schema/units/404 TTL/restart and coverage evidence.
+- `P15-M08-T005`: MI-04 product-aware public REST/WS sync and shared App worker/
+  JSON CLI, fixed cutoff/overlap/reconnect/cancel/recovery without signal outputs.
+- `P15-M08-T006`: MI-05 existing Desktop history workspace, keyset/LOD/offline
+  viewport and causal Bar Replay; measured real BTC acceptance before expansion.
+- `P15-M08-T007`: MI-06 confirmed structure adapter, Geometry/Fibonacci and
+  evidence overlays, preserving compatible MarketStructure prefix parity.
+- `P15-M08-T008`: MI-07 immutable forecast contracts/journal and frozen validation
+  harness/baselines/outcomes before model evaluation; no execution-gate waiver.
+- `P15-M08-T009`: MI-08 BTC within-asset analog MVP, causal search/continuation
+  eligibility, dependence support/abstention and development baseline comparison.
+- `P15-M08-T010`: MI-09 optional bounded Elliott alternatives and separately
+  justified ensemble study, never score-to-probability conversion.
+- `P15-M08-T011`: MI-10 forecast/research UI and reproducible evaluation reports;
+  separate OOS/calibration/promotion authorization, no automatic signal usage.
+- Acceptance: every stage has a distinct formal row, dependencies, named
+  behavioral tests and evidence; proposed implementation files and edge
+  cases are in audit §§7–8. No stage is accepted by a UI screenshot, successful
+  HTTP request or positive development score alone.
+- Validation: MI-00 runs native docs validator/fixtures plus mapping,
+  preserved-row/hash and local-link checks. Implementation uses the changed
+  components' locked restore/Release warnings-as-errors/scoped format and
+  focused tests/callers. Public-data and actual Desktop smoke follow fixtures
+  only after separate authorization; p95 targets require a measured baseline.
 
 ## Phase 16 — Paper/Test Environment
 

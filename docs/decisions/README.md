@@ -17,5 +17,6 @@
 | ADR-011 | Bounded research capture and data-quality observability |
 | ADR-012 | Frozen out-of-sample and predeclared promotion gates |
 | ADR-013 | Read-only Avalonia/MVVM Desktop, MIT ScottPlot charts and isolated launcher controls |
+| ADR-014 | MI-00 audit and proposed isolated History/Forecast modules in the existing graph; immutable datasets, explicit access/authorization and unchanged Signal Engine |
 
 The canonical decisions make the source amendments explicit in working documents. Unknown parameters, missing external sources, and remote GitHub CI status remain unresolved until their own evidence exists.

@@ -1,3 +1,199 @@
+## Market Intelligence — MI-03 engineering/pilot passed; formal acceptance blocked, 2026-12-06
+
+- **P15-M08-T004 BLOCKED, not DONE. MI-04+ not started.**
+  MI-03 implementation is authorized with the current model. The owner explicitly
+  approved the exact March-2024 archive pilot/terms/eligibility/development scope,
+  then declined the separately proposed four-public-request REST comparison.
+  That registered validation check is NOT RUN; engineering/pilot success does
+  not waive it. No pending authorized implementation work is being deferred.
+- New Infrastructure/History files: `HistoryArchiveContracts.cs`,
+  `BinanceHistoryArchiveParser.cs`, `BinanceHistoryArchiveImporter.cs`,
+  `.Transport.cs`, `HistoryArchiveReceiptStore.cs`. Existing MI-01 contracts
+  unchanged. History-only schema v1→v2 is additive/transactional, preserving
+  read-only v1 snapshots; new immutable receipts/latest pointer/content index
+  share the MI-02 writer lease. Existing journal/cache schemas stay untouched.
+- Explicit whole-artifact policy/terms/eligibility/closed-period/resource checks
+  precede HTTP/cache payload access. Spot/futures paths and 1h/1d native identities
+  remain distinct. Monthly first, daily gap/edge repair; no implicit earliest/
+  listing date and no 404→NotApplicable inference. Spot 2025 us versus older/Perp
+  ms uses the Core source contract, no heuristic/truncation.
+- Exact header/headerless parser retains first row, decimal/quote/trade/taker/raw
+  clocks; strict ZIP member/hash/actual decompressed/line/row bounds. Source
+  observed/retrieved is actual archive retrieval, modeled close explicitly separate.
+  Immutable content-addressed cache and receipts precede CAS batch commits with
+  atomic coverage/checkpoint. Crash staging can be discarded; verified evidence
+  is never silently healed/evicted. TTL 404 rechecks; explicit checksum refresh
+  retains corrected revisions and never changes accepted selection automatically.
+- Existing DataTool has one opt-in `mi03-archive-pilot --approval <local-file>`
+  diagnostic runner only; original no-argument scaffold output preserved. No
+  App/History coordinator/worker/versioned CLI or REST/WS sync from MI-04.
+- Verification after final source change: pinned SDK **10.0.401**, targeted locked
+  restores, Infrastructure/tests and DataTool Release builds `--warnaserror`
+  PASS, **0 warnings/errors**; both scoped formats PASS; **107/107 tests PASS**,
+  zero skipped/not-run (72 new archive + 35 History/architecture regression cases).
+  Includes real temporary SQLite/FS, injected HTTP failures, killed child download,
+  committed-batch restart, corrections/frozen preservation, access/OneDrive/hardlink,
+  schema migration and receipt/checkpoint backup. Default DataTool PASS; absent
+  explicit approval exits 2 without HTTP. Native docs validator PASS (19 phases,
+  48 milestones, 210 tasks); validator fixtures **12/12 PASS**.
+- Approved acquisition actual result: **PASS**, 2026-12-06 15:34 UTC, **20 GET /
+  92 669 payload bytes / 24.86 s tool wall**. Only [2024-03-01, 2024-04-01) UTC
+  BTC Spot and USD-M, 1h/1d; daily comparison March 15 and checksum revalidation.
+  Each market: **744/744 hourly + 31/31 daily**, zero gaps/conflicts. Total
+  **1550 accepted bars**, eight immutable ZIPs, four observed-mode snapshots,
+  successful reopen/import with **zero HTTP**. No wider/2025+ OOS data accessed.
+- Root: `%LOCALAPPDATA%/TrendBot/MarketIntelligence/mi03-btc-pilot`, not repository/
+  OneDrive; C: Fixed NTFS. Target .NET WAL concurrent-reader/checkpoint probe PASS.
+  Actual main DB **10 969 088 bytes**, archive cache **91 595 bytes**, exports
+  **1 563 345 bytes**, all root after report **12 646 605 bytes** (<512 MiB),
+  closed WAL **0 bytes**; final free **9 277 542 400 bytes**, above 1 GiB reserve.
+  Main DB cap 64 MiB, cache cap 32 MiB; resource envelope is not a filesystem quota.
+- Evidence in that owned root: pre-HTTP `acquisition-approved-*.json`,
+  `pilot-complete-20261206T1534501974735Z-d36ded25d497443d97430c0f8dd32663.json`,
+  SQLite receipt/progress rows, `archive-cache/`, `research-snapshots/`.
+  Approval sibling: `mi03-btc-pilot.approval-ce716168cc3d4c06a040c7c6dfbe8642.json`.
+  Approval timestamp registers the confirmed permission, not historical receipt
+  of prices. Do not rerun network acquisition from that file without fresh scope/
+  budget approval; it is evidence, not an unlimited future grant.
+- Preservation: **284/284** unchanged baseline files; five intentional changes
+  among 289 fingerprints are HistorySchema, HistoryStorageOptions,
+  SqliteHistoryStore, HistoryFailureTests and HistoryProcessTests. DataTool entry
+  separately extended without changing default output. Canonical/Core/strategies/
+  parameters/legacy archive APIs/packages/project refs preserved; other task rows
+  preserved. No frozen/active journals or Desktop cache opened/changed, runtime
+  control, Telegram send, order operation, deployment, commit or push.
+- Remaining: explicit approval and execution of the declined REST comparison
+  before full formal MI-03 acceptance. Broader development history/full-depth/
+  listing evidence needs separate ranges/terms/budget approval. SQLite backups
+  contain bars/receipts/checkpoints/snapshots, not external raw ZIP cache; restore
+  that separately before further importer resume. Other FS/Linux unverified.
+  [Detailed contracts and acceptance evidence](docs/architecture/market-intelligence.md).
+
+Reproduce engineering checks only, no dataset/network acquisition:
+
+```powershell
+$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
+& $dotnet restore tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj --locked-mode
+& $dotnet restore tools/TradingBot.DataTool/TradingBot.DataTool.csproj --locked-mode
+& $dotnet build tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj -c Release --no-restore --warnaserror
+& $dotnet build tools/TradingBot.DataTool/TradingBot.DataTool.csproj -c Release --no-restore --warnaserror
+& $dotnet tests/TradingBot.Infrastructure.Tests/bin/Release/net10.0/TradingBot.Infrastructure.Tests.dll -class 'TradingBot.Infrastructure.Tests.History*' -class 'TradingBot.Infrastructure.Tests.ArchitectureTests' -failSkips -failWarns -noColor
+$files = @(Get-ChildItem src/TradingBot.Infrastructure/History -Filter *.cs | ForEach-Object FullName) + @(Get-ChildItem tests/TradingBot.Infrastructure.Tests -Filter History*.cs | ForEach-Object FullName)
+& $dotnet format tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj --verify-no-changes --no-restore --include $files --verbosity minimal
+& $dotnet format tools/TradingBot.DataTool/TradingBot.DataTool.csproj --verify-no-changes --no-restore --include tools/TradingBot.DataTool/Program.cs tools/TradingBot.DataTool/Mi03ArchivePilot.cs --verbosity minimal
+& $dotnet tools/TradingBot.DataTool/bin/Release/net10.0/TradingBot.DataTool.dll
+pwsh -NoProfile -File tools/validate-docs.ps1
+pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1
+```
+
+## Market Intelligence — MI-02 complete, 2026-12-06
+
+- **P15-M08-T003 DONE. MI-03+ remain BLOCKED and not started.**
+  Owner explicitly selected the current model for MI-02 only; no permanent
+  model/provider/authentication configuration changed.
+- Added five files under `src/TradingBot.Infrastructure/History/`:
+  `HistoryStorageOptions.cs`, `HistorySchema.cs`, `SqliteHistoryStore.cs`,
+  `HistorySnapshotStore.cs`, `HistoryBackupStore.cs`. Existing SQLite package,
+  Core-only Infrastructure reference and .NET 10 retained; no new dependencies,
+  Core/Signal Engine changes, old schema migration, App/CLI/Desktop composition.
+- Explicit owned out-of-repository root; reparse/junction/symlink/hardlink
+  rejection before SQLite/export/restore. One OS-backed writer lease;
+  read-only WAL readers, explicit row/byte/page/free-space budgets.
+- Lossless decimal/nullable/raw-clock TEXT; append-only value/source revisions,
+  initial accepted selection, CAS/idempotent resolution receipts; bounded
+  indexed keyset with series/range/generation cursor. Commit/checkpoint/coverage
+  and idempotency receipt are one transaction. Corrupt/foreign/version/owner,
+  stale CAS, busy, cancellation and storage exhaustion fail explicitly.
+- Immutable causal manifests/pins/derived-parent dependencies, current access
+  guards, native/derived clock-mode checks and no-overwrite local exports.
+  Dataset sequence is range-open-order-v1, not native arrival order; Freeze
+  selects the current accepted projection, not historical acceptance recovery.
+  Reproduce prior decisions from the frozen dataset, not a new mutable query.
+- SQLite online backup includes committed WAL; hash/schema/integrity checked;
+  restore only to a fresh separate owned root, never over source/existing DB.
+  External exports can be regenerated from restored manifests. Native backup
+  is synchronous; cancellation does not interrupt its internal copy.
+- Verification after final source change: pinned SDK **10.0.401** Release
+  build `--warnaserror` PASS, **0 warnings/errors**; scoped format PASS;
+  **35/35 PASS, 0 skipped/not-run** (34 synthetic History + existing architecture).
+  Targeted locked restore PASS. Real temporary SQLite/FS tests cover decimal/
+  provenance/reopen/query plan/pages, conflicts/resolution, rollback and
+  checkpoint atomicity, busy/concurrent-reader/WAL checkpoint, actual SQLITE_FULL,
+  corruption/schema versions/ownership/aliases, pinned snapshot tampering,
+  cross-process lease, killed-writer WAL recovery, backup/fresh-root restore.
+  Native docs validator PASS (19 phases, 48 milestones, 210 tasks, no READY
+  with explicit blockers); native validator fixtures **12/12 PASS**.
+- Preservation: **278/278 existing source/config fingerprints unchanged**,
+  including canonical source. Only MI-02 status/evidence and MI-03's stale
+  predecessor blocker changed in backlog rows; all other task rows preserved.
+  Active runtime journals/processes were not opened, controlled or hash-certified.
+- Remaining gates: separate MI-03 authorization, allowed development ranges,
+  source-access/terms eligibility, real data root/FS/WAL and measured import budget.
+  Windows scratch tests do not certify another FS/Linux. No source download,
+  OOS first view, Telegram send, order operation, deployment, commit or push.
+  Contracts/limits: [architecture §12](docs/architecture/market-intelligence.md).
+
+Reproduce the targeted checks from repository root (no runtime/dataset access):
+
+```powershell
+$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
+& $dotnet restore tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj --locked-mode
+& $dotnet build tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj -c Release --no-restore --warnaserror
+& $dotnet tests/TradingBot.Infrastructure.Tests/bin/Release/net10.0/TradingBot.Infrastructure.Tests.dll -class 'TradingBot.Infrastructure.Tests.History*' -class 'TradingBot.Infrastructure.Tests.ArchitectureTests' -failSkips -failWarns -noColor
+$files = @(Get-ChildItem -LiteralPath 'src/TradingBot.Infrastructure/History' -Filter '*.cs' | ForEach-Object FullName) + @(Get-ChildItem -LiteralPath 'tests/TradingBot.Infrastructure.Tests' -Filter 'History*.cs' | ForEach-Object FullName)
+& $dotnet format tests/TradingBot.Infrastructure.Tests/TradingBot.Infrastructure.Tests.csproj --verify-no-changes --no-restore --include $files --verbosity minimal
+pwsh -NoProfile -File tools/validate-docs.ps1
+pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1
+```
+
+## Market Intelligence — MI-01 complete, 2026-12-06
+
+- **P15-M08-T002 DONE. MI-02+ remain BLOCKED and not started.**
+  Owner explicitly selected the current model for MI-01 only; no permanent
+  model/provider/authentication configuration changed.
+- Added seven files under `src/TradingBot.Core/History/`: market/series keys,
+  UTC calendar/raw ms-us intervals, immutable revisions/source receipts/lineage,
+  coverage/listing evidence, causal slices, pure hourly aggregation and immutable
+  fail-closed access policy. No package/project references, SQLite, HTTP,
+  sync worker, UI or Signal Engine integration. Existing signal types/IDs,
+  timeframe parser, strategy parameters and runtime source remain unchanged.
+- Synthetic cases cover Spot/Perp/native-derived separation, 1m/1M, real month
+  lengths/leap/year rollover/Monday UTC, raw inclusive conversion/precision/
+  overflow, null-vs-zero/trade/taker sums, immutable provenance/conflicts,
+  gaps/pre-listing partial calendar flags, parent availability/lineage,
+  future/late-receipt cutoff, sequence conflicts and denied bootstrap/warmup/
+  derived-parent access before enumeration. Contract details: architecture §11.
+- Verification: pinned SDK **10.0.401**; targeted locked restore and Release
+  build `--warnaserror` PASS, **0 warnings/errors**; scoped format PASS.
+  **50/50 PASS, 0 skipped/not-run**: 47 History cases plus three existing
+  Core BCL/project/assembly-boundary checks. No full suite or real-data smoke.
+  Native docs validator PASS (19 phases, 48 milestones, 210 tasks, no READY
+  with explicit blockers); native validator fixtures **12/12 PASS**.
+- Existing-source/config fingerprints **93/93 unchanged**. Canonical, frozen
+  profile, three pinned runtime DLLs and Desktop cache hashes match baseline.
+  The blanket ten-file comparison did not pass: launch receipt and three
+  operational SQLite files changed during independent runtime activity
+  recorded by the separate retry handoff. MI-01 did not open/write those DBs,
+  invoke launch/stop/delivery, inspect credentials or accept that runtime work.
+  Its T006/T007 updates are preserved, not rolled back; current operational
+  health is not certified by these Core tests.
+- MI-02 evidence was updated only to keep the separate-authorization blocker
+  explicit after MI-01 DONE. No source download/OOS first view, terms assent,
+  deployment, Telegram send, order operation, commit or push by MI-01.
+
+Reproduce the targeted checks from repository root (no runtime/dataset access):
+
+```powershell
+$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
+& $dotnet restore tests/TradingBot.Core.Tests/TradingBot.Core.Tests.csproj --locked-mode
+& $dotnet build tests/TradingBot.Core.Tests/TradingBot.Core.Tests.csproj -c Release --no-restore --warnaserror
+& $dotnet tests/TradingBot.Core.Tests/bin/Release/net10.0/TradingBot.Core.Tests.dll -class 'TradingBot.Core.Tests.History*' -class 'TradingBot.Core.Tests.CoreBoundaryTests' -class 'TradingBot.Core.Tests.ArchitectureTests' -failSkips -failWarns -noColor
+$files = @(Get-ChildItem -LiteralPath 'src/TradingBot.Core/History' -Filter '*.cs' | ForEach-Object FullName) + @(Get-ChildItem -LiteralPath 'tests/TradingBot.Core.Tests' -Filter 'History*.cs' | ForEach-Object FullName)
+& $dotnet format tests/TradingBot.Core.Tests/TradingBot.Core.Tests.csproj --verify-no-changes --no-restore --include $files --verbosity minimal
+pwsh -NoProfile -File tools/validate-docs.ps1
+pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1
+```
+
 ## Authorized retry running — 2026-12-06, 13:00 UTC data cut
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
@@ -91,6 +287,53 @@
   This historical closeout does not describe the later authorized retry above.
   T009/T014 and execution/promotion gates remain unchanged.
   No execution, VPS access, OOS view or push.
+
+## Market Intelligence — MI-00, 2026-12-06
+
+- Owner authorizes **audit/formal planning only**, using the current model.
+  [Source-traced architecture audit](docs/architecture/market-intelligence.md),
+  [ADR-014](docs/decisions/ADR-014-market-intelligence-isolation.md) and
+  P15-M08 register MI-00…10. MI-01+ remain BLOCKED until separate authorization;
+  no implementation, new dependencies or project-reference changes.
+- Actual audit checkout: `main`, HEAD `1cc26331ccca1f2c4238034a26c06e9fb03587fa`,
+  ahead 5 relative to the local remote-tracking ref; no fetch/push. Desktop
+  exists in `src/TradingBot.Desktop`: .NET 10, Avalonia/MVVM and ScottPlot.
+  It references Core/Infrastructure/Exchange, not App/Backtesting.
+- Root cause of 720: `DesktopHistoryService` initializes 30 days of 1h bars,
+  not a Binance/renderer cap. Older 499-bar pages already exist; approved
+  profile seed, visible-window/request budgets and LRU/disk cache limits
+  prevent treating that visual cache as long-lived research history.
+- Audit found persisted cache/native ranges beyond 720, but not full
+  current/multiyear coverage. Legacy price-context parser treats `1M` as
+  a minute; new calendar contracts must not change signal IDs or pass
+  monthly bars to it. Full history conflicts with protected confirmation
+  ranges unless a separate access policy is approved.
+- Propose isolated History/Forecast SQLite/manifests, existing packages and
+  compatible Binance/MarketStructure/replay reuse. Desktop uses a versioned
+  explicit App CLI boundary plus read-only models; no forbidden assembly edge,
+  implicit writer, Signal Engine migration or execution-gate waiver.
+- At the audit process inspection neither TradingBot.App nor Desktop was
+  present. No completion/recovery claim follows. Concurrent user work separately
+  added/updated P15-M07-T007 and updated T006 to BLOCKED; MI-00 retains those
+  changes and neither performs nor accepts either runtime task.
+  No process control, journal writes, new data/first views, Telegram sends,
+  credentials, orders, deployment or push are performed by MI-00.
+- **P15-M08-T001 DONE — MI-00 only.** Native
+  `pwsh -NoProfile -File tools/validate-docs.ps1`: exit 0, 19 phases,
+  48 milestones, 210 tasks, no READY with explicit unresolved blockers.
+  `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: exit 0,
+  **12/12 cases PASS**. MI mapping 11/11, future MI BLOCKED 10/10,
+  optional MI-09 not required, five local path links in new documents PASS.
+  Of 199 pre-existing rows, 197 match baseline; the two runtime rows were updated
+  independently by concurrent work and preserved. All ten captured protected
+  file SHA-256 values match the audit baseline.
+- Canonical SHA-256:
+  `77e87bf93e538101fc7558f5f73195dcce58f3bff2c887e5a290f1a82c16fd54`.
+  Changes are documentation only: audit, ADR/catalog, PROJECT_SPEC,
+  EXECUTION_PLAN, TASKS and this handoff. No commit/index write or push.
+  Build/runtime tests, public-data smoke, fresh UI/performance and predictive
+  acceptance were not run and are not claimed. Next MI implementation requires
+  separate authorization; source terms/access/OOS/resource gates remain open.
 
 ## Authorized experiment resume — 2026-12-04
 

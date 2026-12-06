@@ -14,5 +14,6 @@ public static class Bootstrap
 
 internal static class Program
 {
-    public static int Main() => Bootstrap.Run();
+    public static Task<int> Main(string[] args) => args.Length == 0
+        ? Task.FromResult(Bootstrap.Run()) : Mi03ArchivePilot.RunAsync(args);
 }
