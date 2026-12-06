@@ -92,6 +92,31 @@ CDNs or ChartsGG private APIs. Replace only the chart component if the measured
 prototype establishes a sufficient advantage; preserve the analytical engine,
 strategies, parameters, Telegram delivery and execution boundaries. No push.
 
+### Authorized experiment runtime switch — 2026-12-04
+
+The owner separately authorizes restarting the interrupted local experiment
+with the verified causal-clock repair, preserving existing SQLite journals,
+exit scenarios, Telegram delivery state and frozen strategy/configuration
+identities. Archive the pre-switch workspace, verify recovery on an isolated
+copy without Telegram, then update only the pinned local runtime and resume
+through the existing duplicate-safe launcher. Retain the original absolute
+deadline; do not silently create a new 48-hour observation or publish historical
+entry signals. Verify all ten streams and actual closed-bar processing.
+Desktop remains a read-only attachment; no execution, VPS, OOS or push scope.
+
+### Owner-approved renewed observation — 2026-12-06
+
+The prior resumed run was interrupted by Windows shutdown before its first
+scheduled live-close verification; it is not a completed 48-hour observation.
+After its original deadline expired, the owner explicitly approved a new bounded
+48-hour period. Archive the previous receipt/state and renew only the absolute
+run deadline/identity, preserving frozen strategy/configuration identities,
+SQLite, inherited signal/scenario IDs and Telegram acknowledgements.
+Verify accumulated-gap recovery on an isolated copy without delivery before
+launch. Historical entries stay suppressed; inherited and new-period outcomes
+must remain distinguishable. The host must stay powered on; no OS power settings,
+VPS, execution, research data or private exchange permissions are changed.
+
 
 ## P0 recovery of the interrupted local experiment
 

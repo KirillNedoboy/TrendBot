@@ -1,3 +1,99 @@
+## Interrupted-period closeout and blocked renewal — 2026-12-06
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  Main state is **Expired**, with zero matching processes, free writer locks
+  and no stop marker. The old deadline was 2026-12-05 08:36:24.579 UTC.
+  **No new 48-hour period has started and no new deadline was written.**
+- Windows records User32 1074 at **2026-12-04 06:55:11 UTC**, EventLog 6006 at
+  06:55:14 and Kernel-General 13 at 06:55:18: the host shut down before the
+  promised 07:00 live-close check. The deferred result file is absent. Journal
+  cuts remain 06:30 for 30m and 06:00 for 1h; fresh post-restart WebSocket closes
+  are **not verified**. Do not describe this as a completed 48-hour observation
+  or a confirmed normal deadline shutdown. The process exit code is unavailable.
+- All six original signal record/evidence hashes, 20 scenario IDs and initial
+  stops are preserved. Saved modeled states are 10 active, 5 rejected and
+  5 closed. All 30 outbox events are acknowledged with one attempt each;
+  original acknowledgements are unchanged. Ten open scenarios remain open,
+  not artificially closed or valued as executed profit. The main runtime fault
+  file remains byte-identical to the pre-resume 25,106-byte archive.
+- Owner explicitly selected a new 48-hour preserved-state period. Before
+  activation, archived **631 files / 300,225,949 bytes** with verified SHA-256
+  under `artifacts/experimental-run-20261206T113124445Z/previous/`.
+  All 45 pinned published files still match revision **1cc26331cc**; the frozen
+  configuration is unchanged. No strategy, parameter or provider was changed.
+- The isolated accumulated-gap recovery attempt, without Telegram, failed at
+  **2026-12-06 11:35:58 UTC** with **HTTP 451** from Binance public
+  **`/fapi/v1/klines`**. The exchange explicitly reports a restricted location.
+  This is an access blocker, not evidence that the earlier causal-clock
+  exception recurred. No retry/bypass, alternate hostname/proxy, new legal terms
+  or hidden Bybit substitution was attempted.
+- After that failure, six critical main files (launch/start receipts,
+  journal/native/delivery SQLite and fault log) still match the archive;
+  configuration also matches. Only the isolated copy ran; main runtime,
+  delivery outbox and old deadline were not mutated, and no Telegram send was
+  made for this attempt.
+- Evidence: `artifacts/experimental-resume-20261204T062455352Z/prior-run-closeout.json`
+  and `artifacts/experimental-run-20261206T113124445Z/`, including
+  `previous-backup-manifest.json`, `blocked-renewal.json`,
+  `isolated.stdout.log`, `isolated.stderr.log` and isolated fault diagnostics.
+  P15-M07-T006/T007 remain **BLOCKED** pending permitted market access and a real
+  prospective live-close check. T009/T014 and execution/promotion gates remain
+  unchanged. Do not launch an expired period or claim unobserved acceptance.
+  No execution, VPS access, OOS view or push.
+
+## Authorized experiment resume — 2026-12-04
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  Owner explicitly authorized the previously blocked runtime switch.
+  Existing experiment resumed at **06:40:40.962660 UTC**, **PID 9676**,
+  through the existing Windows/profile launcher with Telegram enabled.
+  Original deadline **2026-12-05 08:36:24.579 UTC** is retained, not reset.
+  One matching process and an idempotent second Start were verified.
+- Verified pre-switch backup:
+  `artifacts/experimental-resume-20261204T062455352Z/before/`.
+  **401 files / 228,936,772 bytes** match their SHA-256 manifest. Original
+  databases, old runtime, launch/configuration, charts and logs are preserved.
+  Ephemeral lock/SQLite SHM files are excluded; all WAL files were empty and
+  exclusive launcher/profile/journal guards protected the stopped-state copy.
+  Compatible shared reads avoid interfering with Desktop's read-only SQLite.
+- Runtime is built from clean committed source **1cc26331cc**, not unrelated
+  working-tree files. The earlier exit-observation clock repair is included.
+  Additional pre-switch audit found the same early-receive boundary on new
+  scenario creation; effective availability is now normalized before entry
+  evaluation as well. Original native receive clocks and the close-adjustment
+  diagnostic remain intact; no strategy/admission parameter changed.
+- Final candidate passed a real 30-second recovery against a separate fresh
+  copy of the pre-switch databases **without Telegram**. All ten streams
+  reached current closed cuts; six original signal records and 20 independent
+  scenario IDs/initial stops were preserved. No new historical entry appeared.
+  Old runtime also remains at the evidence directory's `runtime-retired/`.
+- Actual workspace recovery added **228 entry audits and 228 market-state
+  observations**, reaching 06:30 UTC for 30m and 06:00 for 1h. Six saved signals
+  retain their record/evidence hashes; all 20 scenario IDs and initial stops
+  remain intact. Current modeled states: 10 active, 5 rejected, 5 closed.
+  Rejected/unfinished outcomes are not fabricated executions or profits.
+- Telegram acknowledged all **30/30** outbox events with one attempt each:
+  the original 23 acknowledgements are unchanged and seven recovered scenario
+  updates/completions were newly delivered. Entry alerts remain exactly six;
+  no fake test signal or duplicate/historical entry notification was sent.
+- All ten current directional evaluations remain active: 25 NoSetup and
+  5 AwaitingReclaim across 30 family/direction assessments. Existing Donchian
+  channel/flow/volume and FBR reclaim conditions are unchanged. Desktop
+  automatically shows Running/PID 9676 and fresh closed analytics.
+- Verification observed: **19/19** targeted early-entry/exit-clock,
+  independent-protection/restart, historical-entry suppression, REST-gap,
+  auxiliary/Bober-isolation and Donchian/FBR stage regressions; zero skipped.
+  Locked candidate restore, zero-warning Release publish and scoped format pass.
+  Old runtime fault bytes were unchanged after recovery. The first 07:00 UTC
+  live WebSocket close was not verified: Windows shut down at 06:55 UTC.
+  No `live-close-verification.json` was saved; see the later closeout above.
+- Evidence: `artifacts/experimental-resume-20261204T062455352Z/`, including
+  `deployment.json`, `isolated-verified-audit.json`, `post-start-audit.json`,
+  `post-start-entry-diagnostics.json` and `desktop-after-resume.png`.
+  Existing Status/Chart/Statistics/Journal/Stop actions remain available through
+  `pwsh -NoProfile -File tools/trendbot-local.ps1 -Action <Action>`.
+  No execution, VPS access, OOS view or push; T009/T014 remain blocked.
+
 ## Desktop freshness, global journal and paged history — 2026-12-03
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**

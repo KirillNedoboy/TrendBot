@@ -974,6 +974,17 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
 - `P15-M07-T005`: pinned-license comparison and isolated local WebView chart
   prototype/measurements; replace only the chart component if advantage is
   demonstrated. No external runtime CDN, paid library or second analytical engine.
+- `P15-M07-T006`: owner-authorized local runtime switch after the causal-clock
+  repair. Archive the interrupted workspace, verify preserved-state recovery
+  without Telegram on an isolated copy, update pinned binaries and resume the
+  same journals/outbox through the existing launcher with the original deadline.
+  Verify all ten streams, independent exits and no stale/duplicate entry sends.
+- `P15-M07-T007`: owner-approved new 48-hour observation after host shutdown
+  interrupted the preceding period. Archive prior run evidence, preserve all
+  journals/scenarios/acknowledgements, verify isolated accumulated-gap recovery,
+  renew only run identity/deadline and observe new live closes on all ten streams.
+  Engineering launch acceptance is separate from completion of the 48-hour
+  observation and cannot close statistical/promotion gates.
 
 
 ## Phase 16 — Paper/Test Environment

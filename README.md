@@ -46,9 +46,9 @@ optional symbol/TF/strategy/status filters and entry-delivery acknowledgements.
 quarantine state. A connected display WS is **not** evidence of working signal
 analytics. **WS заново** reconnects only Desktop's public connection.
 
-The inspected protected runtime had already self-stopped after causal-clock
-errors; its separate source fix is not hot-deployed. Current charts do not
-repair that original journal or authorize restarting the experiment.
+A stopped analytical runtime is not repaired by fresh chart data. Recovery
+requires explicit authorization and the existing launcher over preserved state;
+Desktop's protected attachment never starts or stops that runtime.
 See [ADR-013](docs/decisions/ADR-013-local-analytical-desktop.md) for the measured
 chart-library decision and isolated prototype commands, and [HANDOFF](HANDOFF.md)
 for current evidence. All results remain **EXPERIMENTAL — EDGE NOT CONFIRMED**.
