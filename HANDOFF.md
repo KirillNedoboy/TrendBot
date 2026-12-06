@@ -1,9 +1,60 @@
+## Authorized retry running — 2026-12-06, 13:00 UTC data cut
+
+- **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
+  On the owner's explicit retry, the same Binance source completed isolated
+  recovery without HTTP 451. No agent-side proxy/endpoint/provider/venue or
+  strategy changes.
+  The prior 631-file archive remains preserved at
+  `artifacts/experimental-run-20261206T113124445Z/previous/`.
+- The isolated 45-second run, without Telegram, committed current 12:00 UTC
+  closed cuts for all ten streams and all exit-observation phases. Six signal
+  record/evidence hashes, 20 scenario IDs, initial protection and old outbox
+  bindings survived unchanged; no historical entry alert was created.
+- Main experiment is **Running, PID 16896**, created at
+  **2026-12-06 12:15:23.063626 UTC**. The absolute window requested at
+  12:14:36.030 UTC ends **2026-12-08 12:14:36.030 UTC**; actual child creation
+  is recorded separately in `renewal.json`. Only launch identity/deadline were
+  renewed. Frozen config and all 45 published binary hashes still match
+  **1cc26331cc**; no source code or trading parameters changed.
+- Existing duplicate-safe launcher and encrypted Windows-user credentials
+  supply the original Telegram outbox. One exact process, its creation time,
+  active locks, no stop marker and an idempotent second Start were verified.
+  Both startup and public receiving records exist for all five symbols × 2 TFs.
+- Main recovery added **805 entry-evaluation journal records** (490 → 1295),
+  without historical entry alerts. After the new live closes, there are 1310
+  such records containing 4364 directional/strategy assessment items.
+- Six inherited signal record/evidence hashes and all 20 original scenario IDs/
+  initial stops are intact. Three new Donchian 30m confirmations for BNB, SOL
+  and XRP were recorded at 13:00 UTC; their latest closed input ≤ decision cut
+  ≤ confirmation time. Total: 9 signals, 29 scenarios; 13 active, 6 expired,
+  5 rejected, 5 closed. These remain modeled outcomes, not executed profit.
+- Telegram shows **42/42 Ack, one attempt each**. Original 30 acknowledgements
+  are unchanged. Nine unique entry alerts bind nine distinct Signal IDs;
+  no duplicate entry or historical recovery alert was created.
+  The main fault file remains byte-identical to the pre-retry archive;
+  startup stderr is empty. Source is public-only and execution remains none.
+- Fresh-market acceptance passed: all five 30m closes at **12:30 UTC**, then
+  all ten native WebSocket closes at **13:00 UTC**, committed entry evaluation
+  and independent exit observation. Availability is never before close time;
+  zero new runtime faults. Read-only watcher completed at 13:00:02.514824 UTC.
+  **T006/T007 DONE for engineering repair/launch acceptance only.** The earlier
+  period remains interrupted; this new 48-hour observation is still running,
+  not statistically completed. The computer must remain powered on; no OS
+  power settings were changed.
+- Evidence: `artifacts/experimental-retry-20261206T120843297Z/`:
+  `isolated-acceptance.json`, `post-start-acceptance.json`, `renewal.json`,
+  `runtime-stream-identity.json`, `first-30m-live-closes.json`,
+  `live-close-verification.json`, `final-live-acceptance.json` and
+  `final-process-status.json`. Existing local Status/Chart/Statistics/Journal/
+  Stop commands remain available.
+  No execution, VPS/OOS access, new terms or push; T009/T014 remain blocked.
+
 ## Interrupted-period closeout and blocked renewal — 2026-12-06
 
 - **EXPERIMENTAL — EDGE NOT CONFIRMED. Signal-only; no orders or fills.**
-  Main state is **Expired**, with zero matching processes, free writer locks
-  and no stop marker. The old deadline was 2026-12-05 08:36:24.579 UTC.
-  **No new 48-hour period has started and no new deadline was written.**
+  At the 11:35 UTC blocked attempt, main state was **Expired**, with zero
+  matching processes, free writer locks and no stop marker. The old deadline
+  was 2026-12-05 08:36:24.579 UTC; no renewal had then been activated.
 - Windows records User32 1074 at **2026-12-04 06:55:11 UTC**, EventLog 6006 at
   06:55:14 and Kernel-General 13 at 06:55:18: the host shut down before the
   promised 07:00 live-close check. The deferred result file is absent. Journal
@@ -36,9 +87,9 @@
   and `artifacts/experimental-run-20261206T113124445Z/`, including
   `previous-backup-manifest.json`, `blocked-renewal.json`,
   `isolated.stdout.log`, `isolated.stderr.log` and isolated fault diagnostics.
-  P15-M07-T006/T007 remain **BLOCKED** pending permitted market access and a real
-  prospective live-close check. T009/T014 and execution/promotion gates remain
-  unchanged. Do not launch an expired period or claim unobserved acceptance.
+  At that blocked attempt, T006/T007 lacked prospective live-close acceptance.
+  This historical closeout does not describe the later authorized retry above.
+  T009/T014 and execution/promotion gates remain unchanged.
   No execution, VPS access, OOS view or push.
 
 ## Authorized experiment resume — 2026-12-04
