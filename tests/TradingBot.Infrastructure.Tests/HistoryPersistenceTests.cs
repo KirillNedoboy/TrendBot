@@ -66,10 +66,10 @@ public sealed class HistoryPersistenceTests
         Assert.Equal(2, writer.ReadRevisions(first.Key, cancellationToken: TestContext.Current.CancellationToken).Count);
         Assert.Equal(first.RevisionHash, Assert.Single(writer.ReadPage(Series, Window, 2, cancellationToken: TestContext.Current.CancellationToken).Bars).RevisionHash);
         Assert.Equal(HistoryCoverageState.Conflict, writer.ReadCoverage(conflict.CoverageId, Series, Window).State);
-        long resolution = writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, correction.RevisionHash, "synthetic checksum review", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(resolution, writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, correction.RevisionHash, "synthetic checksum review", cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<InvalidOperationException>(() => writer.Resolve(Id("wrong-cas"), first.Key, first.RevisionHash, correction.RevisionHash, "stale", cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<InvalidOperationException>(() => writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, first.RevisionHash, "changed", cancellationToken: TestContext.Current.CancellationToken));
+        long resolution = writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, correction.RevisionHash, "synthetic checksum review", Origin.AddHours(3), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(resolution, writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, correction.RevisionHash, "synthetic checksum review", Origin.AddHours(3), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => writer.Resolve(Id("wrong-cas"), first.Key, first.RevisionHash, correction.RevisionHash, "stale", Origin.AddHours(3), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => writer.Resolve(Id("resolution"), first.Key, first.RevisionHash, first.RevisionHash, "changed", Origin.AddHours(3), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(correction.RevisionHash, Assert.Single(writer.ReadPage(Series, Window, 2, cancellationToken: TestContext.Current.CancellationToken).Bars).RevisionHash);
         Assert.Equal(2, Count(writer.DatabasePath, "history_revisions"));
         Assert.Equal(3, Count(writer.DatabasePath, "history_sources"));

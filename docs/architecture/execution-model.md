@@ -59,6 +59,35 @@ endpoints, activation field, order, or execution authority. T001 adds
 configuration only; paper execution and restart/reconciliation evidence remain
 T002/T003 work.
 
+## Limited-live configuration (P17-M01-T001)
+
+`LimitedLiveConfiguration` is inert App metadata with a fixed `limited-live`
+mode, caller-supplied decimal parameters (nullable while unknown), evidence
+identities, and approval metadata. String approval identifiers and bindings are
+unverified metadata and always block readiness. `FromPromotionReview` is the
+only path that can retain a canonical resolved `PromotionReviewRecord`; it
+requires the accepted verdict, provided non-synthetic evidence, and no review
+blockers or unknowns. Its content identity hashes the configuration ID,
+parameter values, and ordered evidence identities; assessment blocks missing or
+unknown parameters, absent evidence, absent approval, unverified approval, or a
+binding for changed content. No seed is supplied by the code.
+
+`LimitedLiveParameterApproval` is a separate canonical record for the explicit
+parameter decision. It stores the exact non-null parameter map, limited-live
+configuration identity, accepted promotion-review identity, approver reference,
+and approval timestamp. `FromPromotionReview` requires this record and rejects
+changed parameters or a different review identity. A promotion review by itself
+does not approve caller-supplied live values.
+
+The strict versioned JSON parser rejects duplicate/unknown properties, alternate
+modes, unsupported versions, and noncanonical content. When a resolved approval
+is bound, the review record is serialized canonically; parsing revalidates its
+identity, exact evidence set, verdict, and blocker state. `Load` reads only its
+explicit path. The contract exposes no credential, endpoint, order, execution
+or activation capability. Approval metadata grants no execution authority.
+Existing source seeds remain unapproved until an explicit review artifact and
+applicable live evidence are supplied.
+
 ## Exchange test configuration (P16-M02-T001)
 
 `ExchangeTestConfiguration` is an immutable, strict App contract for the
@@ -373,3 +402,19 @@ fill/ledger/checkpoint is returned idempotently after a response interruption.
 Partial take-profit and EndOfData positions retain their original reservation
 until a later bounded observation closes them. Configuration or fill-model
 identity changes are refused before recovery simulation.
+
+## Limited-live guardrails and rollback preparation (P17-M01-T002)
+
+`LimitedLiveGuardrails` is a pure App evaluator for inactive gate preparation.
+It accepts explicit caller evidence for configuration-gate state, kill-switch
+knowledge and state, reconciliation acknowledgement, position origin,
+partial-fill protection, restart recovery, and rollback availability. Unknown
+or unsafe state produces stable block reasons and requires rollback; only a
+fully known safe state allows preparation. The contract has no order, network,
+credential, or activation operation and introduces no numeric risk policy.
+
+T002 remains blocked by the unresolved T001 approval and evidence gate. The
+focused profile covers kill-switch, reconciliation, unknown/manual positions,
+partial-fill protection, restart recovery, rollback availability, and the
+absence of a dispatch surface. These tests are implementation evidence and do
+not authorize limited-live execution.

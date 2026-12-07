@@ -1,0 +1,1062 @@
+# TrendBot — Stage 3 Completion & Bober Quantitative Research
+
+## 1. Роль и конечная цель
+
+Работай как Senior Quant Developer, System Architect, Market Microstructure Engineer и Senior C#/.NET Engineer.
+
+Продолжай разработку существующего TrendBot.
+
+Конечный продукт текущего этапа — качественный Signal-only бот:
+
+- Анализ рыночной структуры.
+- Определение рыночного режима.
+- Учёт старшего таймфрейма.
+- Поиск подтверждённых торговых возможностей.
+- Обоснованные Entry, SL и TP.
+- Динамическое сопровождение торговых сценариев.
+- Telegram-сигналы с понятными графиками.
+- Статистика результатов опубликованных сигналов.
+
+Автоматическое исполнение сделок, Bybit Demo, управление ордерами и биржевым аккаунтом сейчас не требуются.
+
+Не начинай новый масштабный этап разработки. Не переписывай архитектуру.
+
+Основная задача — завершить Stage 3. Исследование отдельных математических компонентов Bober XM v2.0 является дополнительным ограниченным направлением, а не заменой основной задачи.
+
+## 2. Актуальное состояние проекта
+
+Источником истины является текущий локальный репозиторий.
+
+Последние известные локальные коммиты:
+
+- `f1cee34e50680507439034dad3630e63b68a786d` — Stage 1.
+- `8b182659e2` — завершение Stage 2.
+
+Инженерная часть Stage 3 реализована, но ещё не закоммичена.
+
+Предыдущий промпт Stage 3 Completion не выполнялся.
+
+Push не выполнялся.
+
+Перед началом обязательно изучи:
+
+- AGENTS.md.
+- HANDOFF.md.
+- README.md.
+- Canonical specification.
+- EXECUTION_PLAN.
+- docs/TASKS.md.
+- docs/research/SIGNAL_QUALITY_AUDIT.md.
+- docs/research/MARKET_ECONOMICS_STAGE_TWO.md.
+- docs/research/SIGNAL_VALIDATION_STAGE_THREE.md.
+- docs/research/SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md.
+- artifacts/signal-stage-three/verification.json.
+- artifacts/signal-stage-three/changed-files-final.json.
+- artifacts/signal-stage-three/development-v4/.
+- artifacts/signal-stage-three/release-candidate-v3/.
+- Актуальный git status и исходники.
+- Frozen inputs, manifests и first-view receipts.
+
+Не повторяй Stage 1 и Stage 2.
+
+Не присваивай себе существующие пользовательские изменения и LimitedLive-модули.
+
+Не изменяй canonical specification без отдельного разрешения.
+
+## 3. Фактические результаты Stage 3
+
+Учитывай:
+
+- 425 целевых тестов PASS.
+- Полный regression suite не запускался.
+- Restore/build/scoped format PASS.
+- 11 documentation fixtures PASS.
+- Пять исследованных инструментов.
+- 102 доступные клетки из 105.
+- 11 424 покрытые entry bars из 11 760.
+- 6 519 уникальных наблюдений.
+- 1 920 entry/exit-сравнений.
+- Только 64 сопоставленных detector keys.
+- 128 исследовательских target maps.
+- Только 15 карт с допустимой reference geometry.
+- 26 offline Telegram-превью.
+- Ноль новых опубликованных Telegram-сигналов.
+- Public WS smoke: один update, ноль закрытых свечей.
+- Shadow RC подготовлен, длительная shadow-приёмка не выполнена.
+- P15-M05-T009 и P15-M04-T014 остаются BLOCKED.
+- Прибыльность не доказана.
+
+Stage 3 нельзя считать завершённым на основании инженерных результатов.
+
+Не выдавай количество сравнений, тестов и артефактов за доказательство торгового преимущества.
+
+## 4. Phase A — Полная инженерная проверка
+
+Приоритет P0.
+
+Проверь целостность текущего рабочего дерева.
+
+Выполни полный unfiltered regression suite проекта с безопасным локальным окружением.
+
+Не ограничивайся повторным выполнением предыдущих 425 целевых тестов.
+
+Проверь:
+
+- Locked restore.
+- Release build с warnings as errors.
+- Полное тестирование.
+- Format verification.
+- Documentation validation.
+- Совместимость SQLite, Parquet и manifests.
+- Неизменность baseline.
+- Неизменность frozen inputs.
+- Signal-only isolation.
+- Отсутствие execution side effects.
+
+Исправь обнаруженные регрессии.
+
+Если часть тестов требует приватных credentials, production state, удалённых изменений или других неразрешённых действий, не выполняй такие действия: зафиксируй точный блокер.
+
+После проверки создай отдельный локальный checkpoint-коммит существующих инженерных изменений Stage 3.
+
+Не смешивай checkpoint Stage 3 с последующими исследованиями Bober.
+
+Не включай чужие изменения, секреты, приватные данные, пользовательские книги, сырые архивы и временные файлы.
+
+Не выполняй push.
+
+## 5. Phase B — Историческое покрытие и T009
+
+Текущий SIGNAL_CONFIRMATION_PROTOCOL_DRAFT.md не утверждён в исходном виде.
+
+Не требуется обязательно ждать prospective confirmation до октября 2027 года.
+
+Подготовь revised protocol на основе ранее не использованной исторической выборки и отдельной prospective shadow-приёмки.
+
+Предлагаемый календарь UTC, half-open:
+
+- Development: 2024-01-01 — 2025-01-01.
+- Validation: 2025-01-01 — 2025-07-01.
+- Walk-forward: 2025-07-01 — 2026-01-01.
+- Untouched historical confirmation: 2026-01-01 — 2026-11-01.
+- Prospective shadow: после заморозки выбранной версии.
+
+Это проект календаря, а не утверждённые интервалы.
+
+Проведи аудит предыдущих доступов к истории и исключи загрязнённые интервалы.
+
+Проверь доступность PIT metadata, warmup, purge/embargo, holding horizons и достаточность выборки.
+
+Ранее просмотренный OOS навсегда остаётся development evidence.
+
+Начальные инструменты:
+
+- BTCUSDT.
+- ETHUSDT.
+- SOLUSDT.
+- BNBUSDT.
+- XRPUSDT.
+
+Основные TF: 15m, 30m, 1h.
+
+Сохрани существующие причинные HTF mappings.
+
+Не расширяй торговые профили на 5m и 4h только потому, что Bober допускает другие таймфреймы.
+
+Используй существующий разрешённый cache и официальные бесплатные источники.
+
+Проверь условия использования данных.
+
+Не принимай юридические условия от моего имени, не обходи HTTP 451 и географические ограничения.
+
+Если для расширения истории необходимо отдельное согласие, предоставь точную ссылку, требуемое действие, оценку объёма и допустимые бесплатные альтернативы.
+
+При блокировке истории продолжай независимые задачи.
+
+## 6. Статистическая методология
+
+Сохрани разумные положения предыдущего draft:
+
+- 95% confidence level.
+- Предварительный минимум 200 nonduplicated opportunities на основную гипотезу.
+- Предварительный минимум 30 dependence blocks.
+- Required-input Unknown не более 5%.
+- Unordered SL/TP ambiguity не более 2%.
+- Native entry coverage не менее 99%.
+- Контроль множественных гипотез.
+- Контроль временной и межинструментальной зависимости.
+
+Эти значения требуют проверки достижимости и отдельного утверждения.
+
+На development-данных проведи precision pilot для CI half-width 0,10 процентного пункта.
+
+Проверь, не объединяет ли connected-component clustering слишком большую часть выборки в единый зависимый блок.
+
+Исследуй обоснованную временную блочную оценку зависимости.
+
+Не называй блоки гарантированно независимыми.
+
+До confirmation заморозь:
+
+- Primary trial registry.
+- Entry/exit versions.
+- Estimand.
+- Block construction и weighting.
+- Resampling seed.
+- Confidence interval method.
+- Multiplicity policy.
+- Missing/Unknown/censored handling.
+- Precision policy.
+- Acceptance/rejection rules.
+- Sample extension и maximum horizon.
+
+Различай условную доходность допущенного сигнала и результативность всей политики отбора.
+
+Показывай результаты исключённых возможностей.
+
+Не ослабляй критерии после просмотра результатов.
+
+T009/T014 остаются BLOCKED до выполнения необходимых условий и утверждения протокола.
+
+## 7. Phase C — Существующие стратегии
+
+Не заменяй существующие baseline и research versions.
+
+Основной shortlist:
+
+### P1
+
+- Failed Breakout Reclaim baseline 30m.
+- Donchian 30m.
+- Donchian 1h.
+
+Для Donchian сравни существующие:
+
+- Fixed Target.
+- Partial Target + Trailing13.
+- Trailing13.
+- Trailing21.
+- Reverse55.
+
+### P2
+
+- Boundary Rejection 30m/1h.
+- Flow Stochastic baseline 30m.
+
+### P3
+
+- Flow ATR 15m/30m.
+- Structural Flow.
+- Countertrend reversal.
+
+Предыдущие modeled net development means:
+
+| Стратегия | Результат |
+|---|---:|
+| Failed Breakout Reclaim 30m | +0,8358% |
+| Donchian baseline 1h | +0,7849% |
+| Donchian baseline 30m | +0,0511% |
+| Flow Stochastic baseline 30m | −0,0023% |
+| Boundary Rejection baseline 30m | −0,0087% |
+| Flow ATR baseline 30m | −0,3523% |
+| Flow ATR baseline 15m | −0,6017% |
+| Flow Stochastic structural 30m | −0,8599% |
+
+Donchian baseline:
+
+| Exit | 30m | 1h |
+|---|---:|---:|
+| Fixed Target | +0,0511% | +0,7849% |
+| Trailing21 | +1,1527% | +1,7921% |
+| Reverse55 | +0,7924% | +4,1090% |
+
+Это ранее просмотренные условные результаты закрытых сценариев, а не доказанная прибыльность.
+
+Не назначай победителя заранее.
+
+При сравнении выходов используй одинаковые входы, одинаковые initial stops и сопоставимое покрытие.
+
+## 8. Геометрия Entry/SL/TP
+
+Используй уже реализованный StructuralTargetMap.
+
+Не создавай повторную реализацию.
+
+Проверь:
+
+- Nearest obstacle.
+- Local objective.
+- HTF objective.
+- Donchian objective.
+- Initial invalidation.
+- Wrong-side targets.
+- Touching targets.
+- Confirmation delay.
+- Entry displacement.
+- Gross/net R/R.
+
+Ближайшее препятствие не должно автоматически становиться основной целью.
+
+Но дальняя цель за непробитым препятствием не является основанием для допуска сигнала без отдельного подтверждения соответствующего пробоя.
+
+Не расширяй стоп или тейк ради красивого R/R.
+
+Для динамических выходов сохраняй reference entry, initial SL, целевые ориентиры, правила сопровождения и expiry.
+
+Отсутствие корректной геометрии должно препятствовать qualified publication.
+
+## 9. Phase D — Ограниченное исследование Bober XM v2.0
+
+Источник:
+
+https://ru.tradingview.com/script/D2W19Otx-Bober-XM-v2-0/
+
+Пользователь предоставляет полный оригинальный Pine Script v6.
+
+Проверь локальный файл, сверив исходник с предоставленным пользователем.
+
+Изученный вариант:
+
+- 1179 строк.
+- 79 307 байт.
+- SHA-256: `170c026c2340e63ed75ce4f16c3cf78d8fea57217f35f9c7ed12c0544f00a7e9`.
+
+Различие хеша из-за переименования не ожидается, но изменение кодировки, BOM или окончаний строк может изменить хеш. Зафиксируй фактическое отличие и provenance вместо автоматического объявления файлов эквивалентными.
+
+Лицензия в исходном заголовке: MPL 2.0.
+
+KEMAD также содержит attribution QuantumResearch.
+
+Соблюдай лицензионные требования и сохраняй attribution. При прямом переносе лицензированного кода проверь обязательства на уровне соответствующих файлов.
+
+Предпочитай независимую реализацию математических формул через существующие компоненты и исследовательские контракты TrendBot.
+
+Не переносить:
+
+- Webhook.
+- Account equity.
+- Position sizing.
+- Leverage.
+- ReduceOnly.
+- Strategy execution.
+- Оригинальный risk management.
+- Оригинальную MTF-инфраструктуру.
+- Непроверенную логику trailing orders.
+
+Не создавай параллельный торговый движок или новый Market Regime Engine.
+
+Bober не должен блокировать завершение основных инженерных задач Stage 3.
+
+## 10. D1 — Median True Range
+
+Реализуй MTR как отдельный версионированный исследовательский признак, если такой компонент ещё отсутствует.
+
+MTR в данной задаче означает Median True Range.
+
+Формулы:
+
+```text
+TR(t) = max(
+    High(t) - Low(t),
+    abs(High(t) - PreviousClose),
+    abs(Low(t) - PreviousClose)
+)
+
+MTR(N) = Median(last N closed True Range values)
+```
+
+Для чётного N используй среднее двух центральных значений отсортированного окна.
+
+Не смешивай медиану True Range с медианой High-Low.
+
+Исследуй:
+
+- MTR(8).
+- ATR(8) как контроль.
+- ATR/MTR.
+- Current TR / prior-window MTR.
+- MTR(14)/MTR(50) как дополнительную исследовательскую гипотезу.
+
+При оценке аномальности текущей свечи используй MTR, известную до этой свечи. Отдельно сохраняй вариант с включением текущего TR, если он нужен для построения канала.
+
+Причинность должна быть явной.
+
+При нулевом знаменателе, пропусках и недостаточном warmup не подставляй выдуманные значения.
+
+Исследуй:
+
+- Одиночные аномальные свечи.
+- Последовательные аномальные свечи.
+- Ликвидационные каскады, если есть соответствующие данные.
+- Смену режима волатильности.
+- Восстановление после экстремального движения.
+- Ширину канала.
+- Запаздывание.
+- Частоту переключений направления.
+
+MTR отсутствует в оригинальном Bober. Это новая независимая гипотеза TrendBot.
+
+Не заменяй ATR глобально.
+
+Особенно не заменяй ATR в stop policy без отдельного доказательства безопасности и экономической пользы.
+
+## 11. D2 — KEMAD
+
+Оригинальный KEMAD — скалярный Kalman filter, EMA и асимметричный ATR-канал с hysteresis state.
+
+Исходные параметры:
+
+```text
+Q = 0.35
+R = 24
+Initial covariance = 1
+EMA length = 14
+ATR length = 8
+Upper multiplier = 2.0
+Lower multiplier = 2.7
+```
+
+Математическая реализация:
+
+```text
+PredictedState = PreviousState
+PredictedCovariance = PreviousCovariance + Q
+
+Gain =
+    PredictedCovariance /
+    (PredictedCovariance + R)
+
+State =
+    PredictedState +
+    Gain * (Price - PredictedState)
+
+Covariance =
+    (1 - Gain) * PredictedCovariance
+
+Center = EMA(State, 14)
+
+Upper = Center + 2.0 * ATR(8)
+Lower = Center - 2.7 * ATR(8)
+```
+
+Переходы состояния:
+
+- Price выше Upper → Bullish.
+- Price ниже Lower → Bearish.
+- Внутри канала → предыдущее состояние.
+
+До достаточного warmup состояние должно быть Unknown/Neutral согласно исследовательскому контракту.
+
+Не объявляй направление KEMAD самостоятельным сигналом.
+
+Оригинальный Filter Order создаёт несколько одинаковых независимых состояний, из которых используется только первое.
+
+Проверь эквивалентность Order=1 и Order=6 на детерминированных последовательностях.
+
+Используй скалярную O(1) реализацию, если эквивалентность подтверждена.
+
+Не создавай массивы состояний на каждой свече.
+
+### Дополнительная проверка
+
+При оригинальных постоянных Q/R установившийся Kalman Gain составляет приблизительно 0,113689744.
+
+Эквивалентный EMA span одного Kalman-фильтра — около 16,59.
+
+Каскад Kalman + EMA14 имеет теоретическую низкочастотную задержку около 14,3 свечи.
+
+Проверь это независимо.
+
+Постоянные Q/R не означают адаптацию фильтра к волатильности рынка. Не приписывай алгоритму неподтверждённые адаптивные свойства.
+
+## 12. D3 — Контролируемое сравнение KEMAD и MTR
+
+Обязательные варианты:
+
+| Вариант | Center | Width |
+|---|---|---|
+| A | Существующий Market Regime | Текущая |
+| B | EMA14 | ATR8 |
+| C | Kalman + EMA14 | ATR8 |
+| D | EMA14 | MTR8 |
+| E | Kalman + EMA14 | MTR8 |
+| F | EMA с сопоставимой задержкой | ATR8 |
+| G | EMA с сопоставимой задержкой | MTR8 |
+
+В качестве первоначального lag-matched EMA control исследуй период около 30, исходя из математической задержки оригинального каскада.
+
+Не оптимизируй этот период по результатам OOS.
+
+Сначала сравни одинаковые множители ширины.
+
+Затем, если необходимо, выполни отдельное development-only сравнение с сопоставимой типичной шириной канала.
+
+ATR и MTR имеют разные статистические свойства. При одинаковых multipliers результат может изменяться из-за общей ширины канала, а не устойчивости к аномалиям.
+
+Не смешивай эти эффекты.
+
+Начни с оригинальной асимметрии 2,0/2,7. Симметричные границы можно использовать как один предварительно объявленный контроль.
+
+Не создавай масштабный parameter grid.
+
+Измеряй:
+
+- State duration.
+- Flip frequency.
+- Whipsaw frequency.
+- Transition delay.
+- Reaction after shocks.
+- Unknown coverage.
+- Согласованность с Market Structure.
+- Дополнительную ценность относительно существующего режима.
+- Влияние на разрешённые и отклонённые сигналы.
+- Влияние на gross/net expectancy.
+
+Для оценки ложных переключений предварительно определи независимый benchmark и не используй его будущие значения при принятии торгового решения.
+
+Меньше переключений не означает автоматически лучший фильтр.
+
+## 13. D4 — Интеграция в существующий Market Regime
+
+Сначала проведи аудит существующих:
+
+- MarketRegimeProjection.
+- MarketStructureEvidence.
+- PriceContextFeatureCalculator.
+- RollingIndicatorMath.
+- SignalResearchStrategyEvaluator.
+- SignalResearchWaveEvaluator.
+
+Подтверди реальные имена и актуальность контрактов.
+
+KEMAD и MTR первоначально должны существовать как независимые shadow/research features.
+
+Не заменяй существующие режимы:
+
+- Trend Up.
+- Trend Down.
+- Range.
+- Compression.
+- Transition.
+- Unknown.
+
+Направление KEMAD не является полноценной классификацией рыночного режима.
+
+Внутри диапазона KEMAD может продолжать показывать предыдущее bullish/bearish состояние.
+
+Исследуй совместное использование:
+
+- Причинной рыночной структуры.
+- Direction state.
+- Наклона центральной линии.
+- ATR/MTR.
+- Сжатия/расширения канала.
+- Возраста последнего переключения.
+- Фактического положения цены.
+
+Не объединяй эти признаки в произвольный composite score.
+
+Не вводи обязательный KEMAD veto для всех стратегий.
+
+Сначала оцени его независимый эффект для Donchian и Failed Breakout Reclaim. Расширяй исследование на другие семейства только при наличии достаточного покрытия и обоснованного результата.
+
+## 14. D5 — Pivot SuperTrend
+
+Изучи оригинальную реализацию:
+
+```text
+Pivot left/right = 25/25
+ATR length = 41
+ATR factor = 2.2
+Pivot source = HL2
+```
+
+Центр:
+
+```text
+Center = (2 * PreviousCenter + ConfirmedPivot) / 3
+```
+
+Оригинал обновляет направленные ATR-границы и использует предыдущие границы для переключения состояния.
+
+Не реконструируй неизвестные части по описанию: используй фактический Pine.
+
+Учитывай:
+
+- Пивот с right=25 становится доступен только через 25 закрытых свечей.
+- HL2-пивоты отличаются от структурных High/Low pivots.
+- Оригинальный bullish default до полного прогрева нельзя автоматически переносить в qualified runtime.
+- Подтверждение пивота не должно переноситься назад на время экстремума.
+
+Используй существующие причинные pivot contracts.
+
+Сравни:
+
+1. Оригинальный исследовательский Pivot SuperTrend.
+2. Вариант на существующих подтверждённых структурных пивотах TrendBot.
+3. Существующий Market Structure/Regime control.
+
+Приоритет применения — альтернативная exit policy для Donchian.
+
+Не заменяй всю структурную аналитику SuperTrend.
+
+## 15. D6 — OBV и динамическое завершение сигналов
+
+Оригинальный Bober:
+
+```text
+OBV = cumulative(
+    sign(change(OHLC4)) * Volume
+)
+
+OBV average = HMA(22)
+DI length = 60
+```
+
+LONG exit:
+
+- OBV пересекает среднюю сверху вниз.
+- MinusDI > PlusDI при включённом подтверждении.
+
+SHORT exit:
+
+- OBV пересекает среднюю снизу вверх.
+- PlusDI > MinusDI при включённом подтверждении.
+
+Порог ADX35 объявлен, но не участвует в оригинальном exit condition.
+
+Не называй это полноценным ADX strength confirmation.
+
+Исследуй отдельные exit policies:
+
+- OBV crossover.
+- OBV crossover + DI.
+- Pivot SuperTrend reversal.
+- KEMAD reversal.
+
+Сравни их с существующими Fixed Target, Partial Target, Trailing13, Trailing21 и Reverse55.
+
+CVD-based exit допустим как заранее объявленный дополнительный контроль на достаточном common-covered наборе.
+
+Начни с Donchian 30m/1h.
+
+Используй одинаковые entry cuts, initial stops и cost assumptions.
+
+Не заменяй initial protection динамическим reversal exit.
+
+Не изменяй историю уже сформированного сигнала.
+
+Оцени:
+
+- Modeled net expectancy.
+- Holding duration.
+- MFE capture.
+- Profit giveback.
+- Tail loss.
+- Premature exits.
+- Exit delay.
+- Частоту защитных выходов.
+
+OBV является OHLCV-derived proxy. Не смешивай его с фактическим CVD и aggressor imbalance.
+
+## 16. MLMA — отложенная гипотеза
+
+В текущем задании не требуется production-реализация MLMA.
+
+Документируй подтверждённые особенности оригинала:
+
+- Kernel matrices и pseudoinverse вычисляются внутри barstate.isfirst.
+- Ядерные коэффициенты фиксированы после инициализации.
+- Дополнительный recency multiplier выше у старых наблюдений.
+- Итоговый ядерный коэффициент при этом не обязательно выше у старых наблюдений.
+- Forecast horizon и измеряемая ошибка не согласованы.
+- Ширина канала использует current-price residual, а не matured forecast error.
+- LONG и SHORT имеют различные source и moving-average policies.
+
+При необходимости воспроизведи численный расчёт коэффициентов отдельным offline research probe.
+
+Для оригинального LONG Window=16, Forecast=3, Sigma=0.43 ранее получены ориентировочные прямые коэффициенты:
+
+```text
+Newest kernel weight ≈ 0.480683
+Oldest kernel weight ≈ -0.022702
+
+Newest weighted coefficient ≈ 0.480683
+Oldest weighted coefficient ≈ -0.033343
+```
+
+Это коэффициенты dot product, не полный impulse response с учётом mean и рекурсивной коррекции.
+
+Проверь независимо и задокументируй допуск численной точности.
+
+Не добавляй ML frameworks, обучаемые модели или матричные зависимости к Core в рамках текущего scope.
+
+Не исследуй полный Bober как самостоятельную торговую стратегию.
+
+Не начинай Desktop/Mobile разработку.
+
+Отложенные направления сохраняй как отдельные исследовательские задачи, а не обязательные критерии Stage 3.
+
+## 17. Причинность и тестирование Bober-компонентов
+
+Сохрани текущий BCL-only Core.
+
+Переиспользуй существующую индикаторную математику.
+
+Все новые признаки должны вычисляться по нативным закрытым свечам соответствующего TF.
+
+Не копируй оригинальную ошибочную MTF-схему Bober.
+
+Обеспечь:
+
+- Warmup.
+- Missing/Unknown states.
+- Нулевые знаменатели.
+- Корректную инициализацию.
+- Детерминированное incremental update.
+- Восстановление после перезапуска.
+- Идентичность batch и incremental outputs.
+- Отсутствие look-ahead.
+- Отсутствие изменения сохранённых решений при добавлении будущих данных.
+- Price-unit consistency.
+- Положительные и конечные Q/R.
+- Численную устойчивость.
+- Ограниченное потребление памяти.
+
+Добавь тесты:
+
+- Constant price.
+- Linear trend.
+- Step change.
+- Single volatility shock.
+- Sustained volatility change.
+- Flat/zero-range candles.
+- Missing observations.
+- Kalman scalar/order equivalence.
+- Median odd/even windows.
+- KEMAD hysteresis.
+- Pivot confirmation clocks.
+- OBV equality/crossing.
+- Restart/replay equivalence.
+- Multi-symbol isolation.
+
+Не добавляй новые обязательные зависимости без измеримой необходимости.
+
+Не используй ИИ, LLM или обучаемые ML-модели в принятии торговых решений.
+
+## 18. Ограничение объёма Bober-исследования
+
+Все новые варианты оценивай только на доступных development-данных.
+
+Не открывай новую validation/confirmation выборку до утверждения пересмотренного протокола.
+
+Не добавляй новые компоненты Bober сразу во все стратегии.
+
+Не начинай комбинированный поиск всех сочетаний KEMAD, MTR, OBV, Pivot, CVD и других признаков.
+
+Сначала измеряй отдельный вклад каждого механизма.
+
+До реализации каждого нового экспериментального варианта проверь, существует ли уже аналогичный механизм в TrendBot.
+
+Введи конечный research budget:
+
+- Предварительно объявленный набор вариантов.
+- Ограниченный набор инструментов.
+- Существующие TF.
+- Отдельный resource budget.
+- Явные критерии завершения эксперимента.
+
+Не расширяй исследования после просмотра положительного результата без регистрации новой гипотезы.
+
+Если результат не позволяет установить преимущество, оставь гипотезу UNKNOWN/INCONCLUSIVE.
+
+Bober-исследование не является обязательным условием готовности существующих baseline Signal-only.
+
+## 19. Экономическая оценка
+
+Используй существующие SignalValidationAnalysis и ModeledEconomicReplay.
+
+Не развивай execution.
+
+Сохрани три сценария расходов:
+
+| Scenario | Fee per leg | Half-spread per leg | Slippage per leg |
+|---|---:|---:|---:|
+| Base | 4 bps | 1 bps | 1 bps |
+| Elevated | 6 bps | 2 bps | 3 bps |
+| Stress | 10 bps | 5 bps | 10 bps |
+
+Это сценарные допущения, не подтверждённые фактические расходы.
+
+Явно учитывай latency, tick rounding, funding и ambiguity.
+
+Missing required funding не становится нулём.
+
+Различай:
+
+- Потенциал сигнала.
+- Наблюдаемый price outcome.
+- Modeled net return.
+- Фактическое исполнение, которое отсутствует в Signal-only.
+
+Не создавай фиктивную account equity curve суммированием пересекающихся сигналов.
+
+Не интерпретируй моделируемую доходность как фактическую прибыль пользователя.
+
+## 20. Phase E — Реальный Signal-only Shadow
+
+Это обязательное направление текущего этапа, независимое от Bober.
+
+Используй существующий shadow RC, сохраняя provenance.
+
+Выполни ограниченный локальный public-only shadow smoke в изолированных state paths.
+
+Проверь:
+
+```text
+Public market data
+→ Closed native candle
+→ Closed HTF context
+→ Feature readiness
+→ Setup evaluation
+→ Confirmation
+→ Trade plan
+→ Qualification decision
+→ Journal
+→ Offline Telegram preview
+→ Outcome observation
+```
+
+Не ограничивайся одним WebSocket update.
+
+Получи реальные закрытые свечи.
+
+Отсутствие qualified-сигнала за ограниченный период допустимо.
+
+Не создавай искусственные сигналы для успешного smoke.
+
+Редкие состояния проверяй отдельными deterministic fixtures и historical replay.
+
+Проверь reconnect, recovery, restart, duplicate suppression, stale/missing data, expiry, candidate-local degradation и journal consistency.
+
+Начни с BTC, затем пяти инструментов.
+
+Подготовь измеряемую проверку масштабирования до существующей вселенной 25 инструментов.
+
+Измеряй отдельно live ingestion и offline research.
+
+Не считай измерения offline research доказательством live capacity.
+
+Подготовь отдельный план 30-дневной prospective shadow-приёмки.
+
+Не заявляй её прохождение до получения фактических результатов.
+
+Не запускай постоянный VPS-процесс без разрешения.
+
+## 21. Phase F — Telegram и графики
+
+Сохрани существующий formatter, journal, outbox и saved-evidence renderer.
+
+Каждый qualified-сигнал должен содержать:
+
+- Signal ID.
+- Instrument.
+- LONG/SHORT.
+- Strategy.
+- Setup TF / Context TF.
+- Market regime.
+- Entry или допустимый диапазон входа.
+- Initial SL.
+- TP либо конкретную динамическую exit policy.
+- Gross/net R/R, если применимо.
+- Причину входа.
+- Условие инвалидации.
+- Время формирования.
+- Срок актуальности.
+- График.
+
+Не отправляй Continued, OverlapLinked и heartbeat как новые торговые сигналы.
+
+В исследовательских графиках Bober-компонентов дополнительно отображай:
+
+- KEMAD Center.
+- Верхнюю и нижнюю границы.
+- Переходы состояния.
+- ATR/MTR comparison.
+- Confirmed Pivot SuperTrend.
+- OBV и его среднюю.
+- Фактические причинные события выхода.
+
+Не показывай экспериментальные признаки как принятые production features.
+
+Используй saved causal evidence.
+
+Не пересчитывай индикаторы отдельно в renderer.
+
+Не отображай неподтверждённые будущие пивоты.
+
+Проверяй реальные SVG в Chromium.
+
+Не отправляй реальные Telegram-сообщения без отдельного разрешения.
+
+## 22. Статистика сигналов
+
+Используй существующий `signal-only signal-statistics`.
+
+Не создавай параллельный journal.
+
+Сохрани различие между:
+
+- Detected opportunities.
+- Qualified opportunities.
+- Offline previews.
+- Actual acknowledged Telegram publications.
+- Observed entry.
+- Active scenario.
+- TP/SL.
+- Dynamic exit.
+- Expired/invalidated.
+- Unknown/ambiguous.
+
+Статистика публикаций должна использовать published-clock outcomes.
+
+Не присваивай опубликованным сигналам более выгодные decision-clock outcomes.
+
+Не считай отсутствие публикаций нулевой доходностью.
+
+## 23. Уровни готовности
+
+Используй независимые статусы:
+
+- Engineering Ready.
+- Historical Validation Ready.
+- Statistical Edge Confirmed.
+- Shadow Operational Ready.
+- Experimental Notification Ready.
+- Qualified Signal-only Ready.
+
+Экспериментальные Telegram-сигналы могут быть подготовлены к отдельному разрешению пользователя даже при отсутствии подтверждённого statistical edge, но должны иметь однозначную маркировку исследовательского статуса.
+
+Не активируй их автоматически.
+
+Bober hypotheses имеют собственные статусы:
+
+- Not implemented.
+- Implemented/verified.
+- Descriptive evidence.
+- Inconclusive.
+- Rejected.
+- Independently confirmed.
+
+Не используй успех математических тестов как доказательство торгового преимущества.
+
+## 24. Порядок выполнения
+
+Основной поток:
+
+1. Полная инженерная проверка.
+2. Локальный checkpoint Stage 3.
+3. Аудит исторического покрытия.
+4. Revised protocol T009.
+5. Development-only precision pilot.
+6. Проверка существующих стратегий и геометрии.
+7. Ограниченный реальный Signal-only shadow.
+8. Telegram preview и статистика.
+9. Подготовка финального signal-only RC.
+
+Дополнительный ограниченный поток:
+
+1. Аудит оригинального Pine Bober.
+2. MTR.
+3. Скалярный Kalman/KEMAD.
+4. Сравнение KEMAD ATR/MTR и EMA controls.
+5. Оценка дополнительной пользы относительно Market Regime.
+6. Pivot SuperTrend и OBV exit experiments при достаточном покрытии.
+7. Итоговое решение по каждому компоненту.
+
+Не блокируй основной поток дополнительным.
+
+Не повторяй исследования Bober бесконечно.
+
+Если данные не позволяют получить обоснованный ответ, сохраняй INCONCLUSIVE и продолжай основную работу.
+
+## 25. Запреты
+
+Без отдельного разрешения запрещено:
+
+- Git push.
+- Deployment.
+- Изменение действующего VPS.
+- Остановка/перезапуск работающих сервисов.
+- Развитие Bybit Demo и execution.
+- Использование приватных credentials.
+- Открытие, закрытие и изменение ордеров.
+- Изменение биржевого аккаунта.
+- Сброс production state.
+- Реальные Telegram-отправки.
+- Юридическое согласие с условиями источников от моего имени.
+- Обход географических ограничений.
+- Платные подписки.
+- Просмотр новой confirmation-выборки.
+- Сброс first-view receipts.
+- Изменение canonical specification.
+- Автоматическое продвижение Bober-компонентов в активные профили.
+
+Существующий execution-код не удаляй.
+
+Текущее задание относится только к Signal-only.
+
+## 26. Итоговые артефакты
+
+Предоставь:
+
+1. SHA checkpoint-коммита Stage 3.
+2. Результаты полного regression suite.
+3. Перечень исправленных дефектов.
+4. Revised confirmation protocol.
+5. Матрицу доступности и загрязнения истории.
+6. Precision pilot.
+7. Primary trial registry.
+8. Отчёт о существующих стратегиях.
+9. Отчёт по геометрии сигналов.
+10. Bober source audit и provenance.
+11. Подтверждённые математические дефекты.
+12. Сравнение ATR/MTR.
+13. Сравнение KEMAD и EMA controls.
+14. Отдельные результаты динамических exit experiments.
+15. Карту соответствия существующим компонентам TrendBot.
+16. Детерминированные regression tests.
+17. Репрезентативные графики.
+18. Измерения ресурсов.
+19. Shadow smoke evidence.
+20. Telegram previews.
+21. Signal statistics.
+22. Signal-only RC manifest.
+23. Обновлённые HANDOFF и TASKS.
+24. Команды воспроизведения.
+25. Список BLOCKED, UNKNOWN и UNVERIFIED.
+26. Один консолидированный перечень решений, требующих моего разрешения.
+
+Не объявляй весь Stage 3 завершённым, если независимая или операционная приёмка остаётся открытой.
+
+## 27. Главный принцип
+
+Мы не копируем Bober.
+
+Мы не создаём автоматического торгового робота.
+
+Мы не собираем максимальное количество индикаторов.
+
+Мы завершаем существующий Signal-only TrendBot и исследуем, способны ли отдельные математические механизмы улучшить:
+
+- Определение рыночного направления.
+- Оценку волатильности.
+- Своевременность сигналов.
+- Геометрию Entry/SL/TP.
+- Удержание трендового движения.
+- Динамические правила выхода.
+- Чистое математическое ожидание сигналов.
+
+Вся существующая архитектура, baseline, evidence и история исследований должны быть сохранены.
+
+Начинай с локального состояния проекта после Stage 3. Выполняй разрешённые задачи, а не ограничивайся составлением очередного плана.

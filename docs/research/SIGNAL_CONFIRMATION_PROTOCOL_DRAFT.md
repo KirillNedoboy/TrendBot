@@ -1,3 +1,14 @@
+## Owner scope amendment — 2026-12-06
+
+The owner explicitly releases the formerly reserved historical T009 periods
+for development-only Market Intelligence across BTCUSDT, ETHUSDT, SOLUSDT,
+BNBUSDT and XRPUSDT, Spot/USD-M separately. The historical table below is
+preserved as the previous draft, not a current untouched-data promise.
+No earlier evidence, first-view receipt, frozen manifest or journal is rewritten.
+Independent confirmation must use a new prospective sample under a separately
+predeclared/frozen protocol; its sample, criteria and observation are not
+silently supplied by this access authorization. T009 is not statistically DONE.
+
 # Signal-only confirmation protocol — DRAFT, NOT APPROVED
 
 No first view, filter promotion, publication permission or execution grant follows from this proposal. P15-M05-T009 and P15-M04-T014 remain BLOCKED. Previously viewed validation/OOS, including all Stage 1/2 windows, is development evidence forever. Existing first-view receipts are retained.

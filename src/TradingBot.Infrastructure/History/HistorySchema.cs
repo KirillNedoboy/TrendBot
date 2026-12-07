@@ -35,7 +35,7 @@ internal static class HistoryCodec
 
 internal static class HistorySchema
 {
-    internal const int Version = 2;
+    internal const int Version = 3;
     private const int ApplicationId = 0x54424D49;
     // These are a separate owned database, never migrations of signal journals or the Desktop cache.
     private static readonly string[] Statements =
@@ -59,16 +59,22 @@ internal static class HistorySchema
         "CREATE INDEX history_archive_content ON history_archive_receipts(key_id,hash,checked,id)",
         "CREATE TABLE history_archive_latest (key_id TEXT PRIMARY KEY, receipt TEXT NOT NULL, FOREIGN KEY(receipt) REFERENCES history_archive_receipts(id)) STRICT, WITHOUT ROWID"
     ];
+    private static readonly string[] ResolutionStatements =
+    [
+        "CREATE TABLE history_resolution_evidence (id TEXT PRIMARY KEY, body TEXT NOT NULL, checksum TEXT NOT NULL, FOREIGN KEY(id) REFERENCES history_resolutions(id)) STRICT, WITHOUT ROWID"
+    ];
 
-    internal static SqliteConnection Open(HistoryPaths paths, bool writable, bool initialize = false, bool validate = false)
+    internal static SqliteConnection Open(HistoryPaths paths, bool writable, bool initialize = false, bool validate = false, bool verifyIntegrity = true)
     {
         paths.ValidateManagedFiles();
         if (File.Exists(paths.Database) && new FileInfo(paths.Database).Length > paths.Options.MaximumDatabaseBytes)
             throw new IOException("History database exceeds its byte budget.");
         SqliteConnection connection = new(new SqliteConnectionStringBuilder
         {
-            DataSource = paths.Database, Mode = initialize ? SqliteOpenMode.ReadWriteCreate : writable ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
-            Pooling = false, DefaultTimeout = 1
+            DataSource = paths.Database,
+            Mode = initialize ? SqliteOpenMode.ReadWriteCreate : writable ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            DefaultTimeout = 1
         }.ToString());
         try
         {
@@ -83,7 +89,7 @@ internal static class HistorySchema
                 long initialPages = paths.Options.MaximumDatabaseBytes / ScalarLong(connection, null, "PRAGMA page_size");
                 _ = ScalarLong(connection, null, $"PRAGMA max_page_count={initialPages.ToString(CultureInfo.InvariantCulture)}");
                 using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
-                foreach (string statement in Statements.Concat(ArchiveStatements)) Execute(connection, transaction, statement);
+                foreach (string statement in Statements.Concat(ArchiveStatements).Concat(ResolutionStatements)) Execute(connection, transaction, statement);
                 Execute(connection, transaction, "INSERT INTO history_meta VALUES(1,$owner,0)", ("$owner", paths.Owner));
                 Execute(connection, transaction, $"PRAGMA application_id={ApplicationId.ToString(CultureInfo.InvariantCulture)}; PRAGMA user_version={Version.ToString(CultureInfo.InvariantCulture)}");
                 transaction.Commit();
@@ -97,14 +103,23 @@ internal static class HistorySchema
                 _ = ScalarLong(connection, null, $"PRAGMA max_page_count={pages.ToString(CultureInfo.InvariantCulture)}");
                 using SqliteTransaction migration = connection.BeginTransaction(deferred: false);
                 foreach (string statement in ArchiveStatements) Execute(connection, migration, statement);
+                Execute(connection, migration, "PRAGMA user_version=2");
+                migration.Commit();
+                version = 2;
+            }
+            if (version == 2 && initialize)
+            {
+                Validate(connection, paths.Owner);
+                using SqliteTransaction migration = connection.BeginTransaction(deferred: false);
+                foreach (string statement in ResolutionStatements) Execute(connection, migration, statement);
                 Execute(connection, migration, $"PRAGMA user_version={Version.ToString(CultureInfo.InvariantCulture)}");
                 migration.Commit();
                 version = Version;
             }
-            if (initialize || validate) Validate(connection, paths.Owner);
+            if (initialize || validate) Validate(connection, paths.Owner, verifyIntegrity);
             else
             {
-                if (version is not (1 or Version) || ScalarLong(connection, null, "PRAGMA application_id") != ApplicationId)
+                if (version is not (1 or 2 or Version) || ScalarLong(connection, null, "PRAGMA application_id") != ApplicationId)
                     throw new InvalidDataException("Foreign or unsupported History schema version.");
                 using SqliteCommand owner = Command(connection, null, "SELECT owner FROM history_meta WHERE id=1");
                 if (!string.Equals(owner.ExecuteScalar() as string, paths.Owner, StringComparison.Ordinal))
@@ -128,22 +143,24 @@ internal static class HistorySchema
         catch { connection.Dispose(); throw; }
     }
 
-    internal static void Validate(SqliteConnection connection, string owner)
+    internal static void Validate(SqliteConnection connection, string owner, bool verifyIntegrity = true)
     {
         long version = ScalarLong(connection, null, "PRAGMA user_version");
-        if (ScalarLong(connection, null, "PRAGMA application_id") != ApplicationId || version is not (1 or Version))
+        if (ScalarLong(connection, null, "PRAGMA application_id") != ApplicationId || version is not (1 or 2 or Version))
             throw new InvalidDataException("Foreign or unsupported History schema version.");
         using SqliteCommand schema = Command(connection, null, "SELECT sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name");
         using SqliteDataReader reader = schema.ExecuteReader();
         List<string> actual = [];
         while (reader.Read()) actual.Add(reader.GetString(0));
         IEnumerable<string> expected = version == 1 ? Statements : Statements.Concat(ArchiveStatements);
+        if (version == Version) expected = expected.Concat(ResolutionStatements);
         if (!actual.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal)))
             throw new InvalidDataException("History schema differs from its versioned contract.");
         reader.Close();
         using SqliteCommand identity = Command(connection, null, "SELECT owner FROM history_meta WHERE id=1");
         if (!string.Equals(identity.ExecuteScalar() as string, owner, StringComparison.Ordinal))
             throw new InvalidDataException("History database does not belong to this root.");
+        if (!verifyIntegrity) return;
         using SqliteCommand integrity = Command(connection, null, "PRAGMA quick_check");
         if (!string.Equals(integrity.ExecuteScalar() as string, "ok", StringComparison.Ordinal))
             throw new InvalidDataException("History SQLite integrity check failed.");

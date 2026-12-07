@@ -106,10 +106,11 @@ public sealed partial class BinanceHistoryArchiveImporter : IDisposable
             return ImportParsed(checkedAgain, cached, token);
         }
         string temporary = Path.Combine(CacheFolder(), key.Identity + "." + Guid.NewGuid().ToString("N") + ".part");
+        DateTimeOffset retrieved = default;
         try
         {
             if (!await DownloadAsync(key, temporary, hash, token).ConfigureAwait(false)) return Missing(key, hash, checksum, "archive", token);
-            DateTimeOffset retrieved = clock.GetUtcNow();
+            retrieved = clock.GetUtcNow();
             HistoryArchiveParsed parsed;
             await using (FileStream zip = new(temporary, FileMode.Open, FileAccess.Read, FileShare.Read))
                 parsed = await BinanceHistoryArchiveParser.ParseAsync(zip, key, hash, retrieved, options, token).ConfigureAwait(false);
@@ -121,6 +122,31 @@ public sealed partial class BinanceHistoryArchiveImporter : IDisposable
                 authorization.ApprovalId, authorization.TermsVersion, authorization.AccessPolicy.Identity, "archive");
             token.ThrowIfCancellationRequested(); store.SaveArchiveReceipt(receipt, token);
             return ImportParsed(receipt, parsed, token);
+        }
+        catch (InvalidDataException failure) when (failure.Data[HistoryArchiveRejectionData.RowFault] is HistoryArchiveRowFault)
+        {
+            HistoryArchiveRowFault fault = (HistoryArchiveRowFault)failure.Data[HistoryArchiveRejectionData.RowFault]!;
+            string target = store.ArchivePaths.Artifact("archive-cache", hash, ".zip", true);
+            if (File.Exists(target)) await RequireCacheHashAsync(target, hash, token).ConfigureAwait(false);
+            else File.Move(temporary, target, overwrite: false);
+            HistoryArchiveRejection rejection = new("history-archive-rejection-v1", key, hash, checksum, retrieved,
+                fault, authorization.ApprovalId, authorization.TermsVersion, authorization.AccessPolicy.Identity);
+            string body = HistoryCodec.Encode(rejection, store.ArchivePaths.Options.MaximumRecordBytes);
+            string receipt = store.ArchivePaths.Artifact("archive-rejections", HistoryCodec.Hash(body), ".json", true);
+            string staging = receipt + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
+            {
+                using (FileStream output = new(staging, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                {
+                    byte[] bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                    await output.WriteAsync(bytes, token).ConfigureAwait(false);
+                    output.Flush(true);
+                }
+                File.Move(staging, receipt, overwrite: false);
+            }
+            finally { if (File.Exists(staging)) File.Delete(staging); }
+            failure.Data[HistoryArchiveRejectionData.Rejection] = rejection;
+            throw;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

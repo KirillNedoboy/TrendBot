@@ -75,11 +75,95 @@ archive cache inside a 512 MiB pilot disk envelope and 1 GiB free-space reserve.
 No REST/WS, endpoint/proxy bypass, terms changes or wider download is implied.
 Source refusal stops the pilot. The one-shot opt-in existing DataTool runner is
 MI-03 diagnostics only, not the App worker/versioned public CLI of MI-04.
-The archive pilot subsequently passed. The owner explicitly declined the
-separately proposed four-public-request REST comparison; it was not performed.
-MI-03 engineering/pilot evidence does not waive that registered validation item:
-formal task acceptance remains BLOCKED in TASKS, not DONE. No new source or
-larger range may be inferred from successful acquisition of this month.
+The archive pilot subsequently passed; the initially declined four-request REST
+comparison was later explicitly authorized and passed on 2026-12-06: March 15,
+Spot/Perp × 1h/1d, 50 candles, exact OHLCV/quote/trade/taker/raw-boundary parity.
+No new source range follows from this acceptance.
+
+### MI-04 implementation authorization
+
+The owner authorizes MI-03 acceptance and P15-M08-T005 after that acceptance:
+isolated product-aware REST/WS History synchronization, gap recovery, durable
+checkpoints, deduplication, reconnect, pause/resume/cancel, bounded resources and
+the versioned App worker/CLI of ADR-014. An interactive task-only exception
+permits the current Sol model; permanent roles/providers/authentication stay
+unchanged. Only the previously approved March-2024 four-series BTC development
+range may be accessed. A current live subscription reveals a new interval and
+requires a separate range grant before connection, even for forming previews.
+Keep protected OOS, Signal Engine, strategies and all existing runtime journals
+untouched. MI-05 is not authorized by this request.
+
+### Full personal History / MI-05 authorization — subsequent owner amendment
+
+The owner supersedes the earlier March-only and MI-05 prohibitions: BTCUSDT,
+ETHUSDT, SOLUSDT, BNBUSDT and XRPUSDT, Spot and USD-M separately, full available
+native 1h/1d history from each source's first available listing-era data through
+the current market; derived 4h/1w/1M, archives plus bounded REST repairs/tail and
+real current WS checks. Acquire and accept BTC first; only then expand other
+instruments. After MI-04 proceed to MI-05 History Desktop and causal Bar Replay.
+An interactive exception also permits current Sol for MI-05, without permanent
+model-role/provider/authentication changes.
+
+Formerly reserved historical T009 periods may be viewed as development.
+This is an append-only scope amendment: preserve all earlier evidence,
+first-view receipts, frozen manifests, journals and outcomes. Those historical
+periods no longer supply untouched independent confirmation; a new prospective
+sample and separately frozen confirmation protocol are required. No strategy,
+Signal Engine, runtime journal or execution gate changes follow.
+
+Vision Dataset Terms v1.0, last updated 2026-08-26, were rechecked unchanged.
+Prior personal non-commercial non-production eligibility/rights remain the
+boundary; a changed legal requirement still needs separate interactive assent.
+
+The owner separately approves the measured BTC resource expansion: main DB
+<=1.5 GiB, whole new BTC root <=2 GiB, minimum free >=1 GiB, sequential requests
+>=1 s, <=30 s/request, entire resumable campaign <=1024 GET / 32 MiB payload /
+60 minutes, acquisition sub-batches <=20 GET / five minutes. Other instruments
+follow BTC acceptance and actual remaining-capacity review. Do not delete user
+data, relax source refusals or silently increase these budgets.
+
+The owner subsequently accepts exhaustive acquisition of valid available rows
+with explicit durable missing/invalid-source receipts: coverage remains Partial,
+no synthetic candles, incomplete derived parents remain Unknown, and Desktop/
+Replay must expose gaps. Such BTC acceptance may precede the other instruments.
+The same campaign identity and spent reservations are retained. Only its absolute
+deadline is extended once by 60 minutes to **2026-12-06 21:30:48.429148 UTC**;
+GET, byte, disk and free-space bounds are unchanged.
+The next interactive approval increases only this same BTC campaign's total
+network cap to **64 MiB**, retaining its identity, original start, spent requests/
+bytes, deadline, GET and disk/free-space limits. Earlier approval receipts remain
+immutable. Validated successful REST payload sizes release unused reservations;
+failed/crashed I/O reservations remain spent.
+
+Further interactive BTC amendments raise the same retained campaign to
+**1088 GET / 64 MiB**. Late resume windows preserve original StartedAt and all
+spent reservations. Minimum free remains 1 GiB; after a disk guard stopped the
+campaign, the owner freed space rather than authorizing deletion or a lower
+reserve. The latest source-policy approval at 2026-12-07 08:04:22.594363 UTC
+allows a 30-minute window from confirmation/amendment recording; execution uses
+the shorter absolute deadline **09:04:22.594363 UTC**. The access grant extends
+through 2026-12-08 00:00 UTC for the already approved current tail.
+
+The owner separately approves `official-rest-priority-v1` for the five approved
+instruments, Spot/USD-M separately. A valid official REST value may resolve a
+valid archive disagreement only with retained original revisions, append-only
+reviewed-set/decision-time evidence and a new immutable dataset/catalog.
+Conflicts without REST or with multiple distinct REST revisions still stop.
+Previous receipts, frozen inputs and journals are not rewritten. Partial archive
+recovery retains valid original rows and raw rejected-row evidence; it does not
+repair clocks or fabricate missing candles. Observed availability includes the
+resolution decision time; modeled history is labeled reconstruction.
+
+The next interactive decision explicitly limits the current execution to
+**BTC tail only**; ETHUSDT/SOLUSDT/BNBUSDT/XRPUSDT acquisition is postponed.
+BTC gets a new 30-minute window, recorded at **2026-12-07 12:02:34.217900 UTC**,
+ending **12:32:34.217900 UTC**. The original campaign identity/StartedAt, spent
+1066 GET / 34948587 bytes, total 1088 GET / 64 MiB, source-resolution policy and
+all disk/free-space limits remain unchanged. No four-asset network/resource
+budget was accepted by this decision. Initial BTC fixed-cutoff/desktop evidence
+is retained independently of the fresh-tail result.
+
+
 
 ## Quantitative signal-only validation amendment — 2026-12-01
 

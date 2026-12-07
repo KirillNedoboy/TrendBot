@@ -2,12 +2,13 @@
         xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" x:Class="TradingBot.Desktop.MainWindow"
         Title="TrendBot Desktop — EXPERIMENTAL" Width="1740" Height="1000" MinWidth="1320" MinHeight="840"
         WindowStartupLocation="CenterScreen">
+  <TabControl Name="WorkspaceTabs">
+    <TabItem Header="Сигналы">
   <Grid RowDefinitions="86,42,*,280,28" ColumnDefinitions="172,*,320">
     <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
       <Grid ColumnDefinitions="205,275,*,220" ColumnSpacing="16">
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="TRENDBOT" FontSize="20" FontWeight="Bold" LetterSpacing="2" />
-          <TextBlock Text="DESKTOP / SIGNAL-ONLY" Classes="caption" />
         </StackPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
           <TextBlock Text="ЛОКАЛЬНЫЙ ИСТОЧНИК" Classes="caption" />
@@ -244,4 +245,21 @@
       </Grid>
     </Border>
   </Grid>
+    </TabItem>
+    <TabItem Header="История / Bar Replay">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="14,8">
+          <Button Name="OpenHistoryCatalogButton" Content="Открыть каталог…" Click="OpenHistoryCatalog" />
+          <TextBlock Name="HistoryCatalogStatus" Text="Локальный каталог истории · просмотр не запускает сбор данных" VerticalAlignment="Center" Classes="caption" />
+        </StackPanel>
+        <Border Grid.Row="1" Background="#38272A" Padding="14,8" IsVisible="False" Name="HistoryCatalogError">
+          <TextBlock Name="HistoryCatalogErrorText" Foreground="#F0B6B8" TextWrapping="Wrap" />
+        </Border>
+        <ContentControl Name="HistoryHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <TextBlock Text="Откройте существующий локальный History catalog или workspace.&#10;Выбор запоминается для этого Desktop; данные и журналы не изменяются."
+                     TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+        </ContentControl>
+      </Grid>
+    </TabItem>
+  </TabControl>
 </Window>

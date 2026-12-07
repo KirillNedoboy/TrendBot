@@ -25,26 +25,29 @@ public sealed partial class SqliteHistoryStore : IDisposable
     private readonly FileStream? writerLease;
     private bool disposed;
     public string DatabasePath => paths.Database;
+    public int MaximumBatchBars => paths.Options.MaximumBatchBars;
+    public string AccessPolicyIdentity => policy.Identity;
 
-    private SqliteHistoryStore(HistoryStorageOptions options, HistoryAccessPolicy accessPolicy, bool writable)
+    private SqliteHistoryStore(HistoryStorageOptions options, HistoryAccessPolicy accessPolicy, bool writable, bool verifyIntegrity = true)
     {
         ArgumentNullException.ThrowIfNull(accessPolicy);
         paths = new(options, writable); policy = accessPolicy;
         if (writable)
         {
-            paths.RequireSpace(checked(options.MaximumDatabaseBytes * 3));
+            paths.RequireSpace(options.WriteReservationBytes);
             // FileShare.None is an OS-backed exclusive lease, also across processes.
             writerLease = new(Path.Combine(options.DataRoot, "writer.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
         try
         {
-            using SqliteConnection connection = HistorySchema.Open(paths, writable, initialize: writable, validate: true);
+            using SqliteConnection connection = HistorySchema.Open(paths, writable, initialize: writable, validate: true, verifyIntegrity: verifyIntegrity);
         }
         catch { writerLease?.Dispose(); throw; }
     }
 
     public static SqliteHistoryStore OpenWriter(HistoryStorageOptions options, HistoryAccessPolicy accessPolicy) => new(options, accessPolicy, true);
-    public static SqliteHistoryStore OpenReader(HistoryStorageOptions options, HistoryAccessPolicy accessPolicy) => new(options, accessPolicy, false);
+    /// <summary>Full integrity audit by default; bounded viewports may explicitly defer it while retaining schema/owner and per-record hash checks.</summary>
+    public static SqliteHistoryStore OpenReader(HistoryStorageOptions options, HistoryAccessPolicy accessPolicy, bool verifyIntegrity = true) => new(options, accessPolicy, false, verifyIntegrity);
 
     public HistoryCommitReceipt Commit(HistoryWriteBatch batch, CancellationToken cancellationToken = default)
     {
@@ -177,7 +180,7 @@ public sealed partial class SqliteHistoryStore : IDisposable
     }
 
     public long Resolve(string resolutionId, HistoryBarKey key, string expectedAcceptedRevision, string chosenRevision, string reason,
-        CancellationToken cancellationToken = default)
+        DateTimeOffset resolvedAtUtc, CancellationToken cancellationToken = default)
     {
         RequireWriter(cancellationToken); HistoryCodec.RequireHash(resolutionId);
         HistoryCodec.RequireHash(expectedAcceptedRevision); HistoryCodec.RequireHash(chosenRevision); RequireText(reason, 1024);
@@ -194,6 +197,7 @@ public sealed partial class SqliteHistoryStore : IDisposable
                 return reader.GetInt64(5);
             }
         _ = ReadRevision(connection, transaction, key, chosenRevision);
+        string[] known = RevisionHashes(connection, transaction, key);
         if (HistorySchema.Execute(connection, transaction,
             "UPDATE history_accepted SET revision=$chosen WHERE series=$series AND open=$open AND revision=$expected",
             ("$chosen", chosenRevision), ("$series", key.Series.Identity), ("$open", key.OpenUtc.UtcTicks), ("$expected", expectedAcceptedRevision)) != 1)
@@ -202,6 +206,12 @@ public sealed partial class SqliteHistoryStore : IDisposable
         long generation = Generation(connection, transaction);
         HistorySchema.Execute(connection, transaction, "INSERT INTO history_resolutions VALUES($id,$series,$open,$previous,$chosen,$reason,$generation)",
             ("$id", resolutionId), ("$series", key.Series.Identity), ("$open", key.OpenUtc.UtcTicks), ("$previous", expectedAcceptedRevision), ("$chosen", chosenRevision), ("$reason", reason), ("$generation", generation));
+        HistoryResolutionReceipt evidence = new("history-resolution-v1", resolutionId, key, expectedAcceptedRevision,
+            chosenRevision, reason, resolvedAtUtc.ToUniversalTime(), generation, known);
+        ValidateResolutionReceipt(evidence);
+        string evidenceBody = HistoryCodec.Encode(evidence, paths.Options.MaximumRecordBytes);
+        HistorySchema.Execute(connection, transaction, "INSERT INTO history_resolution_evidence VALUES($id,$body,$hash)",
+            ("$id", resolutionId), ("$body", evidenceBody), ("$hash", HistoryCodec.Hash(evidenceBody)));
         cancellationToken.ThrowIfCancellationRequested(); transaction.Commit();
         return generation;
     }
@@ -211,16 +221,13 @@ public sealed partial class SqliteHistoryStore : IDisposable
     {
         List<HistoryBarRevision> accepted = ReadRows(connection, transaction,
             ReadKeys(connection, transaction, series, range, true, checked(paths.Options.MaximumSnapshotBars + 1)), cancellationToken);
-        using SqliteCommand conflicts = HistorySchema.Command(connection, transaction,
-            "SELECT open FROM history_revisions WHERE series=$series AND open >= $start AND open < $end GROUP BY open HAVING count(*)>1 ORDER BY open LIMIT $limit",
-            ("$series", series.Identity), ("$start", range.StartUtc.UtcTicks), ("$end", range.EndExclusiveUtc.UtcTicks), ("$limit", checked(paths.Options.MaximumSnapshotBars + 1)));
-        using SqliteDataReader reader = conflicts.ExecuteReader();
         List<HistoryCoverageIssue> issues = [];
-        while (reader.Read())
+        foreach (HistoryBarKey key in ConflictKeys(connection, transaction, series, range))
         {
-            if (issues.Count == paths.Options.MaximumSnapshotBars) throw new InvalidDataException("Coverage exceeds its row budget.");
-            DateTimeOffset open = new(reader.GetInt64(0), TimeSpan.Zero);
-            issues.Add(new(new(open, series.Interval.EndExclusive(open)), HistoryCoverageIssueKind.Conflict, "retained-revision-conflict"));
+            string[] known = RevisionHashes(connection, transaction, key);
+            string chosen = accepted.Single(b => b.Key == key).RevisionHash;
+            if (CoveringResolution(connection, transaction, key, chosen, known, null) is null)
+                issues.Add(new(new(key.OpenUtc, series.Interval.EndExclusive(key.OpenUtc)), HistoryCoverageIssueKind.Conflict, "retained-revision-conflict"));
         }
         return HistoryCoverage.Calculate(series, range, accepted, listing, issues);
     }
@@ -295,7 +302,7 @@ public sealed partial class SqliteHistoryStore : IDisposable
         if (bar.Derivation is not { } derivation) return;
         HistoryTimeRange range = new(derivation.Parents[0].OpenUtc, derivation.ParentSeries.Interval.EndExclusive(derivation.Parents[^1].OpenUtc));
         policy.RequireAllowed(derivation.ParentSeries, range);
-        HistorySlice parent = LoadSnapshot(connection, transaction, derivation.ParentDatasetId, derivation.ParentSeries, range, requireExactRange: false);
+        HistorySlice parent = LoadSnapshot(connection, transaction, derivation.ParentDatasetId, derivation.ParentSeries, range, requireExactRange: false).Slice;
         if (parent.AvailabilityMode != derivation.AvailabilityMode)
             throw new InvalidOperationException("Derived availability mode differs from its frozen parent dataset.");
         int index = 0;
@@ -336,7 +343,7 @@ public sealed partial class SqliteHistoryStore : IDisposable
     {
         RequireOpen(); cancellationToken.ThrowIfCancellationRequested();
         if (writerLease is null) throw new InvalidOperationException("History store is read-only.");
-        paths.ValidateManagedFiles(); paths.RequireSpace(checked(paths.Options.MaximumDatabaseBytes * 3));
+        paths.ValidateManagedFiles(); paths.RequireSpace(paths.Options.WriteReservationBytes);
         string wal = paths.Database + "-wal";
         if (!allowOversizedWal && File.Exists(wal) && new FileInfo(wal).Length > paths.Options.MaximumDatabaseBytes)
             throw new IOException("History WAL exceeds its budget; release readers and checkpoint before another write.");

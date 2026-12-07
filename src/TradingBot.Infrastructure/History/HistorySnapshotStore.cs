@@ -9,7 +9,11 @@ internal sealed record HistorySnapshotDocument(string Version, string SequenceMo
     HistoryTimeRange Range, CausalEventCursor Cut, HistoryAvailabilityMode AvailabilityMode,
     ImmutableValueList<HistoryAccessGrant> Grants, ImmutableValueList<HistoryAccessExclusion> Exclusions,
     HistoryListingEvidence? Listing, ImmutableValueList<HistoryBarObservation> Bars,
-    ImmutableValueList<HistoryCoverageIssue> KnownIssues);
+    ImmutableValueList<HistoryCoverageIssue> KnownIssues,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableValueList<HistoryResolutionReceipt>? Resolutions = null);
+
+public sealed record HistorySnapshotInput(HistorySlice Slice, ImmutableValueList<HistoryResolutionReceipt> Resolutions);
 
 public sealed partial class SqliteHistoryStore
 {
@@ -35,17 +39,25 @@ public sealed partial class SqliteHistoryStore
         List<HistoryBarRevision> all = ReadRows(connection, transaction,
             ReadKeys(connection, transaction, series, range, false, checked(paths.Options.MaximumSnapshotBars + 1)), cancellationToken);
         List<HistoryCoverageIssue> conflicts = [];
+        List<HistoryResolutionReceipt> resolutions = [];
         foreach (IGrouping<DateTimeOffset, HistoryBarRevision> group in all.GroupBy(static b => b.Key.OpenUtc))
         {
-            if (sequences.TryGetValue(group.Key, out long sequence)
-                && group.Count(b => new HistoryBarObservation(b, sequence).IsEligible(cut, availabilityMode)) > 1)
+            HistoryBarRevision[] eligible = sequences.TryGetValue(group.Key, out long sequence)
+                ? group.Where(b => new HistoryBarObservation(b, sequence).IsEligible(cut, availabilityMode)).ToArray() : [];
+            if (eligible.Length <= 1) continue;
+            HistoryBarRevision chosen = accepted.Single(b => b.Key.OpenUtc == group.Key);
+            HistoryResolutionReceipt? resolution = CoveringResolution(connection, transaction, chosen.Key, chosen.RevisionHash,
+                eligible.Select(b => b.RevisionHash).Order(StringComparer.Ordinal).ToArray(),
+                availabilityMode == HistoryAvailabilityMode.Observed ? cut.AsOf.Value : null);
+            if (resolution is null)
                 conflicts.Add(new(new(group.Key, series.Interval.EndExclusive(group.Key)), HistoryCoverageIssueKind.Conflict, "eligible-revision-conflict"));
+            else resolutions.Add(resolution);
         }
         HistorySlice provisional = new(new string('0', 64), series, range, cut, availabilityMode, observations, policy, listing, conflicts);
-        HistorySnapshotDocument document = Document(provisional, new(conflicts));
+        HistorySnapshotDocument document = Document(provisional, new(conflicts), resolutions.Count == 0 ? null : new(resolutions));
         string body = HistoryCodec.Encode(document, paths.Options.MaximumSnapshotBytes);
         string id = HistoryCodec.Hash(body);
-        HistorySlice frozen = DecodeSnapshot(id, body, series, range);
+        HistorySlice frozen = DecodeSnapshot(id, body, series, range).Slice;
         HistorySchema.Execute(connection, transaction, "INSERT INTO history_series VALUES($id,$body) ON CONFLICT DO NOTHING",
             ("$id", series.Identity), ("$body", HistoryCodec.Encode(series, paths.Options.MaximumRecordBytes)));
         if (HistorySchema.Execute(connection, transaction, "INSERT INTO history_snapshots VALUES($id,$series,$start,$end,$body) ON CONFLICT DO NOTHING",
@@ -67,7 +79,10 @@ public sealed partial class SqliteHistoryStore
         return frozen;
     }
 
-    public HistorySlice ReadSnapshot(string datasetId, MarketSeriesKey series, HistoryTimeRange range)
+    public HistorySlice ReadSnapshot(string datasetId, MarketSeriesKey series, HistoryTimeRange range) =>
+        ReadSnapshotInput(datasetId, series, range).Slice;
+
+    public HistorySnapshotInput ReadSnapshotInput(string datasetId, MarketSeriesKey series, HistoryTimeRange range)
     {
         RequireOpen(); HistoryCodec.RequireHash(datasetId); policy.RequireAllowed(series, range);
         using SqliteConnection connection = HistorySchema.Open(paths, false);
@@ -93,10 +108,10 @@ public sealed partial class SqliteHistoryStore
         RequireOpen(); HistoryCodec.RequireHash(datasetId); policy.RequireAllowed(series, range);
         string path = paths.Artifact("research-snapshots", datasetId, ".json", false);
         if (new FileInfo(path).Length > paths.Options.MaximumSnapshotBytes) throw new InvalidDataException("Snapshot export exceeds its byte budget.");
-        return DecodeSnapshot(datasetId, File.ReadAllText(path, Encoding.UTF8), series, range);
+        return DecodeSnapshot(datasetId, File.ReadAllText(path, Encoding.UTF8), series, range).Slice;
     }
 
-    private HistorySlice LoadSnapshot(SqliteConnection connection, SqliteTransaction transaction, string id, MarketSeriesKey series,
+    private HistorySnapshotInput LoadSnapshot(SqliteConnection connection, SqliteTransaction transaction, string id, MarketSeriesKey series,
         HistoryTimeRange range, bool requireExactRange)
     {
         HistoryCodec.RequireHash(id); policy.RequireAllowed(series, range);
@@ -114,7 +129,8 @@ public sealed partial class SqliteHistoryStore
         using SqliteCommand payload = HistorySchema.Command(connection, transaction, "SELECT body,length(CAST(body AS BLOB)) FROM history_snapshots WHERE id=$id", ("$id", id));
         using SqliteDataReader body = payload.ExecuteReader();
         if (!body.Read() || body.GetInt64(1) > paths.Options.MaximumSnapshotBytes) throw new InvalidDataException("Snapshot payload exceeds its byte budget.");
-        HistorySlice slice = DecodeSnapshot(id, body.GetString(0), series, storedRange);
+        HistorySnapshotInput input = DecodeSnapshot(id, body.GetString(0), series, storedRange);
+        HistorySlice slice = input.Slice;
         body.Close();
         using (SqliteCommand pins = HistorySchema.Command(connection, transaction,
             "SELECT series,open,revision FROM history_snapshot_pins WHERE dataset=$id ORDER BY series,open LIMIT $limit",
@@ -141,25 +157,39 @@ public sealed partial class SqliteHistoryStore
             while (reader.Read())
                 if (!expectedParents.Remove(reader.GetString(0))) throw new InvalidDataException("Unexpected snapshot parent dependency.");
         if (expectedParents.Count != 0) throw new InvalidDataException("Snapshot parent dependency is missing.");
-        return slice;
+        return input;
     }
 
-    private HistorySlice DecodeSnapshot(string id, string body, MarketSeriesKey series, HistoryTimeRange range)
+    private HistorySnapshotInput DecodeSnapshot(string id, string body, MarketSeriesKey series, HistoryTimeRange range)
     {
         HistorySnapshotDocument document = HistoryCodec.Decode<HistorySnapshotDocument>(body, id, paths.Options.MaximumSnapshotBytes);
-        if (document.Version != "history-snapshot-v1" || document.SequenceModel != "range-open-order-v1"
-            || document.Series != series || document.Range != range || document.Bars.Count > paths.Options.MaximumSnapshotBars)
+        if (document.Version is not ("history-snapshot-v1" or "history-snapshot-v2") || document.SequenceModel != "range-open-order-v1"
+            || document.Series != series || document.Range != range || document.Bars.Count > paths.Options.MaximumSnapshotBars
+            || (document.Version == "history-snapshot-v2") != (document.Resolutions is { Count: > 0 }))
             throw new InvalidDataException("Unsupported or mismatched History snapshot contract.");
+        if (document.Resolutions is { } resolutions)
+        {
+            if (resolutions.Count > paths.Options.MaximumSnapshotBars || resolutions.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != resolutions.Count)
+                throw new InvalidDataException("Snapshot resolution evidence exceeds its bound or repeats.");
+            foreach (HistoryResolutionReceipt receipt in resolutions)
+            {
+                ValidateResolutionReceipt(receipt);
+                if (!document.Bars.Any(b => b.Revision.Key == receipt.Key && b.Revision.RevisionHash == receipt.AcceptedRevision)
+                    || document.AvailabilityMode == HistoryAvailabilityMode.Observed && receipt.ResolvedAtUtc > document.Cut.AsOf.Value)
+                    throw new InvalidDataException("Snapshot resolution does not match eligible selected inputs.");
+            }
+        }
         HistoryAccessPolicy savedPolicy = new(document.Grants, document.Exclusions);
         HistorySlice slice = new(id, series, range, document.Cut, document.AvailabilityMode, document.Bars, savedPolicy, document.Listing, document.KnownIssues);
-        if (HistoryCodec.Encode(Document(slice, document.KnownIssues), paths.Options.MaximumSnapshotBytes) != body)
+        if (HistoryCodec.Encode(Document(slice, document.KnownIssues, document.Resolutions), paths.Options.MaximumSnapshotBytes) != body)
             throw new InvalidDataException("History snapshot is not canonical or contains ineligible inputs.");
-        return slice;
+        return new(slice, document.Resolutions ?? new([]));
     }
 
-    private static HistorySnapshotDocument Document(HistorySlice slice, ImmutableValueList<HistoryCoverageIssue> issues) =>
-        new("history-snapshot-v1", "range-open-order-v1", slice.Series, slice.Range, slice.Cut, slice.AvailabilityMode,
-            slice.AccessPolicy.Grants, slice.AccessPolicy.Exclusions, slice.Listing, slice.Bars, issues);
+    private static HistorySnapshotDocument Document(HistorySlice slice, ImmutableValueList<HistoryCoverageIssue> issues,
+        ImmutableValueList<HistoryResolutionReceipt>? resolutions = null) =>
+        new(resolutions is null ? "history-snapshot-v1" : "history-snapshot-v2", "range-open-order-v1", slice.Series, slice.Range, slice.Cut, slice.AvailabilityMode,
+            slice.AccessPolicy.Grants, slice.AccessPolicy.Exclusions, slice.Listing, slice.Bars, issues, resolutions);
 
     private void WriteImmutable(string destination, string body, int maximumBytes, CancellationToken cancellationToken)
     {

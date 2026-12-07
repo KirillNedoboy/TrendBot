@@ -17,6 +17,8 @@ public sealed record HistoryStorageOptions
     public int MaximumSourcesPerRevision { get; }
     public int MaximumRecordBytes { get; }
     public int MaximumSnapshotBytes { get; }
+    internal long WriteReservationBytes => Math.Min(checked(MaximumDatabaseBytes * 3),
+        checked(4L * Math.Max(MaximumSnapshotBytes, (long)MaximumBatchBars * MaximumRecordBytes) + 1024 * 1024));
 
     public HistoryStorageOptions(string dataRoot, string repositoryRoot, long maximumDatabaseBytes,
         long minimumFreeBytes, int maximumBatchBars, int maximumPageBars, int maximumSnapshotBars,
@@ -63,7 +65,7 @@ internal sealed class HistoryPaths
             if (!create) throw new IOException("History root does not exist or is not owned.");
             if (Directory.Exists(options.DataRoot) && Directory.EnumerateFileSystemEntries(options.DataRoot).Any())
                 throw new IOException("A nonempty unowned History root cannot be adopted.");
-            RequireSpace(options.MaximumDatabaseBytes);
+            RequireSpace(options.WriteReservationBytes);
             Directory.CreateDirectory(options.DataRoot);
             string owner = restoredOwner ?? Guid.NewGuid().ToString("N");
             using FileStream marker = new(markerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);

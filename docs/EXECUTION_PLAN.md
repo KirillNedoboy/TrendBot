@@ -34,9 +34,31 @@ bounded streaming validation/resume and synthetic fixtures. A separate interacti
 grant permits the March-2024 four-series Vision pilot under explicit terms/range/
 LOCALAPPDATA/network/disk budgets (PROJECT_SPEC); no full-history/OOS or REST/WS
 grant. Opt-in DataTool pilot diagnostics do not implement the MI-04 App worker/CLI.
-Archive engineering and the bounded pilot subsequently passed. The owner declined
-the separate REST comparison; MI-03 formal acceptance remains BLOCKED on that
-unrun check. No MI-04 transition follows; all evidence/status remains in TASKS/HANDOFF.
+The initially declined REST comparison was subsequently explicitly authorized
+and passed for March 15 in all four series. The owner authorizes MI-03 acceptance
+then MI-04, including a task-only Sol execution exception, without changing
+permanent model roles. MI-04 uses the isolated App/History worker and existing
+store atomic checkpoint contract; only the approved March-2024 range is granted.
+Current live WS access needs a separate interval approval. MI-05 remains blocked
+on its separate authorization; actual evidence/status lives in TASKS/HANDOFF.
+
+The later owner amendment supersedes those range/MI-05 restrictions: full
+five-instrument Spot/USD-M history, native 1h/1d and derived 4h/1w/1M,
+archives/REST/current WS, BTC-first acceptance then actual-capacity expansion.
+Historical T009 reservations become development without rewriting old evidence;
+independent confirmation moves to a new prospective sample/protocol.
+MI-04 engineering/real bounded smoke passed; MI-05 is now authorized, including
+its task-only Sol exception. The explicit BTC campaign budgets are in PROJECT_SPEC.
+The later explicit source-policy decision permits append-only official REST
+priority over archive disagreements, preserving both values and old datasets.
+History schema v3 stores reviewed-set evidence atomically with selection;
+proof-bearing snapshots retain decision-time causality. No-REST or ambiguous
+REST conflicts remain hard stops. Latest retained BTC caps/windows are recorded
+in PROJECT_SPEC; other instruments still follow BTC acceptance/capacity review.
+The subsequent resource/window answer selects BTC tail only. The other four
+instruments are explicitly postponed, not silently included in a new budget.
+Complete BTC current-tail acceptance and MI-05; preserve the broader approved
+historical scope as deferred work, with new acquisition resources still gated.
 
 ## Bybit demo execution amendment — 2026-11-20
 

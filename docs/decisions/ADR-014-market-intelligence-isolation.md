@@ -21,6 +21,41 @@ A one-shot opt-in existing DataTool pilot is allowed for March-2024 BTC developm
 under the separately approved terms/range/root/budgets. This is not MI-04 App
 orchestration/CLI, a bulk-history/OOS grant, or permission to bypass source denial.
 
+The owner subsequently authorizes the four-request March-15 REST comparison
+and MI-04 after MI-03 acceptance. The comparison passed exactly in all four
+native series. A task-only Sol exception is explicitly approved. MI-04 retains
+the existing project graph, Core contracts and History schema, using atomic
+store commits for job progress and resource reservations. New live ranges and
+MI-05 remain separately gated.
+
+The later owner amendment authorizes full personal five-instrument history,
+BTC-first acceptance, real current REST/WS and MI-05. Historical T009 reservations
+become development by explicit scope amendment, not by rewriting old receipts;
+future independent confirmation uses a new prospective sample. BTC campaign
+resources and the MI-05 Sol exception are separately confirmed in PROJECT_SPEC.
+Native revisions remain durable; derived viewport bars may be calculated by
+the existing pure History aggregation over bounded, hash-identified parents
+without duplicating every source revision into UI-only snapshot datasets.
+
+On 2026-12-07 the owner explicitly approves official REST priority over valid
+archive disagreements for the five approved instruments/products. Selection
+requires append-only reviewed-revision-set and decision-time evidence, retaining
+both source revisions and every prior frozen dataset. No-REST or multiple
+distinct REST revisions still fail closed. Additive History schema v3 stores
+that evidence in the selection transaction; old schema readers/snapshot bytes
+remain compatible. A proof-bearing new snapshot binds the resolution even when
+its selected value was already accepted. Observed availability is no earlier
+than the resolution decision; modeled reconstruction is separately labeled.
+
+The owner's UI correction requires History/Bar Replay inside the existing
+Desktop main window, not a second graphical window/process. `HistoryView`
+is an embedded workspace; the separate `--history` Desktop branch is removed.
+The internal read-only App JSON subprocess boundary above remains unchanged:
+it is not another Desktop application and never starts ingestion/execution.
+Tab activation preserves Signal lifecycle and the History causal cut; leaving
+History pauses playback/cancels pending reads, while library selection is stored
+separately as a small checkout-scoped UI preference.
+
 ## Context
 
 [ТЗ v0.1](../../TrendBot_Market_Intelligence_Spec.md) предлагает долговременную

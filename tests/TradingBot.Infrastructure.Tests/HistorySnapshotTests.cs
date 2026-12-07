@@ -24,11 +24,13 @@ public sealed class HistorySnapshotTests
             string bytes = File.ReadAllText(exported);
             Assert.Equal(exported, writer.ExportSnapshot(first.DatasetId, Series, Window, cancellationToken: TestContext.Current.CancellationToken));
             writer.Commit(Batch("correct", 1, [Bar(close: 106m)]), cancellationToken: TestContext.Current.CancellationToken);
-            writer.Resolve(Id("review"), Bar().Key, Bar().RevisionHash, Bar(close: 106m).RevisionHash, "synthetic correction accepted", cancellationToken: TestContext.Current.CancellationToken);
+            writer.Resolve(Id("review"), Bar().Key, Bar().RevisionHash, Bar(close: 106m).RevisionHash, "synthetic correction accepted", Origin.AddHours(3), cancellationToken: TestContext.Current.CancellationToken);
             second = writer.Freeze(Series, Window, Cut, HistoryAvailabilityMode.Modeled, cancellationToken: TestContext.Current.CancellationToken);
             Assert.NotEqual(first.DatasetId, second.DatasetId);
             Assert.Equal(105m, writer.ReadSnapshot(first.DatasetId, Series, Window).Bars[0].Revision.Values.Close);
             Assert.Equal(106m, second.Bars[0].Revision.Values.Close);
+            Assert.DoesNotContain(second.Coverage.Issues, i => i.Kind == HistoryCoverageIssueKind.Conflict);
+            Assert.Single(writer.ReadSnapshotInput(second.DatasetId, Series, Window).Resolutions);
             Assert.Equal(bytes, File.ReadAllText(exported));
             Assert.Equal(first.Identity, writer.ReadExport(first.DatasetId, Series, Window).Identity);
             Assert.Equal(4, Count(writer.DatabasePath, "history_snapshot_pins"));

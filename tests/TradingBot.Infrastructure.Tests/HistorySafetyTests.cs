@@ -82,6 +82,19 @@ public sealed class HistorySafetyTests
         finally { Directory.Delete(Path.GetDirectoryName(path)!); }
     }
 
+    [Fact]
+    public void LogicalDatabaseCapDoesNotRequirePreallocatingWholeBackupCopies()
+    {
+        using HistoryStoreFixture fixture = new();
+        long free = new DriveInfo(Path.GetPathRoot(fixture.Workspace)!).AvailableFreeSpace;
+        HistoryStorageOptions options = fixture.Configuration("large-logical-cap", databaseBytes: checked(free * 2));
+        using (SqliteHistoryStore writer = SqliteHistoryStore.OpenWriter(options, Policy))
+            writer.Commit(Batch("bounded-small-transaction"), TestContext.Current.CancellationToken);
+        using SqliteHistoryStore reader = SqliteHistoryStore.OpenReader(options, Policy);
+        Assert.Equal(105m, Assert.Single(reader.ReadPage(Series, Window, 16,
+            cancellationToken: TestContext.Current.CancellationToken).Bars).Values.Close);
+    }
+
     internal static void CreateHardLink(string link, string target)
     {
         bool succeeded = OperatingSystem.IsWindows() ? CreateHardLinkWindows(link, target, IntPtr.Zero) : LinkUnix(target, link) == 0;

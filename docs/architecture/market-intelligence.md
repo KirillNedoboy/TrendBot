@@ -584,10 +584,366 @@ Approval file — sibling `mi03-btc-pilot.approval-ce716168cc3d4c06a040c7c6dfbe8
 доступность котировок. Source grant не является постоянным разрешением повторных
 acquisition runs: новый сетевой пилот/расширение требуют нового согласования.
 
-**Оставшийся формальный blocker:** владелец отдельно **отказал** в предложенных
-четырёх public REST comparisons для уже разрешённого 2024-03-15.
-REST не вызывался; этот validation пункт остаётся NOT RUN. Поэтому
-P15-M08-T004 — BLOCKED при прошедших engineering/archive pilot, не DONE;
-acceptance не сужена молча. MI-04+ не начаты. Linux, другая FS, реальная история
-вне месяца, actual earliest/listing и более широкие budgets не проверены/не разрешены.
+The formerly declined REST comparison was subsequently explicitly authorized
+and passed; formal MI-03 acceptance is now DONE. See §14. Wider history, actual
+listing depth, Linux/other FS and present-day live ranges are not inferred.
+MI-05 remains separately unauthorized.
 
+
+## 14. MI-03 REST acceptance and MI-04 isolated synchronization
+
+The owner authorizes MI-03 completion followed by MI-04, including a task-only
+Sol exception without permanent model-role changes. Only the existing
+March-2024 development month is granted. The March-15 four-request REST sample
+passed: Spot/Perp × 24 hourly + one daily, exact OHLCV, quote/trade/taker fields,
+raw millisecond open/inclusive close and end-exclusive boundaries; 8219 bytes,
+zero mismatches. `rest-comparison-20261206T165545Z.json` is append-only evidence
+in the existing owned pilot root. It does not claim whole-month REST parity.
+
+MI-04 uses `Exchange.Binance/History` and `App/History`; existing project graph,
+Core contracts, old Binance clients and all runtime journals remain unchanged.
+Native 1h/1d product-aware routes use the existing BinanceKline DTO and BCL WS
+transport. REST timestamps default to ms for both products (Spot's archive-us
+rule does not apply to REST). HTTP redirects/cookies/auth are absent; 404/451
+stop, 429/418 preserve cooldown and Retry-After, transient GET failures have
+bounded retries. Raw response bodies/errors are not logged. Public endpoints:
+`api.binance.com/api/v3/klines`, `fapi.binance.com/fapi/v1/klines`;
+Spot WS `/ws/<symbol>@kline_<interval>`, USD-M routed `/market/ws/...`.
+Official [Spot REST](https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/rest-api.md),
+[Spot WS](https://raw.githubusercontent.com/binance/binance-spot-api-docs/master/web-socket-streams.md),
+[USD-M general](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/general-info.md)
+and [USD-M WS routing](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Connect.md)
+were checked. Detailed migrated USD-M kline pages currently render navigation;
+the real bounded four-request sample verifies the wire schema, not all limits.
+The adapter conservatively caps pages at 499; CLI pacing is at least 1 s.
+
+Job identity pins the fixed range/cutoff, backfill boundary, source approval,
+policy and budgets. Existing atomic store commits persist bars, coverage,
+checkpoint and resource reservations before each external request/receive.
+An interrupted reservation stays consumed; pause/reopen cannot reset request,
+connection, message, byte or absolute-duration budgets. The writer lease is
+held for the explicit worker lifetime. No schema migration is required.
+
+Lifecycle: Queued → Discovering → Backfilling → Verifying → CatchingUp →
+Completed only after full conflict-free coverage. Pause and EOF preserve the
+contiguous REST cursor; resume rechecks one overlap. Cancel is durable terminal.
+Crash never means Completed. Connection state is independent; disconnect/stale
+reconnects a fresh session then REST-repairs the closed gap before continuing.
+Only REST advances the contiguous cursor; WS final bars add revisions/provenance
+and trigger repair, never invent missing candles. Forming preview is memory-only.
+First receipt per transport+value revision is retained; repeated deliveries do
+not grow provenance indefinitely. Conflicts preserve accepted and fail the job.
+WS exchange E is retained in each immutable source artifact's `E-ms=` component;
+receive/retrieval clocks remain typed fields. No historical latency is invented.
+
+CLI: `history sync|worker|status --configuration <explicit-local-json>`.
+Configuration version `history-worker-v1` supplies owned data/repository roots,
+approval/eligibility/development classification, grants/exclusions, job,
+transport and limits, database cap and free-space reserve; no implicit root.
+Worker emits hello/status/duplicate/error/exit JSON envelopes; stdin JSONL
+commands are start/resume/pause/cancel/status with version/commandId/jobId.
+Duplicate command IDs are idempotent; conflicting IDs, oversized/truncated input
+and wrong versions fail closed. EOF pauses, never silently cancels/completes.
+Exit codes: 0 complete/status, 2 config/protocol failure, 3 failed job,
+4 cancelled, 5 paused/not started. stdout contains only structured public job
+metadata, not config contents, arbitrary exceptions or source payloads.
+
+Validation results and any real-data smoke limits are recorded in HANDOFF.
+Current live WS requires a separate current-interval grant before connecting;
+the historical March approval cannot authorize it. MI-05 is not started.
+
+## 15. Full personal-history amendment and immutable viewport/replay datasets
+
+The later owner instruction authorizes BTC/ETH/SOL/BNB/XRP Spot/USD-M separately,
+full available native 1h/1d, derived 4h/1w/1M, archives/REST/current WS and MI-05
+after MI-04. BTC acceptance precedes other instruments and remaining-capacity
+review. Historical T009 reservations are explicitly development now; old
+evidence/receipts/frozen manifests/journals stay unchanged. Independent
+confirmation requires a new prospective sample and a separately frozen protocol.
+This supersedes earlier March-only restrictions, not Signal/execution boundaries.
+
+The approved BTC campaign remains bounded: <=1.5 GiB main DB / <=2 GiB root /
+>=1 GiB free, <=1024 GET / 32 MiB / 60-minute absolute campaign duration,
+sequential >=1 s, <=30 s/request and <=20 GET / five-minute sub-batches.
+One artifact per sub-batch is permitted; checkpoints retain spent/reserved
+resources across failure/resume. A missing monthly archive uses bounded REST
+repair rather than multiplying one 404 into a month of daily probes; current
+closed-day edges still use daily archives. No source refusal is bypassed.
+REST page size must fit the store's atomic batch bound before any network call.
+
+Actual first full-depth probe found a Spot September-2017 archive clock defect:
+one inclusive close is one millisecond beyond the native hourly boundary.
+Official REST for the same candle is canonical. Strict UTC/decimal invariants
+are unchanged. Checksum-verified raw ZIP and an atomic immutable rejection
+receipt are retained; only a typed clock/order rejection may use independently
+receipted REST repair. Invalid ZIP/schema/hash/access and unresolved conflicts
+still stop. Corrected raw archive clocks are never fabricated or accepted.
+Catalog quality evidence exposes the rejected source alongside repaired coverage.
+
+The deeper REST probe also found a one-millisecond raw interval and missing rows.
+REST pages retain valid bars separately from typed invalid-clock/missing-open
+issues. Source-quality receipts are atomically flushed before a cursor may skip
+an absent identity. Strict jobs still fail incomplete coverage. An explicitly
+approved job may end CompletedWithGaps, independently of Partial coverage; it
+does not manufacture candles or certify Complete. Campaign verification requires
+source evidence for every absent open; pinned partial months retain the gaps.
+The owner accepts this exhaustive available-data criterion and extends only the
+same campaign's absolute deadline by one hour to 21:30:48.429148 UTC, preserving
+all spent GET/byte reservations and disk/free-space bounds. The amendment is
+identity-bound and retained as immutable approval evidence.
+
+
+Monthly native datasets are frozen once in the existing History snapshot store;
+the catalog points to immutable chunks and has a content-addressed revision.
+No new schema/package/project reference is needed. Derived viewports reuse pure
+Core History aggregation over bounded hourly parents and explicit calendar UTC;
+they do not store redundant full weekly/monthly UI snapshots. Native/derived
+and Spot/Perp identities remain distinct. Replay queries bind a catalog revision,
+availability mode and causal cut, so future accepted corrections cannot rewrite
+that replay. Modeled close-time availability is labeled, never historical latency.
+
+MI-05 uses the explicit App JSON query boundary and Infrastructure metadata.
+Viewing or panning never starts a writer; cancel/selection generation rejects
+stale subprocess results. The embedded History view does not create or control
+Signal journal readers; the existing Signal workspace keeps its own lifecycle. Empty, excluded,
+incomplete calendar prefixes and unavailable-at-cut data remain explicit Unknown,
+not manufactured candles or a silent fallback to a different source/dataset.
+
+## 16. MI-05 History workspace and causal read path
+
+History/Bar Replay is an embedded `HistoryView` in the existing MainWindow,
+alongside the Signal workspace in one top-level TabControl. Normal Desktop
+startup always opens that main window; there is no separate History window or
+`--history` Desktop mode. **Открыть каталог…** selects an existing local catalog/
+workspace. The checkout-scoped selection is atomically remembered in a separate
+small LocalAppData UI preference, not in any journal or market-data database.
+No new package, project reference, source acquisition or Signal evaluator is introduced.
+
+The History tab selects instrument, Spot/USD-M, requested native 1h/1d or derived
+4h/1w/1M, availability mode and range. All uses explicitly labeled calendar-month
+LOD, not all hourly rows. Other presets coarsen only as needed for a bounded read.
+Dataset/source/coverage, exact cursor OHLCV and supplementary fields, causal cut,
+quality receipts and unavailable UTC intervals are visible. Gaps are shaded,
+never represented by invented candles. Linear/log10 presentation changes no
+stored values. Panning/prepending preserves absolute UTC coordinates.
+
+App owns `history query --catalog <immutable-catalog>`: one bounded JSONL request
+with version, full series identity, range, AsOf, observed/modeled availability,
+row budget, expected catalog token and optional after-open key. Reads are
+read-only, access-checked and use pinned monthly datasets. At most 512 returned
+bars, two parent chunks in the App read cache, four responses in Desktop and
+1024 visible bars. Selection/cut changes cancel the owned subprocess and reject
+stale generations. The child has a 30-second deadline and bounded output; it
+cannot control the existing experiment. No writer starts from viewing a chart.
+
+Replay Off/Paused/Playing/Ended is separate from ingestion. Step/play/pause/seek/
+rewind issue new causal cuts; old future rows are cleared before a rewind read.
+App filters both close and availability and derives calendar bars only from
+eligible complete parents. No future rows, pivots or analytical overlays are
+provided to the passive chart. Modeled close-time is not observed historical
+latency. Immutable catalog/chunk IDs keep prior sessions reproducible.
+
+Leaving the History tab pauses replay and cancels its pending owned read.
+Completed chart/selection/cut state stays in the same control; a cancelled empty
+viewport reloads at its exact previous causal cut on return, never at the market
+tail. Switching tabs neither recreates nor starts/stops the Signal runtime.
+Invalid catalog/preferences stay visible as an inline error and do not replace
+the current library. Closing the main window disposes both UI readers only.
+
+`history refresh --configuration <campaign-json>` advances an accepted library
+to a newly captured closed cutoff within its grants and retained campaign budget.
+REST reconciles the prior-close overlap; progress persists the new target.
+Unchanged historical prefixes reuse pinned months; changed/current months gain
+new immutable datasets/catalog revisions, never replacing old receipts. A
+completed no-op refresh uses zero source requests. Acquisition/refresh remains
+an explicit CLI action, not an implicit viewport side effect.
+
+An additional owner approval increases the same BTC campaign's network ceiling
+from 32 to 64 MiB only. Original identity/start/spent counters, 1024 GET, absolute
+deadline 21:30:48.429148 UTC and disk/free-space caps remain unchanged. Successful
+validated REST pages release unused worst-case byte reservations; failed/crashed
+reservations remain spent. Raw closes before opens are quarantined like other
+typed native-clock defects and repaired independently, never normalized.
+
+Current targeted evidence: Infrastructure parser/import/resolution/snapshot
+62/62, Integration campaign/query 22/22, Desktop History/presentation 10/10
+and public History transport 25/25 PASS; relevant Release builds have zero
+warnings/errors. A broader Infrastructure run hit the known unrelated
+regenerated-ZIP timestamp/hash fixture flake (112/113); it remains unchanged.
+Full real BTC, UI surface and cold/warm measurements remain acceptance work.
+
+## 17. Explicit source resolution and retained late acquisition budgets
+
+The owner separately approves `official-rest-priority-v1`: a single valid REST
+revision may resolve a valid archive disagreement. Both original values remain.
+No REST, multiple distinct REST values or an unreviewed new revision keep the
+conflict open. The approval is explicit opt-in, not a global store default.
+
+History schema v3 adds an evidence table, transactionally committed with the
+CAS selection, generation and resolution ledger. Evidence binds owner approval,
+key, accepted hash, complete sorted reviewed revision set and decision time.
+Immutable filesystem mirrors are recoverable from the committed DB evidence.
+Resolution is idempotent only for that same complete set; a new variant reopens
+the conflict. Partial archive recovery preserves every valid original row,
+quarantines only typed malformed native opens/closes and keeps raw ZIP/row receipts.
+
+New proof-bearing snapshot format v2 embeds resolution evidence. Old v1 bytes
+and dataset IDs remain unchanged; v1/v2 History schemas remain readable.
+A resolved selection gets a new dataset even if its chosen value was already
+accepted. Observed reads exclude it before the decision time; derived
+availability includes every parent's decision/source availability. Modeled
+close-time is explicitly reconstruction, not retrospective observed evidence.
+
+Successive explicit BTC amendments permit 1088 GET / 64 MiB, retaining original
+identity/StartedAt/spent counters, 1.5 GiB DB / 2 GiB root / 1 GiB free reserve,
+one-second pacing and bounded sub-batches. Owner-approved late resume windows
+do not reset counters. Latest approval is 2026-12-07 08:04:22.594363 UTC;
+execution deadline is 09:04:22.594363 UTC, inside the approved 30-minute
+amendment-recording window. The current-tail grant ends at 2026-12-08 00:00 UTC.
+Other instruments still require BTC acceptance and remaining-capacity review.
+
+Full-size UI startup exposed a whole-database SQLite quick/FK audit on every
+catalog/viewport open. Interactive catalog/query/status readers now explicitly
+defer that global audit, retaining exact schema/version/owner/link guards and
+per-read payload hashes, pins and causal checks. Full integrity verification
+remains the default reader behavior and is unchanged for writer, migration and
+backup/restore boundaries. This makes bounded viewing independent of total DB
+scan cost; it does not certify unread pages or silently heal corrupt evidence.
+
+## 18. Initial full BTC acceptance and actual Desktop evidence — 2026-12-07
+
+All 418 planned archive positions finished; immutable catalog `99bd105f8a78…`
+was published at 08:59:39 UTC. This accepts the exhaustive available history
+through the initial fixed cutoff, not yet the current closed tail. The hourly
+cutoff is 2026-12-06 19:00 UTC; native daily cutoff is 2026-12-06 00:00 UTC.
+
+| Native series | First available UTC | Expected | Accepted | Receipted missing opens |
+|---|---|---:|---:|---:|
+| BTC Spot 1h | 2017-08-17 04:00 | 81567 | 81426 | 141 |
+| BTC Spot 1d | 2017-08-17 00:00 | 3398 | 3398 | 0 |
+| BTC USD-M 1h | 2019-09-08 17:00 | 63506 | 63506 | 0 |
+| BTC USD-M 1d | 2019-09-08 00:00 | 2646 | 2646 | 0 |
+
+Every missing identity has durable REST source evidence; no unresolved revision
+conflict, duplicate accepted identity or synthetic candle. Spot hourly coverage
+remains Partial. Six 4h/1w/1M product-specific complete-parent reads pass.
+The final report `btc-history-acceptance-20261207T091953Z.json` additionally
+checks a non-empty 256-bar seek/rewind prefix with exact last close and zero
+future/availability violations. An earlier empty Observed replay report remains
+preserved but is not used for this acceptance.
+
+| Measured path | Milliseconds |
+|---|---:|
+| First in-process native 256-bar read | 109.7 |
+| Warm native read p50 | 102.8 |
+| Warm native read p95 | 122.2 |
+| Cold App subprocess query | 561.4 |
+| Cached viewport request | 0.185 |
+
+These are process/read-cache observations, not an OS-cache-cold disk benchmark
+or chart-paint p95. The proposed 200/500 ms targets are not approved hard gates;
+cold IPC exceeds 500 ms. Main DB is 1063469056 bytes, root before UI images
+1072204099 bytes. A separately reopened native window used 177610752 working-set
+bytes; this is not an all-range peak-memory claim.
+
+Actual Avalonia/ScottPlot verification covers All with calendar LOD/gap shading,
+Spot/USD-M and all five TFs, linear/log, zoom/pan/crosshair exact supplementary
+fields, prepend through 1024 rows without an X-coordinate jump, causal seek/
+step/play/pause/rewind, Observed Unknown and acquisition-free restart. Seven
+unmodified PNGs and AX evidence live in `acceptance-ui-20261207/` under the new
+BTC root. Corrected gap spans occupy UTC X intervals, not numeric price bounds;
+changing series/cut clears stale cursor values.
+
+Source reservations stayed 1066 GET / 34948587 bytes across UI viewing/reopen.
+The attempted refresh exhausted its process deadline in the old whole-DB-open
+path before changing checkpoint/counters. The acquisition window expired at
+09:04:22 UTC. Current-tail completion needs a new bounded window; other four
+assets additionally need the agreed remaining-resource review. Existing Signal
+Engine, strategies, journals and immutable prior evidence remain out of scope.
+
+## 19. Current BTC tail accepted; other assets explicitly postponed
+
+The owner selected BTC-tail-only execution, with a retained-budget window
+2026-12-07 12:02:34.217900–12:32:34.217900 UTC. No four-asset resource proposal
+was accepted. The catalog was published at 12:11:52 UTC:
+`7bc6c3ba68d013c6fb921ac159feee694a6033a6611f52e95571b524d45bca2c`.
+
+| Native series | Closed through UTC | Accepted | Expected | Added tail bars |
+|---|---|---:|---:|---:|
+| BTC Spot 1h | 2026-12-07 12:00 | 81443 | 81584 | 17 |
+| BTC Spot 1d | 2026-12-07 00:00 | 3399 | 3399 | 1 |
+| BTC USD-M 1h | 2026-12-07 12:00 | 63523 | 63523 | 17 |
+| BTC USD-M 1d | 2026-12-07 00:00 | 2647 | 2647 | 1 |
+
+Actual transition verification joined every prior snapshot pin to the accepted
+projection: all 150976 old keys and selected value hashes survive unchanged.
+Every new tail open is contiguous and unique; no new gap. 398 unchanged monthly
+chunks reuse their IDs; all 402 old chunks and the old catalog remain available.
+The existing 141 Spot-hour source gaps are still Partial, not silently filled.
+All six complete-parent derived reads pass; a non-empty 256-bar replay prefix
+ends exactly at 07:00 UTC with zero future/availability violations.
+
+Immutable evidence under the owned BTC root:
+`btc-import-to-current-tail-20261207T120234Z.json`,
+`btc-current-tail-acceptance-20261207T120234Z.json`,
+`acceptance-ui-20261207/current-tail-native.png`,
+`acceptance-ui-20261207/current-tail-all-log.png` and current AX.
+The final formatted build was opened on the actual Windows surface; updated
+native cut/coverage and full All/Log history are visible without acquisition.
+The temporary helper's missing SQLite runtime dependency was rebuilt and the
+offline check passed; the successful network refresh was not repeated.
+
+Final resource reservations are 1078 GET / 34956451 bytes, original identity/
+StartedAt retained, below 1088 GET / 64 MiB. Main DB is 1064169472 bytes, root
+before final UI images 1074630280 bytes, free at acceptance 1773670400 bytes,
+above the unchanged 1 GiB reserve; 1.5 GiB DB / 2 GiB root caps remain.
+
+| Final measured read path | Milliseconds |
+|---|---:|
+| First in-process native 256-bar read | 96.2 |
+| Warm native read p95 | 134.1 |
+| Cold App subprocess query | 626.3 |
+| Cached viewport request | 0.194 |
+
+The §18 cache/paint/target caveats still apply. MI-05 is accepted for the latest
+BTC-only scope. ETH/SOL/BNB/XRP acquisition is postponed by the owner; MI-06+
+remains separately unauthorized. No perpetual updater or execution activation
+is started, and Signal/strategy/journal boundaries are unchanged.
+
+## 20. Owner correction: History inside the existing Desktop
+
+The existing **TrendBot Desktop** shortcut now opens one MainWindow with
+**Сигналы** and **История / Bar Replay** tabs. HistoryWindow and the standalone
+Desktop `--history` startup mode are removed, not retained as aliases. The
+internal read-only App JSON subprocess remains the ADR-014 module boundary;
+it is not a second graphical application or an acquisition worker.
+
+The selected catalog is remembered in an atomic checkout-scoped UI preference,
+separate from datasets and journals. Tab deactivation pauses replay, cancels
+owned pending queries and invalidates late responses. A completed viewport is
+retained; an interrupted empty read is retried at its original range/cut, never
+silently moved to the market tail. Invalid/cancelled file selection keeps the
+old library and reactivates its controls.
+
+Actual UI testing found that TerminalChartControl treated tab detachment as
+permanent disposal, freezing the Signal chart. Resource disposal now occurs
+only on final MainWindow close. Final Windows screenshots show the SOLUSDT 1h
+chart and existing overlays still rendered after repeated History round trips,
+with the protected runtime still PID 16896, started 2026-12-06 12:15:23 UTC.
+Only the graphical Desktop was restarted; no runtime start/stop or hot-deploy.
+
+Acceptance through the unchanged shortcut covers automatic catalog restore
+after restart, All/Log with 85 complete monthly bars and explicit source gaps,
+native replay seek/play/tab-pause at 2024-03-15 13:00 UTC, step/rewind and
+cancelled/invalid picker selection. Unit coverage includes interrupted reads,
+late-response rejection, replay pause, checkout-isolated preferences and
+invalid/oversized preference files. Latest scoped tests **30/30 PASS**;
+Release build/publish **zero warnings/errors**, format verification PASS.
+
+New evidence is under the owned BTC root in
+`acceptance-embedded-desktop-20261207T125800Z/`; the receipt identifies final
+accepted PNG/AX snapshots separately from earlier diagnostic captures.
+Catalog SHA-256, store generation and campaign checkpoint remain unchanged,
+including the 1078 GET / 34956451-byte reservations. No History acquisition,
+other assets, MI-06+, Signal Engine/strategy or existing-journal edits occur.
+Previous evidence and rollback binaries remain available.

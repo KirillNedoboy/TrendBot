@@ -679,6 +679,11 @@ deduplicated kline WebSocket and one shared public B/C data source. The v3
 populated streams restore their own feed and recover pending receipts in intake
 order. Only newly accepted closed setup bars trigger decisions. Closed, available
 context inputs retain their durable payload hashes for causal provenance.
+For an unbounded public warmup or backfill, an individual REST page that times
+out may be retried twice with one- and two-second delays. Explicit cancellation
+is never retried; exhausted timeouts still fail the run. Bounded capture does
+not retry and retains its declared request budget. Only a successfully received
+page is ingested, and the original history cut is unchanged.
 
 `signal-only.multitimeframe.example.json` adds 5m/15m, 30m/1h and 1h/4h to
 the original 15m/1h profile on the same 12 symbols. The five native kline
@@ -1044,6 +1049,10 @@ native histories are complete. A close received while recovery is unresolved
 remains unknown; backfilled bars do not retroactively generate signals. An
 unresolved error, missing history or conflicting revision must not be interpreted
 as a valid signal.
+When a partially processed candle is recovered, a diagnostic projection uses
+the later of its receipt availability and the existing journal cursor. The
+original receipt timestamp remains unchanged in the native input ledger. This
+preserves monotonic projection ordering without creating a retrospective signal.
 
 The market client has bounded reconnect attempts and the process exits on
 unrecovered failure. There is no installed service, resource limit or long-running
@@ -1101,9 +1110,14 @@ of unlimited retention or indefinite operation on unchanged resources.
 Telegram delivery is off unless `--telegram-state` is provided. Stop any
 existing process using the same journals before starting this variant. Before
 running it, verify the intended destination: the command sends eligible
-committed outbox messages, including pending messages still within the existing
-24-hour delivery policy. Enter the bot token and destination privately in the
-terminal, not in source files, logs or chat:
+committed outbox messages. New alerts expire at the earlier of the existing
+24-hour policy limit and one setup candle after the signal candle closes:
+5, 15, 30 or 60 minutes for the respective setup timeframe. Pending or leased
+alerts created before this change are capped at the same deadline; an attempt
+cannot start at or after it. Other scenario events retain the existing policy.
+Acknowledged, sending and unknown deliveries are not reset or replayed.
+Enter the bot token and destination privately in the terminal, not in source
+files, logs or chat:
 
 ```powershell
 $secure = Read-Host "Telegram bot token" -AsSecureString
@@ -1121,6 +1135,23 @@ and persists attempts and receipts separately. `Acknowledged` means the API
 accepted a message, not that a person read it. `UnknownDelivery` is not retried
 automatically because the message may already have been accepted. Rate limits,
 expiry and permanent failures remain explicit in the delivery journal.
+
+Idle queue checks use delivery identities and indexed journal metadata without
+reloading each complete stream on every poll. Before sending, the full journal
+is still validated; one stream per polling cycle is also audited in round-robin
+order. Journal readers use deferred snapshot transactions and SQLite writes
+within the signal journal store are serialized. Structured delivery records
+include queue, API and poll durations; close records include candle, receive,
+availability and projection-observation timestamps. The latter
+is an observation after projection, not the exact commit time. SQLite failure
+records include only error codes and the failing application method, not database
+contents, credentials or exception messages.
+
+Telegram signal cards are formatted in Russian for every supported setup family.
+Direction, scenario and assessment states, indicative levels and unavailable
+market-context explanations are localized; stable signal/delivery IDs and
+unrounded invariant-decimal prices remain unchanged. Russian presentation does
+not change admission, delivery state, research validation or order authority.
 
 For continuous v4 delivery, newly created alerts for the same instrument,
 direction and exact candle close are grouped when they are available within the

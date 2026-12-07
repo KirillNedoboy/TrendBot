@@ -129,6 +129,6 @@ public sealed partial class BinanceHistoryArchiveImporter
         if (files >= options.MaximumCacheFiles || bytes > options.MaximumCacheBytes - options.MaximumZipBytes)
             throw new IOException("Archive cache byte/file budget exhausted; retained revisions are not evicted.");
         HistoryStorageOptions storage = store.ArchivePaths.Options;
-        store.ArchivePaths.RequireSpace(checked(storage.MaximumDatabaseBytes * 3 + options.MaximumZipBytes));
+        store.ArchivePaths.RequireSpace(checked(storage.WriteReservationBytes + options.MaximumZipBytes));
     }
 }

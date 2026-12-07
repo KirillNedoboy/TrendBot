@@ -94,7 +94,7 @@ public sealed class HistoryArchiveRangeTests
                 cancellationToken: TestContext.Current.CancellationToken).DatasetId;
         }
         using (SqliteConnection raw = HistoryStoreFixture.Raw(database))
-            HistoryStoreFixture.Execute(raw, "DROP TABLE history_archive_latest; DROP TABLE history_archive_receipts; PRAGMA user_version=1");
+            HistoryStoreFixture.Execute(raw, "DROP TABLE history_resolution_evidence; DROP TABLE history_archive_latest; DROP TABLE history_archive_receipts; PRAGMA user_version=1");
         using (SqliteHistoryStore oldReader = SqliteHistoryStore.OpenReader(fixture.Options, Policy(key)))
             Assert.Single(oldReader.ReadSnapshot(snapshotId, key.Series, key.Range).Bars);
         using SqliteHistoryStore migrated = SqliteHistoryStore.OpenWriter(fixture.Options, Policy(key));

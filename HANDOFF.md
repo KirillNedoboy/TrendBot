@@ -1,3 +1,105 @@
+## MI-05 correction — accepted in the existing Desktop, 2026-12-07
+
+- **P15-M08-T006 DONE.** History/Bar Replay is a tab in the existing MainWindow,
+  launched by the unchanged **TrendBot Desktop** shortcut. The separate
+  HistoryWindow and Desktop `--history` mode are removed. Internal read-only App
+  JSON queries remain; no second graphical application is launched.
+- Library selection survives restart in a separate checkout-scoped UI preference.
+  Leaving History pauses replay and cancels pending reads; returning preserves
+  the causal cut/viewport or reloads an interrupted empty read at the same cut.
+- Actual Windows acceptance covers remembered-library restart, All/Log with
+  explicit gaps, tab round trips, native March replay paused at 13:00 UTC,
+  picker cancellation and invalid catalog preserving the existing library.
+  The Signal chart remains rendered and updating after repeated tab changes:
+  disposal now belongs to final MainWindow close, not visual-tree detachment.
+- Latest scoped tests **30/30 PASS**, Release build/publish **0 warnings/errors**,
+  format verification PASS. Same protected runtime PID 16896 still has its
+  original 2026-12-06 start; no runtime start/stop or hot-deployment occurred.
+- BTC catalog hash, store generation and campaign checkpoint are unchanged.
+  New evidence: `acceptance-embedded-desktop-20261207T125800Z/` under the owned
+  BTC root; final accepted PNG/AX names are listed in its receipt. Earlier
+  evidence remains untouched. Original GUI binaries have a local rollback
+  backup; the temporary publish staging is removed after UI acceptance.
+- No new acquisition, other assets, MI-06+, Signal Engine/strategy changes or
+  edits to existing journals. Prior BTC/data acceptance below remains valid.
+
+## Market Intelligence — MI-03/04/05 accepted, BTC-only scope, 2026-12-07
+
+- **P15-M08-T004/T005/T006 DONE.** Latest owner decision: **BTC tail only**;
+  ETH/SOL/BNB/XRP acquisition explicitly postponed. MI-06+ is not started and
+  still needs separate authorization/configuration. Task-only Sol exceptions
+  did not change permanent model/provider/authentication settings.
+- BTC Spot/USD-M remain separate. Native 1h reaches **2026-12-07 12:00 UTC**,
+  native 1d **2026-12-07 00:00 UTC**. **151012 accepted native bars**, including
+  36 new tail bars. Spot 1h retains **141 receipted missing hours / Partial**;
+  other native series Complete. No synthetic candles; incomplete derived Unknown.
+- First available hourly observations: Spot **2017-08-17 04:00 UTC**, USD-M
+  **2019-09-08 17:00 UTC**; source availability is not independent listing proof.
+  Native 1h/1d and derived 4h/1w/1M retain UTC identities and pinned lineage.
+- Transition checked **all 150976 prior pinned rows**: zero lost keys or changed
+  accepted values, no new gaps/duplicate tail keys; 398 monthly chunks reused,
+  all 402 earlier chunks retained. New immutable catalog: `7bc6c3ba68d0…`.
+- Root: `%LOCALAPPDATA%/TrendBot/MarketIntelligence/btc-full-development-20261206-f5a94ef97b47/`.
+  Evidence: `btc-current-tail-acceptance-20261207T120234Z.json`,
+  `btc-import-to-current-tail-20261207T120234Z.json`,
+  `acceptance-ui-20261207/` (nine unmodified PNGs, AX and receipts).
+  Earlier pilot/catalogs/rejected ZIPs/source/resolution/approval receipts and
+  frozen datasets remain, not rewritten.
+- Actual Windows History/Replay PASS: All/LOD/gaps, both products/five TFs,
+  linear/log, zoom/pan/exact OHLCV/quote/trade/taker cursor, UTC-preserving
+  1024-row prepend, causal seek/step/play/pause/rewind, Observed Unknown,
+  acquisition-free reopen and final updated-tail/native/All displays.
+  Final causal read: 256 bars through 07:00 UTC, zero future rows.
+- Latest scoped Release builds `--warnaserror`: zero warnings/errors; format
+  PASS. Infrastructure boundaries **40/40**, Integration History **57/57**,
+  Desktop History/presentation **10/10** PASS. Archive parser/import/resolution
+  **62/62** and public History transport **25/25** passed in their scoped runs.
+  Broader Infrastructure **112/113** previously hit the pre-existing regenerated
+  ZIP timestamp/hash fixture flake; it is not fixed or hidden.
+- MI-03: 50 March-15 candles across four series, exact OHLCV/quote/trade/taker/
+  raw boundaries, zero mismatches. MI-04 smoke: 24 exact candles, 8 imported +
+  16 REST tail, zero loss/duplicates/mismatches and zero-network reopen; 8 real
+  WS connect/reconnect sessions, forming updates only, not a new hourly close.
+- Final first native read 96.2 ms, warm p95 134.1 ms, cold App IPC 626.3 ms,
+  cached viewport 0.194 ms. No OS-cache-cold/chart-paint/all-range-peak claim.
+  Proposed 200/500 ms targets are not approved hard gates; cold IPC exceeds 500 ms.
+- BTC window **12:02:34.217900–12:32:34.217900 UTC**; acquisition completed inside
+  it. Original identity/StartedAt retained; **1078 reserved GET / 34956451 bytes**
+  within 1088 GET / 64 MiB. DB 1064169472 bytes; root before final UI images
+  1074630280 bytes; free at acceptance 1773670400 bytes, above 1 GiB reserve.
+  DB/root caps 1.5/2 GiB unchanged. No perpetual/other-asset acquisition grant.
+  Missing SQLite runtime in the temporary QA helper was rebuilt; final offline
+  verification passed without repeating the successful network refresh.
+- Append-only official REST priority retains both values and old datasets;
+  reviewed-set/decision-time proofs bind new snapshots. No-REST/multiple-REST
+  conflicts stop. Reader schema/owner/path/hash guards remain; global integrity
+  audits stay default and enabled for writer/migration/backup, not each viewport.
+- T009 historical reservations are development by explicit owner amendment;
+  prior evidence remains, independent confirmation needs a new prospective
+  sample/protocol, not promotion. Signal Engine, strategies, existing journals
+  and protected experimental runtime were not changed. Details: architecture §§18–19.
+
+## Market Intelligence — MI-03 REST acceptance / MI-04 authorized, 2026-12-06
+
+- **P15-M08-T004 DONE** after the owner's explicit authorization of the previously
+  declined check. Four public REST GET at 16:55 UTC, only March 15, 2024:
+  Spot and USD-M each 24 × 1h plus 1 × 1d. All 50 candles match exact OHLCV,
+  quote volume, trade count, taker base/quote volumes and raw inclusive/exclusive
+  time boundaries. **Zero mismatches; 8219 payload bytes.**
+- Existing History SQLite was opened read-only/immutable with empty WAL; no
+  journal/cache/candle/receipt was rewritten. New immutable report in the owned
+  pilot root: `rest-comparison-20261206T165545Z.json`, including endpoint,
+  sample range, response hashes, retrieval clocks, field list and per-series
+  counts. Binance's unused twelfth field is not analytical input.
+- **MI-04 is authorized and being implemented; MI-05 is not authorized.**
+  The owner interactively permits current Sol for MI-04 only because the exact
+  Luna/Max executor cannot be selected through the available interface.
+  Permanent model/provider/authentication settings remain unchanged.
+- Only [2024-03-01, 2024-04-01) UTC is granted. Do not start a present-day WS
+  subscription from a historical approval: even a forming preview reveals a
+  new interval. Protected OOS, Signal Engine, strategies and existing runtime
+  journals remain outside the scope. Earlier MI handoffs below are historical.
+
 ## Market Intelligence — MI-03 engineering/pilot passed; formal acceptance blocked, 2026-12-06
 
 - **P15-M08-T004 BLOCKED, not DONE. MI-04+ not started.**
@@ -1453,7 +1555,7 @@ An existing stop request or elapsed deadline prevents network startup.
 - The historical shortlist is Flow ATR Recovery on 15m/30m and Flow Stochastic
   Recovery on 15m. The user also selected the separate Donchian-flow 30m and
   1h profiles as primary research strategies; their profitability is unproven.
-  The existing Flow configuration still enables 15m/30m/1h for both families.
+  At selection time, the Flow configuration still enabled 15m/30m/1h for both families.
   This priority does not authorize orders, delete other strategies, or redeploy
   the removed server service.
 
@@ -1496,7 +1598,6 @@ An existing stop request or elapsed deadline prevents network startup.
   before deployment.
 
 ## Thirty-minute Donchian-flow experiment (2026-11-20)
-## Flow ATR and Flow Stochastic risk scaling (2026-11-20)
 
 - The user requested a separate 30m variant on the same 25 symbols. Its format-7
   `signal-only.donchian-flow-30m.example.json` preserves the hourly formula,
@@ -1515,6 +1616,9 @@ An existing stop request or elapsed deadline prevents network startup.
   for each. The process was deliberately stopped after 180 seconds (exit 124);
   no live closed-bar signal was observed. No Telegram delivery, private API
   call or order was performed. Long-duration operation remains unverified.
+
+## Flow ATR and Flow Stochastic risk scaling (2026-11-20)
+
 - Root format 8 / nested price-level format 2 adds an explicit
   `stopDistanceMultiplier`. The multitimeframe research profile sets it to 2 for
   Flow ATR and Flow Stochastic across all enabled timeframes, and 1 for other
@@ -1615,6 +1719,146 @@ An existing stop request or elapsed deadline prevents network startup.
   The runbook now states this prerequisite. No external Telegram send,
   deployment, private API call or order was performed. Frozen OOS comparisons
   remain blocked by the separately governed research task and suitable data.
+
+## Signal-service SQLite and delivery latency investigation (2026-11-17)
+
+- Sanitized production diagnostics captured SQLite primary/extended code 5
+  (`SQLITE_BUSY`) during both `SqliteSignalJournalStore.Append` and
+  `ReadCurrentState`. An isolated recovery run also reproduced code 5 during
+  `Read`. The provider's default read transaction acquired a writer reservation;
+  a deterministic held-writer regression reproduced the failure at transaction
+  start. Read-only operations now use deferred snapshot transactions. Competing
+  writes through the same store are serialized without changing atomic commits
+  or retry identity. Other processes or separate store instances can still
+  contend; production diagnostics did not identify exact SQLite statements.
+- Full sequential reads of 48 copied streams took 70.1 seconds and allocated
+  9.1 GiB cumulatively under a 30% CPU quota. An indexed idle-work probe took
+  394 ms and 0.2 MiB cumulatively in the same constrained environment; this
+  comparison is not an end-to-end delivery latency measurement. Delivery still
+  fully validates a stream before sending and audits idle streams round-robin.
+  Close logging reads only selected output records, not complete history.
+- New alerts expire no later than one setup candle after the signal candle's
+  close, including pre-existing pending/leased alerts. Other scenario events
+  retain their original policy; acknowledged and ambiguous sends are not reset.
+  The delivery and close logs expose separate timing measurements without
+  credentials or exception contents. The operating policy is documented in
+  `docs/architecture/operations.md`.
+- Isolated recovery instrumentation identified an unrequested cancellation in
+  public REST history backfill, followed by cancellation of the other streams.
+  Unbounded warmup/backfill now retries a timed-out page at most twice, with
+  cancellation-aware delays; explicit cancellation and bounded capture do not
+  retry. The same history cut and page identity are retained. Regression tests
+  cover retry success, exhaustion, cancellation, and the bounded request limit.
+- Targeted Telegram/native-feed integration tests passed 82/82, and the added
+  cancellation test passed separately; signal-journal infrastructure tests
+  passed 13/13. Release builds with warnings as errors, scoped whitespace
+  verification and the documentation validator passed. In a 480-second
+  isolated run on copied state (200% CPU quota, 2 GiB memory cap, fake Telegram),
+  all 48 public streams received, 11 close records and four fake acknowledgments
+  were observed, no SQLite or task failure was logged, and the isolated Telegram
+  database passed `quick_check`.
+- On 2026-11-17 at 18:13 UTC, the new release was deployed to the existing
+  `tradingbot-signal.service`. Before switching, all three live SQLite files
+  were backed up with the SQLite backup API and each copy passed `quick_check`
+  under `/opt/tradingbot/incident-20261117-reliability-cutover/`. The complete
+  previous release remains at `/opt/tradingbot/app-before-reliability-20261117`.
+  At the end of an approximately eight-minute live observation, systemd was
+  active with zero restarts; all 48 streams had received, 18 closed-bar records
+  and two real Telegram acknowledgments were observed. The two messages were
+  five-minute scenario-expiry events, not new alerts; they were created before
+  deployment and spent about 189–192 seconds in the queue including restart
+  recovery. API acknowledgments took 79–339 ms.
+  The observation pipeline returned 141 after its consumer intentionally
+  exited on success (SIGPIPE); the service remained active. No additional
+  Telegram acknowledgment appeared during a subsequent 330-second watch, so
+  steady-state alert latency is unmeasured. At its end, the service was still
+  active with zero restarts. The 2.5 GiB cgroup limit was reached and
+  `memory.events` reported 1,398 `max` events, but no OOM or OOM kill;
+  approximately 1.42 GiB was anonymous memory and 0.92 GiB file cache. Memory
+  pressure and long-duration stability require continued observation.
+
+## Signal-service recovery correction (2026-11-16)
+
+- The user authorized the current model to investigate this incident. An
+  isolated copy reproduced `The signal journal input does not advance the
+  causal cursor` when recovering a partially processed candle: an earlier
+  candidate had already advanced the projection availability beyond the
+  original receipt. Diagnostic projections now retain the later journal cursor
+  while the native input receipt retains its original timestamp. No missing
+  multi-lane evidence is promoted into a retrospective signal.
+- A deterministic integration regression reproduced the failure before the
+  correction; afterward 68/68 affected native-feed/Telegram tests passed,
+  Release build and scoped whitespace validation passed. A 120-second isolated
+  run on copied incident journals recovered all 48 streams without the exception.
+- The corrected App assembly was deployed on the existing journals. Initial
+  observation: service active, zero restarts, all 48 streams receiving, one
+  Telegram API acknowledgment; the prior App assembly and incident backups
+  remain available. Systemd memory cap was raised to 2.5 GiB and the .NET
+  managed heap capped at 1.5 GiB as an operational mitigation, not proof that
+  growth is resolved. At 150 seconds cgroup memory peaked at about 1.65 GiB.
+  Earlier SQLite exception root cause and long-duration stability remain unknown;
+  the bounded 2 GiB state volume also requires capacity monitoring.
+
+## Public signal service incident (2026-11-16)
+
+- `tradingbot-signal.service` stopped at 15:34 UTC after repeated restart
+  failures. Earlier failures included SQLite exceptions, an `OutOfMemoryException`
+  and an OOM kill at the 1.5 GiB limit; subsequent starts stopped with a redacted
+  `InvalidOperationException`. The recovery exception was diagnosed and corrected
+  above; the underlying SQLite exception remains unexplained.
+- All three production SQLite databases passed read-only `quick_check`.
+  Consistent SQLite backups and the configuration were saved under
+  `/opt/tradingbot/incident-20261116-1530/`; original state and Telegram
+  receipts were not replaced during the initial investigation.
+  Binance and Telegram were reachable, and other existing services remained
+  active. Missing candles during downtime must not become retrospective alerts.
+
+## Russian Telegram signal cards (2026-11-16)
+
+- The user authorized the current model to localize the existing public-only
+  Telegram output. All eight setup families, directions, scenario and
+  assessment states, research warnings, levels and market context use Russian
+  labels. Stable IDs, numeric values, causal processing and delivery semantics
+  remain unchanged; unrecognized data-quality reasons retain their code.
+- Targeted Telegram and native-feed integration tests passed 67/67; Release
+  build with warnings as errors and scoped whitespace validation passed.
+  The updated App assembly was deployed to `lucky`, with its prior assembly
+  preserved as `TradingBot.App.dll.before-russian`. The same signal and
+  Telegram delivery journals remain in use; the restarted service was active
+  with no restart or error during the initial observation.
+- After the Russian assembly was deployed, Telegram returned `Acknowledged`
+  for a committed signal on the first attempt. The API receipt confirms
+  acceptance, not that the user read the message.
+
+## Public signal service on lucky (2026-11-16)
+
+- The user authorized deployment of the public-only multi-timeframe scanner on
+  the existing `lucky` server. `tradingbot-signal.service` is enabled for
+  startup and runs the v6 profile without order execution. Its current separate
+  session enables Telegram for newly generated signals. The release uses .NET
+  runtime 10.0.15, verified against Microsoft's published SHA-512.
+- State is isolated on a 2 GiB ext4 image mounted at
+  `/var/lib/tradingbot-signal`; the service runs as a dedicated non-login user
+  with a 1.5 GiB memory limit. The mount and service are systemd-managed.
+  Preserve the image and both journals together. A full image can stop signal
+  processing; capacity and service health require monitoring.
+- Initial observation recorded public stream updates and Lane B/C sources,
+  including open-interest pairs and trade windows. Existing short-bot services
+  remained active. The deployment has not established long-duration stability
+  or statistical validity. Telegram's private destination was checked using
+  `getChat`, credentials are supplied via systemd encrypted credentials, and
+  delivery uses a fresh journal under `telegram-session/`. The earlier journal
+  and its unsent outbox remain preserved and are not replayed into the new
+  session. A subsequent real signal delivery was `Acknowledged` by the
+  Telegram API on its first attempt; acknowledgment does not prove reading.
+- At the 11:40 UTC five-minute close, the server accepted actual closed inputs
+  and logged research signals for SUIUSDT Short, BNBUSDT Short, LINKUSDT Long,
+  and AVAXUSDT Short. Processing was observed around 11:41 UTC, not at the
+  candle boundary. Some other candidates remained unknown or had no setup.
+  Memory use was approximately 756 MiB at that observation; the original
+  1 GiB cap was subsequently raised to 1.5 GiB. Memory use and delayed
+  processing need continued monitoring.
+  These signals were not sent to Telegram and are not profitability evidence.
 
 # Current checkpoint
 

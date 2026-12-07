@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" x:Class="TradingBot.Desktop.HistoryView">
+  <Grid RowDefinitions="76,48,*,92,34" ColumnDefinitions="*,276">
+    <Border Grid.ColumnSpan="2" Background="#171C23" Padding="18,12" BorderBrush="#303945" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="240,*,320" ColumnSpacing="16">
+        <StackPanel><TextBlock Text="ИСТОРИЯ РЫНКА" FontSize="19" FontWeight="Bold" LetterSpacing="1" />
+          <TextBlock Text="OFFLINE · IMMUTABLE · READ ONLY" Classes="caption" /></StackPanel>
+        <StackPanel Grid.Column="1"><TextBlock Text="{Binding Heading}" Classes="heading" />
+          <TextBlock Text="{Binding ClockText}" Foreground="#D3AA68" Margin="0,5,0,0" /></StackPanel>
+        <TextBlock Grid.Column="2" Text="Раздел основного Desktop&#10;Просмотр не запускает сбор данных" Classes="muted" TextAlignment="Right" />
+      </Grid>
+    </Border>
+    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="12,6">
+      <ComboBox Name="InstrumentPicker" MinWidth="120" ToolTip.Tip="Инструмент из выбранных локальных каталогов" />
+      <ComboBox Name="ProductPicker" MinWidth="164" ToolTip.Tip="Рынки никогда не склеиваются" />
+      <ComboBox Name="IntervalPicker" MinWidth="76" ToolTip.Tip="Запрошенный таймфрейм; LOD указан в заголовке" />
+      <ComboBox Name="ModePicker" MinWidth="198" ToolTip.Tip="Modeled не доказывает историческую latency; Observed использует фактическое время receipt" />
+      <ComboBox Name="RangePicker" MinWidth="80" />
+      <Button Content="Диапазон / LOD" Click="ApplyRange" IsEnabled="{Binding Ready}" />
+      <Button Content="Последние" Click="Latest" IsEnabled="{Binding Ready}" />
+      <Button Content="Старше" Click="Older" IsEnabled="{Binding Ready}" />
+      <CheckBox Name="LogScale" Content="Log" IsChecked="False" />
+    </StackPanel>
+    <charts:HistoryChartControl Name="HistoryChart" Grid.Row="2" />
+    <Border Grid.Row="2" Grid.Column="1" Classes="panel" Padding="14">
+      <ScrollViewer>
+      <StackPanel Spacing="16">
+        <TextBlock Text="ИСТОЧНИК / COVERAGE" Classes="heading" />
+        <TextBlock Text="{Binding CoverageText}" TextWrapping="Wrap" LineHeight="22" />
+        <TextBlock Text="DATASET / QUALITY" Classes="caption" />
+        <TextBlock Text="{Binding DatasetText}" TextWrapping="Wrap" Foreground="#D3AA68" />
+        <TextBlock Text="ПРОБЕЛЫ / UNAVAILABLE · UTC" Classes="caption" />
+        <TextBlock Text="{Binding GapText}" TextWrapping="Wrap" Foreground="#DC9C82" FontSize="11" />
+        <TextBlock Text="Полная доступная история ≠ отсутствие пробелов. Красные интервалы — отсутствие валидной native свечи. Неполные derived-периоды остаются Unknown." TextWrapping="Wrap" Classes="muted" />
+        <TextBlock Text="Будущие свечи не передаются графику. Нет прогнозов, сигнальных overlays или исторически неподтверждённых pivots." TextWrapping="Wrap" Classes="muted" />
+        <TextBlock Text="Масштаб: колесо. Pan: перетаскивание. У левого края подгружается старая страница с сохранением UTC-якоря." TextWrapping="Wrap" Classes="caption" />
+      </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <Border Grid.Row="3" Grid.ColumnSpan="2" Background="#171C23" Padding="12,8" BorderBrush="#303945" BorderThickness="0,1,0,0">
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="BAR REPLAY · CUT UTC" VerticalAlignment="Center" />
+          <TextBox Name="SeekTime" Width="166" PlaceholderText="yyyy-MM-dd HH:mm" ToolTip.Tip="End-exclusive causal cut UTC" />
+          <Button Content="Seek" Click="Seek" />
+          <Button Content="◀ Шаг" Click="Rewind" IsEnabled="{Binding Ready}" />
+          <Button Content="Шаг ▶" Click="Step" IsEnabled="{Binding Ready}" />
+          <Button Content="Play" Click="Play" />
+          <Button Content="Pause" Click="Pause" />
+          <ComboBox Name="SpeedPicker" MinWidth="110" />
+        </StackPanel>
+        <TextBlock Name="CursorText" Text="Наведите курсор: точные OHLCV / дополнительные поля / revision" FontFamily="Consolas" FontSize="11" />
+      </StackPanel>
+    </Border>
+    <Border Grid.Row="4" Grid.ColumnSpan="2" Padding="12,6"><TextBlock Text="{Binding Status}" Classes="caption" /></Border>
+  </Grid>
+</UserControl>

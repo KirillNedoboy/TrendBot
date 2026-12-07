@@ -71,7 +71,6 @@ public sealed class TerminalChartControl : UserControl, IDisposable
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         _plot.AddHandler(PointerReleasedEvent, (_, _) =>
             Dispatcher.UIThread.Post(() => RequestOlderIfNeeded(_navigationStartLeft)), RoutingStrategies.Bubble, handledEventsToo: true);
-        DetachedFromVisualTree += (_, _) => Dispose();
     }
 
     public event Action<string>? CursorChanged;

@@ -108,6 +108,7 @@ public sealed class HistoryFailureTests
     [InlineData("version")]
     [InlineData("foreign")]
     [InlineData("owner")]
+    [InlineData("schema")]
     public void ForeignUnsupportedAndWrongOwnerDatabasesAreNotMigrated(string kind)
     {
         using HistoryStoreFixture fixture = new();
@@ -118,10 +119,13 @@ public sealed class HistoryFailureTests
             {
                 "version" => "PRAGMA user_version=999",
                 "foreign" => "PRAGMA application_id=0; PRAGMA user_version=0; CREATE TABLE foreign_data(value TEXT)",
+                "schema" => "CREATE TABLE foreign_data(value TEXT)",
                 _ => "UPDATE history_meta SET owner='not-this-root'"
             });
         byte[] before = SHA256.HashData(File.ReadAllBytes(database));
         Assert.Throws<InvalidDataException>(() => SqliteHistoryStore.OpenWriter(fixture.Options, Policy));
+        Assert.Throws<InvalidDataException>(() => SqliteHistoryStore.OpenReader(fixture.Options, Policy));
+        Assert.Throws<InvalidDataException>(() => SqliteHistoryStore.OpenReader(fixture.Options, Policy, verifyIntegrity: false));
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(database)));
     }
 
@@ -137,8 +141,11 @@ public sealed class HistoryFailureTests
             Execute(raw, "UPDATE history_revisions SET body=replace(body,'105','106')");
             Assert.Throws<InvalidDataException>(() => writer.ReadPage(Series, Window, 1, cancellationToken: TestContext.Current.CancellationToken));
         }
+        using (SqliteHistoryStore viewport = SqliteHistoryStore.OpenReader(fixture.Options, Policy, verifyIntegrity: false))
+            Assert.Throws<InvalidDataException>(() => viewport.ReadPage(Series, Window, 1, cancellationToken: TestContext.Current.CancellationToken));
         File.WriteAllBytes(database, new byte[4096]);
         SqliteException error = Assert.Throws<SqliteException>(() => SqliteHistoryStore.OpenWriter(fixture.Options, Policy));
         Assert.Equal(26, error.SqliteErrorCode);
+        Assert.Equal(26, Assert.Throws<SqliteException>(() => SqliteHistoryStore.OpenReader(fixture.Options, Policy, verifyIntegrity: false)).SqliteErrorCode);
     }
 }
