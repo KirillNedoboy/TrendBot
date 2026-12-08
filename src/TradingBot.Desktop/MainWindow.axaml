@@ -1,11 +1,14 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" x:Class="TradingBot.Desktop.MainWindow"
+        xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" xmlns:desktop="clr-namespace:TradingBot.Desktop" x:Class="TradingBot.Desktop.MainWindow"
         Title="TrendBot Desktop — EXPERIMENTAL" Width="1740" Height="1000" MinWidth="1320" MinHeight="840"
         WindowStartupLocation="CenterScreen">
-  <TabControl Name="WorkspaceTabs">
-    <TabItem Header="Сигналы">
-  <Grid RowDefinitions="86,42,*,280,28" ColumnDefinitions="172,*,320">
-    <Border Grid.Row="0" Grid.ColumnSpan="3" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
+  <Grid RowDefinitions="Auto,*">
+    <TabStrip Name="WorkspaceTabs" SelectedIndex="0">
+      <TabStripItem Content="Сигналы" />
+      <TabStripItem Content="История / Bar Replay" />
+    </TabStrip>
+  <Grid Name="SignalWorkspace" Grid.Row="1" RowDefinitions="86,Auto,*,180" ColumnDefinitions="172,*">
+    <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
       <Grid ColumnDefinitions="205,275,*,220" ColumnSpacing="16">
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="TRENDBOT" FontSize="20" FontWeight="Bold" LetterSpacing="2" />
@@ -27,36 +30,112 @@
         </StackPanel>
       </Grid>
     </Border>
-
-    <Border Grid.Row="1" Grid.Column="0" Background="#161B22" Padding="14,12,8,8"><TextBlock Text="ИНСТРУМЕНТЫ" Classes="caption" /></Border>
-    <Border Grid.Row="1" Grid.Column="1" Background="#161B22" Padding="12,4">
-      <Grid ColumnDefinitions="*,90,90,90,94" ColumnSpacing="8">
-        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-          <TextBlock Text="{Binding ChartTitle}" FontSize="14" FontWeight="SemiBold" />
-          <StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="{Binding LatestPrice}" Foreground="#C8D1DD" FontFamily="Consolas" FontSize="15" />
-              <TextBlock Text="{Binding PriceStateText}" Classes="caption" Foreground="#D3AA68" />
+    <Border Grid.Row="1" Grid.Column="0" Background="#161B22" Padding="14,8"><TextBlock Text="ИНСТРУМЕНТЫ" Classes="caption" /></Border>
+    <Expander Grid.Row="1" Grid.Column="1" Header="Настройки графика и диагностика" IsExpanded="False" VerticalAlignment="Top">
+      <ScrollViewer MaxHeight="650" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="12,8" Spacing="10">
+          <Grid ColumnDefinitions="*,90,90,90,94" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+              <TextBlock Text="{Binding ChartTitle}" FontSize="14" FontWeight="SemiBold" />
+              <StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding LatestPrice}" Foreground="#C8D1DD" FontFamily="Consolas" FontSize="15" />
+                  <TextBlock Text="{Binding PriceStateText}" Classes="caption" Foreground="#D3AA68" />
+                </StackPanel>
+                <TextBlock Text="{Binding ClosedPriceText}" Classes="caption" FontSize="10" />
+              </StackPanel>
             </StackPanel>
-            <TextBlock Text="{Binding ClosedPriceText}" Classes="caption" FontSize="10" />
+            <ComboBox Name="TimeframePicker" Grid.Column="1" ItemsSource="{Binding Timeframes}" SelectedItem="{Binding SelectedTimeframe, Mode=TwoWay}" MinHeight="30" />
+            <Button Grid.Column="2" Content="Обзор" Command="{Binding FitCommand}" ToolTip.Tip="Показать весь сохранённый диапазон" />
+            <Button Grid.Column="3" Content="Обновить" Command="{Binding RefreshCommand}" />
+            <CheckBox Grid.Column="4" Content="Следить" IsChecked="{Binding FollowLatest, Mode=TwoWay}" ToolTip.Tip="Следовать новым закрытым свечам. Масштабирование мышью отключает слежение." />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Layers}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="{Binding Role}" Margin="0,0,12,0" /></DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border IsVisible="{Binding HasAnalyticalWarning}" Background="#38272A" Padding="10,6">
+            <TextBlock Text="{Binding AnalyticalWarning}" Foreground="#F0B6B8" TextWrapping="Wrap" FontSize="11" />
+          </Border>
+          <Border IsVisible="{Binding HasError}" Background="#38272A" Padding="10,6">
+            <TextBlock Text="{Binding Error}" Foreground="#F0B6B8" TextWrapping="Wrap" />
+          </Border>
+          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+            <Button Content="Старше" Command="{Binding LoadOlderCommand}" ToolTip.Tip="Подгрузить предыдущую страницу истории. Позиция графика сохраняется." />
+            <Button Grid.Column="1" Content="К рынку" Command="{Binding LatestHistoryCommand}" />
+            <TextBlock Grid.Column="2" Text="{Binding HistoryText}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HistoryText}" />
+          </Grid>
+          <TabStrip Name="SignalChartTabs" SelectedIndex="0">
+            <TabStripItem Content="KLineChart Pro" />
+            <TabStripItem Content="Сравнение · прежний renderer" />
+          </TabStrip>
+          <TextBlock Text="{Binding CursorText}" FontFamily="Consolas" FontSize="11" Foreground="#B2BECC" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+            <TextBlock Text="{Binding SnapshotText}" Classes="caption" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding RowCounts}" Classes="caption" />
+          </Grid>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding ModeNote}" TextWrapping="Wrap" FontSize="12" Foreground="#D3AA68" />
+            <TextBlock Text="EXPERIMENTAL · EDGE NOT CONFIRMED" Foreground="#DC9C82" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="Закрытие окна не останавливает runtime и не запускает его." Classes="caption" TextWrapping="Wrap" />
+            <TextBlock Text="Нет ордеров. Нет Demo. Telegram и приватные биржевые credentials не требуются." Classes="caption" TextWrapping="Wrap" />
           </StackPanel>
+          <Expander Header="Signal Engine · сохранённые факты" IsExpanded="False">
+            <ScrollViewer MaxHeight="560" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="14,10" Spacing="13">
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                  <TextBlock Text="СТРУКТУРА" Classes="caption" /><TextBlock Grid.Column="1" Text="HTF" Classes="caption" />
+                  <TextBlock Grid.Row="1" Text="{Binding StructureText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HtfText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </Grid>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="РЕЖИМ · ДИАГНОСТИКА" Classes="caption" />
+                  <TextBlock Text="{Binding RegimeText}" Foreground="#D3AA68" />
+                  <TextBlock Text="{Binding RegimeReason}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+                <Expander Header="Сохранённые уровни">
+                  <TextBlock Text="{Binding LevelsText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+                </Expander>
+                <Border Height="1" Background="#303945" />
+                <StackPanel Spacing="4">
+                  <TextBlock Text="УСЛОВИЯ СТРАТЕГИЙ" Classes="heading" />
+                  <TextBlock Text="{Binding AdmissionText}" Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Attempts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="#11171E" BorderBrush="#303945" BorderThickness="1" Padding="10" Margin="0,0,0,8" CornerRadius="3">
+                        <StackPanel Spacing="5">
+                          <TextBlock Text="{Binding Family}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="{Binding Direction}" /><TextBlock Text="{Binding Status}" Foreground="#D3AA68" /></StackPanel>
+                          <ItemsControl ItemsSource="{Binding Stages}">
+                            <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,3" Spacing="2">
+                              <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Stage}" FontSize="11" /><TextBlock Text="{Binding State}" FontSize="11" Foreground="#9BA8B8" /></StackPanel>
+                              <TextBlock Text="{Binding Reasons}" FontSize="10" Foreground="#96A3B4" TextWrapping="Wrap" />
+                            </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Spacing="5">
+                  <TextBlock Text="BOBER · ОРИГИНАЛЬНЫЙ JOURNAL" Classes="caption" />
+                  <TextBlock Text="{Binding FeatureText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+                  <TextBlock Text="KEMAD, MTR, ATR/MTR — только диагностика. OBV+DI и Pivot ST — альтернативные выходы, не дополнительные фильтры входа." Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="Справа — сохранённые решения runtime. История графика вычислена общим Core отдельно и не создаёт сигналов. LIVE-свеча не участвует в закрытых индикаторах." Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
+                <Expander Header="CVD / Lane B/C · контекст">
+                  <TextBox Text="{Binding AuxiliaryContext}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="10" MinHeight="80" MaxHeight="250" />
+                </Expander>
+              </StackPanel>
+            </ScrollViewer>
+          </Expander>
         </StackPanel>
-        <ComboBox Name="TimeframePicker" Grid.Column="1" ItemsSource="{Binding Timeframes}" SelectedItem="{Binding SelectedTimeframe, Mode=TwoWay}" MinHeight="30" />
-        <Button Grid.Column="2" Content="Обзор" Command="{Binding FitCommand}" ToolTip.Tip="Показать весь сохранённый диапазон" />
-        <Button Grid.Column="3" Content="Обновить" Command="{Binding RefreshCommand}" />
-        <CheckBox Grid.Column="4" Content="Следить" IsChecked="{Binding FollowLatest, Mode=TwoWay}" ToolTip.Tip="Следовать новым закрытым свечам. Масштабирование мышью отключает слежение." />
-      </Grid>
-    </Border>
-    <Border Grid.Row="1" Grid.Column="2" Background="#161B22" Padding="14,12,8,8"><TextBlock Text="ФАКТЫ / JOURNAL" Classes="caption" /></Border>
-
+      </ScrollViewer>
+    </Expander>
     <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" Padding="6,6,6,12">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="8,16,6,0" Spacing="12">
-          <TextBlock Text="{Binding ModeNote}" TextWrapping="Wrap" FontSize="12" Foreground="#D3AA68" />
-          <TextBlock Text="EXPERIMENTAL&#10;EDGE NOT CONFIRMED" Foreground="#DC9C82" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBlock Text="Закрытие окна не останавливает runtime и не запускает его." Classes="caption" TextWrapping="Wrap" />
-          <TextBlock Text="Нет ордеров. Нет Demo. Telegram и приватные биржевые credentials не требуются." Classes="caption" TextWrapping="Wrap" />
-        </StackPanel>
         <ListBox Name="InstrumentList" ItemsSource="{Binding Instruments}" SelectedItem="{Binding SelectedInstrument, Mode=TwoWay}" Background="Transparent" BorderThickness="0">
           <ListBox.ItemTemplate>
             <DataTemplate>
@@ -70,84 +149,18 @@
         </ListBox>
       </DockPanel>
     </Border>
-
     <Border Grid.Row="2" Grid.Column="1" Background="#10161D" BorderBrush="#2A323D" BorderThickness="0,0,1,1">
-      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,25">
-        <ItemsControl ItemsSource="{Binding Layers}" Margin="10,3">
-          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="{Binding Role}" Margin="0,0,12,0" /></DataTemplate></ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <Border Grid.Row="1" IsVisible="{Binding HasAnalyticalWarning}" Background="#38272A" Padding="10,6">
-          <TextBlock Text="{Binding AnalyticalWarning}" Foreground="#F0B6B8" TextWrapping="Wrap" FontSize="11" />
-        </Border>
-        <Border Grid.Row="2" IsVisible="{Binding HasError}" Background="#38272A" Padding="10,6">
-          <TextBlock Text="{Binding Error}" Foreground="#F0B6B8" TextWrapping="Wrap" />
-        </Border>
-        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="10,3">
-          <Button Content="Старше" Command="{Binding LoadOlderCommand}" ToolTip.Tip="Подгрузить предыдущую страницу истории. Позиция графика сохраняется." />
-          <Button Grid.Column="1" Content="К рынку" Command="{Binding LatestHistoryCommand}" />
-          <TextBlock Grid.Column="2" Text="{Binding HistoryText}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HistoryText}" />
-        </Grid>
-        <charts:TerminalChartControl Name="MarketChart" Grid.Row="4" Frame="{Binding ChartFrame}" Layers="{Binding Layers}"
-            FocusedSignalId="{Binding FocusedSignalId}" Revision="{Binding ChartRevision}" FitRevision="{Binding FitRevision}"
+      <Grid>
+        <desktop:SignalChartView Name="SignalProChart" />
+        <charts:TerminalChartControl Name="MarketChart" IsVisible="False"
+            Frame="{Binding ChartFrame}" Layers="{Binding Layers}" FocusedSignalId="{Binding FocusedSignalId}"
+            Revision="{Binding ChartRevision}" FitRevision="{Binding FitRevision}"
             LiveView="{Binding LiveView}" FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
-        <TextBlock Grid.Row="5" Text="{Binding CursorText}" FontFamily="Consolas" FontSize="11" Margin="10,3" Foreground="#B2BECC" TextTrimming="CharacterEllipsis" />
       </Grid>
     </Border>
 
-    <Border Grid.Row="2" Grid.Column="2" Background="#161B22" BorderBrush="#2A323D" BorderThickness="0,0,0,1">
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="14,10" Spacing="13">
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
-            <TextBlock Text="СТРУКТУРА" Classes="caption" /><TextBlock Grid.Column="1" Text="HTF" Classes="caption" />
-            <TextBlock Grid.Row="1" Text="{Binding StructureText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HtfText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-          </Grid>
-          <StackPanel Spacing="4">
-            <TextBlock Text="РЕЖИМ · ДИАГНОСТИКА" Classes="caption" />
-            <TextBlock Text="{Binding RegimeText}" Foreground="#D3AA68" />
-            <TextBlock Text="{Binding RegimeReason}" Classes="caption" TextWrapping="Wrap" />
-          </StackPanel>
-          <Expander Header="Сохранённые уровни">
-            <TextBlock Text="{Binding LevelsText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
-          </Expander>
-          <Border Height="1" Background="#303945" />
-          <StackPanel Spacing="4">
-            <TextBlock Text="УСЛОВИЯ СТРАТЕГИЙ" Classes="heading" />
-            <TextBlock Text="{Binding AdmissionText}" Classes="caption" TextWrapping="Wrap" />
-          </StackPanel>
-          <ItemsControl ItemsSource="{Binding Attempts}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Background="#11171E" BorderBrush="#303945" BorderThickness="1" Padding="10" Margin="0,0,0,8" CornerRadius="3">
-                  <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding Family}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="10"><TextBlock Text="{Binding Direction}" /><TextBlock Text="{Binding Status}" Foreground="#D3AA68" /></StackPanel>
-                    <ItemsControl ItemsSource="{Binding Stages}">
-                      <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,3" Spacing="2">
-                        <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Stage}" FontSize="11" /><TextBlock Text="{Binding State}" FontSize="11" Foreground="#9BA8B8" /></StackPanel>
-                        <TextBlock Text="{Binding Reasons}" FontSize="10" Foreground="#96A3B4" TextWrapping="Wrap" />
-                      </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <StackPanel Spacing="5">
-            <TextBlock Text="BOBER · ОРИГИНАЛЬНЫЙ JOURNAL" Classes="caption" />
-            <TextBlock Text="{Binding FeatureText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
-            <TextBlock Text="KEMAD, MTR, ATR/MTR — только диагностика. OBV+DI и Pivot ST — альтернативные выходы, не дополнительные фильтры входа." Classes="caption" TextWrapping="Wrap" />
-            <TextBlock Text="Справа — сохранённые решения runtime. История графика вычислена общим Core отдельно и не создаёт сигналов. LIVE-свеча не участвует в закрытых индикаторах." Classes="caption" TextWrapping="Wrap" />
-          </StackPanel>
-          <Expander Header="CVD / Lane B/C · контекст">
-            <TextBox Text="{Binding AuxiliaryContext}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="10" MinHeight="80" MaxHeight="250" />
-          </Expander>
-        </StackPanel>
-      </ScrollViewer>
-    </Border>
 
-    <TabControl Name="JournalTabs" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Background="#13181F">
+    <TabControl Name="JournalTabs" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="1" Background="#13181F">
       <TabItem Header="Все сигналы">
         <Grid RowDefinitions="28,34,*">
           <Grid ColumnDefinitions="*,Auto" Margin="12,2">
@@ -238,16 +251,8 @@
         </DataGrid>
       </TabItem>
     </TabControl>
-    <Border Grid.Row="4" Grid.ColumnSpan="3" Background="#171C23" Padding="12,5">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-        <TextBlock Text="{Binding SnapshotText}" Classes="caption" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="1" Text="{Binding RowCounts}" Classes="caption" />
-      </Grid>
-    </Border>
   </Grid>
-    </TabItem>
-    <TabItem Header="История / Bar Replay">
-      <Grid RowDefinitions="Auto,Auto,*">
+      <Grid Name="HistoryWorkspace" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*">
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="14,8">
           <Button Name="OpenHistoryCatalogButton" Content="Открыть каталог…" Click="OpenHistoryCatalog" />
           <TextBlock Name="HistoryCatalogStatus" Text="Локальный каталог истории · просмотр не запускает сбор данных" VerticalAlignment="Center" Classes="caption" />
@@ -260,6 +265,5 @@
                      TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
         </ContentControl>
       </Grid>
-    </TabItem>
-  </TabControl>
+  </Grid>
 </Window>

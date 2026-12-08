@@ -36,3 +36,10 @@ files identify the exact transitive dependency versions.
 
 Existing Bober research source remains MPL-2.0 in TradingBot.Core; Desktop
 reads its persisted outputs and does not contain a second implementation.
+
+The local History prototype uses Avalonia.Controls.WebView 12.1.2 (MIT) and
+the installed Microsoft Edge WebView2 system runtime, not a closed chart SDK.
+KLineChart Pro 0.1.1 and KLineChart 9.8.12 are Apache-2.0; local licenses,
+upstream attribution, bundled MIT notices, pinned archive hashes and the exact
+integration changes are in www/vendor/. No CDN or default Polygon feed is used.
+The existing Signal workspace keeps ScottPlot; new History UI work uses Pro.

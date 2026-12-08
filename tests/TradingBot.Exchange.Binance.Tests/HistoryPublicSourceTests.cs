@@ -202,6 +202,66 @@ public sealed class HistoryPublicSourceTests
         Assert.Equal(1, handler.Requests);
     }
 
+    [Theory]
+    [InlineData(HistoryMarketProduct.Spot, "1h")]
+    [InlineData(HistoryMarketProduct.Spot, "4h")]
+    [InlineData(HistoryMarketProduct.Spot, "1d")]
+    [InlineData(HistoryMarketProduct.Spot, "1w")]
+    [InlineData(HistoryMarketProduct.Spot, "1M")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "1h")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "4h")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "1d")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "1w")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "1M")]
+    public async Task DisplaySupportsAllChartTimeframesWithoutWideningCanonicalAcquisition(HistoryMarketProduct product, string interval)
+    {
+        BarInterval timeframe = new(interval);
+        MarketSeriesKey series = new("BINANCE", product, "BTCUSDT", timeframe,
+            interval is "1h" or "1d" ? HistorySeriesKind.Native : HistorySeriesKind.Derived, BarInterval.CalendarVersion);
+        DateTimeOffset open = timeframe.Floor(Origin), end = timeframe.EndExclusive(open), now = end.AddSeconds(1);
+        HistoryTimeRange range = new(open, end);
+        Handler handler = new(() => new(HttpStatusCode.OK) { Content = new StringContent("[" + Row(range) + "]") });
+        Socket socket = new([new(WebSocketMessageType.Text, Encoding.UTF8.GetBytes(Ws(end, false, interval, now)), true)]);
+        using BinanceHistoryPublicSource source = new(Policy(series, new(open, timeframe.EndExclusive(end))), Options, handler,
+            new DelegateBinanceWebSocketTransportFactory(() => socket), new Clock(now));
+        HistoryDisplayPage page = await source.GetDisplayClosedAsync(series, range, TestContext.Current.CancellationToken);
+        HistoryDisplayBar closed = Assert.Single(page.Bars);
+        Assert.Equal(range.EndExclusiveUtc, closed.EndExclusiveUtc); Assert.Null(closed.ExchangeAt);
+        Assert.Equal(100.00000001m, closed.Values.Open); Assert.Equal(212.34567890123456m, closed.Values.QuoteVolume);
+        Assert.Equal(64, closed.PayloadHash.Length);
+        using IHistoryDisplaySession session = await source.ConnectDisplayAsync(series, TestContext.Current.CancellationToken);
+        HistoryDisplayBar forming = (await session.ReceiveAsync(TestContext.Current.CancellationToken))!;
+        Assert.False(forming.IsClosed); Assert.Equal(series, forming.Series);
+        Assert.Equal(end, forming.OpenUtc); Assert.Equal(timeframe.EndExclusive(end), forming.EndExclusiveUtc);
+        Assert.Equal(now, forming.ExchangeAt); Assert.Equal(105.25m, forming.Values.Close);
+        Assert.EndsWith("@kline_" + interval, socket.Uri!.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal(product == HistoryMarketProduct.Spot ? "stream.binance.com" : "fstream.binance.com", socket.Uri.Host);
+        if (series.SeriesKind == HistorySeriesKind.Derived)
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => source.GetClosedAsync(series, range, TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<ArgumentException>(() => source.ConnectAsync(series, TestContext.Current.CancellationToken));
+            Assert.Single(handler.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData(451, false)]
+    [InlineData(403, false)]
+    [InlineData(429, true)]
+    [InlineData(503, true)]
+    public async Task DisplayHandshakePreservesRefusalAndRetryAfterWithoutTryingAnotherEndpoint(int status, bool transient)
+    {
+        MarketSeriesKey series = Market();
+        Socket socket = new([]) { FailureStatus = status, FailureRetryAfter = "120" };
+        DateTimeOffset now = Origin.AddMinutes(1);
+        using BinanceHistoryPublicSource source = new(Policy(series, new(Origin, Origin.AddHours(1))), Options,
+            new Handler(() => throw new InvalidOperationException()), new DelegateBinanceWebSocketTransportFactory(() => socket), new Clock(now));
+        HistorySourceException failure = await Assert.ThrowsAsync<HistorySourceException>(() => source.ConnectDisplayAsync(series, TestContext.Current.CancellationToken));
+        Assert.Equal(status, failure.HttpStatus); Assert.Equal(transient, failure.Transient);
+        Assert.Equal(now.AddSeconds(120), failure.RetryAt); Assert.True(socket.Disposed);
+        Assert.Equal("stream.binance.com", socket.Uri!.Host);
+    }
+
     private sealed class HangingHandler : HttpMessageHandler
     {
         internal int Requests { get; private set; }
@@ -221,15 +281,28 @@ public sealed class HistoryPublicSourceTests
         range.StartUtc.ToUnixTimeMilliseconds(), "100.00000001", "120", "90", "105.25", "2.12345678",
         range.EndExclusiveUtc.ToUnixTimeMilliseconds() - 1, "212.34567890123456", 7, "1.12345678", "110.12345678", "0"
     });
-    private static string Ws(DateTimeOffset open, bool closed) => JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
+    private static string Ws(DateTimeOffset open, bool closed, string interval = "1h", DateTimeOffset? exchange = null) => JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
     {
-        ["e"] = "kline", ["E"] = Origin.AddHours(1).ToUnixTimeMilliseconds(), ["s"] = "BTCUSDT",
+        ["e"] = "kline",
+        ["E"] = (exchange ?? Origin.AddHours(1)).ToUnixTimeMilliseconds(),
+        ["s"] = "BTCUSDT",
         ["k"] = new Dictionary<string, object>(StringComparer.Ordinal)
         {
-            ["t"] = open.ToUnixTimeMilliseconds(), ["T"] = open.AddHours(1).ToUnixTimeMilliseconds() - 1,
-            ["s"] = "BTCUSDT", ["i"] = "1h", ["o"] = "100", ["h"] = "120", ["l"] = "90",
-            ["c"] = "105.25", ["v"] = "2", ["q"] = "210", ["n"] = 7, ["V"] = "1",
-            ["Q"] = "105", ["B"] = "0", ["x"] = closed
+            ["t"] = open.ToUnixTimeMilliseconds(),
+            ["T"] = new BarInterval(interval).EndExclusive(open).ToUnixTimeMilliseconds() - 1,
+            ["s"] = "BTCUSDT",
+            ["i"] = interval,
+            ["o"] = "100",
+            ["h"] = "120",
+            ["l"] = "90",
+            ["c"] = "105.25",
+            ["v"] = "2",
+            ["q"] = "210",
+            ["n"] = 7,
+            ["V"] = "1",
+            ["Q"] = "105",
+            ["B"] = "0",
+            ["x"] = closed
         }
     });
     private sealed class Clock(DateTimeOffset now) : TimeProvider
@@ -245,16 +318,26 @@ public sealed class HistoryPublicSourceTests
             Requests.Add(request.RequestUri!); return Task.FromResult(response());
         }
     }
-    private sealed class Socket(IEnumerable<BinanceWebSocketReceiveResult> frames) : IBinanceWebSocketTransport
+    private sealed class Socket(IEnumerable<BinanceWebSocketReceiveResult> frames) : IBinanceWebSocketTransport, IBinanceWebSocketHandshakeStatus
     {
         private readonly Queue<BinanceWebSocketReceiveResult> queue = new(frames);
         internal Uri? Uri { get; private set; }
+        internal int? FailureStatus { get; init; }
+        internal string? FailureRetryAfter { get; init; }
+        internal bool Disposed { get; private set; }
+        public int? HttpStatus => FailureStatus;
+        public string? RetryAfter => FailureRetryAfter;
         public WebSocketState State => WebSocketState.Open;
-        public Task ConnectAsync(Uri uri, CancellationToken cancellationToken) { Uri = uri; return Task.CompletedTask; }
+        public Task ConnectAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            Uri = uri;
+            if (FailureStatus is not null) throw new WebSocketException(WebSocketError.Faulted);
+            return Task.CompletedTask;
+        }
         public Task<BinanceWebSocketReceiveResult> ReceiveAsync(CancellationToken cancellationToken) => Task.FromResult(queue.Dequeue());
         public Task SendAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task CloseAsync(WebSocketCloseStatus closeStatus, string statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
         public void Abort() { }
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
     }
 }

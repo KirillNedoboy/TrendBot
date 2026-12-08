@@ -4,8 +4,8 @@ param([ValidateSet('Launch', 'InstallShortcut')][string]$Action = 'Launch')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$app = Join-Path $root 'artifacts/trendbot-desktop-app/TradingBot.Desktop.exe'
-if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw 'Publish TradingBot.Desktop to artifacts/trendbot-desktop-app first.' }
+$app = Join-Path $root 'artifacts/trendbot-desktop-pro-app/TradingBot.Desktop.exe'
+if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw 'Publish TradingBot.Desktop to artifacts/trendbot-desktop-pro-app first.' }
 $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
 if (-not (Test-Path -LiteralPath $dotnet -PathType Leaf)) {
     $dotnet = (Get-Command dotnet.exe -ErrorAction Stop | Select-Object -First 1).Source

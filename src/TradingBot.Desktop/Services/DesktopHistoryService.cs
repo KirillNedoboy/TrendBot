@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Exchange.Binance;
@@ -38,6 +38,7 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
     private long _lastRevision = -1;
     private long _accessStart;
     private PublicSignalProfileConfiguration? _profile;
+    private SignalResearchStrategyPolicy? _research;
 
     public DesktopHistoryService(string repositoryRoot, TimeProvider clock)
     {
@@ -75,6 +76,7 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
             {
                 _selection = selection;
                 _profile = SavedStateReader.LoadProfile(_repositoryRoot, selection);
+                _research = SavedStateReader.LoadResearchPolicy(_repositoryRoot, selection.Scope);
                 _accessStart = _profile.Setup?.HistoryStartUtc?.ToUnixTimeMilliseconds()
                     ?? throw new InvalidDataException("Approved display-history seed is unavailable.");
                 _start = Math.Max(_accessStart, latest + interval - (long)TimeSpan.FromDays(_limits.InitialDays).TotalMilliseconds);
@@ -200,12 +202,13 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
             b.Bar.EventId, b.Bar.OpenTime.Value, b.CloseTime.Value, b.Bar.Open.Value, b.Bar.High.Value, b.Bar.Low.Value,
             b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence, b.QuoteVolume)).ToArray();
         ClosedIndicatorHistory calculated = bars.Length == 0 ? new(new([]), new([]), new([]))
-            : NativeClosedIndicatorHistory.CalculateVisual(new(bars, null), _profile!, new(bars[^1].CloseTime, bars[^1].StableSequence));
+            : NativeClosedIndicatorHistory.CalculateVisual(new(bars, null), _profile!, new(bars[^1].CloseTime, bars[^1].StableSequence), _research);
         CausalEventCursor originalCut = original.View.CurrentMarketState?.Cursor ?? new(new(DateTimeOffset.MinValue), 0);
         SavedOverlayPoint[] overlays = SavedStateReader.ReadOverlays(original.Snapshot, visible, originalCut, calculated);
         return original with
         {
-            Candles = visible, Overlays = overlays,
+            Candles = visible,
+            Overlays = overlays,
             History = new(_clock.GetUtcNow(), bars.FirstOrDefault()?.Bar.OpenTime.Value ?? _clock.GetUtcNow(),
                 bars.Length - visible.Length, missing, requests, _following, _canLoadOlder && _start > _accessStart, revision, issue)
         };

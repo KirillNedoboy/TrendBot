@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Infrastructure;
@@ -45,7 +45,8 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
         DesktopCandle[] candles = history.Bars.Select(static b => new DesktopCandle(
             b.Bar.EventId, b.Bar.OpenTime.Value, b.CloseTime.Value, b.Bar.Open.Value, b.Bar.High.Value,
             b.Bar.Low.Value, b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence, b.QuoteVolume)).ToArray();
-        ClosedIndicatorHistory calculated = NativeClosedIndicatorHistory.Calculate(history, ReadProfile(selection), market.Cursor);
+        ClosedIndicatorHistory calculated = NativeClosedIndicatorHistory.Calculate(history, ReadProfile(selection), market.Cursor,
+            LoadResearchPolicy(repositoryRoot, selection.Scope));
         SavedOverlayPoint[] overlays = ReadOverlays(snapshot, candles, market.Cursor, calculated);
         DesktopFrame frame = new(selection, snapshot.Checkpoint!.CommitHash, view, snapshot, candles, overlays, history.LastWebSocketObservation);
         _cache[selection] = frame;
@@ -73,6 +74,14 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
             .Single(p => p.Setup?.Timeframe == selection.Timeframe);
     }
 
+    public static SignalResearchStrategyPolicy? LoadResearchPolicy(string repositoryRoot, DesktopScope scope)
+    {
+        string path = Path.Combine(DesktopPaths.Workspace(repositoryRoot, scope), "signal-only.experimental-local.example.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        return document.RootElement.TryGetProperty("researchStrategies", out JsonElement research) && research.ValueKind == JsonValueKind.Object
+            ? CoreJsonSerializer.Deserialize<SignalResearchStrategyPolicy>(research.GetRawText()) : null;
+    }
+
     public static SavedOverlayPoint[] ReadOverlays(SignalJournalSnapshot snapshot,
         IReadOnlyList<DesktopCandle> candles, CausalEventCursor cut, ClosedIndicatorHistory? reconstructed = null)
     {
@@ -82,6 +91,7 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
         Dictionary<string, BoberExitResearchPoint> exits = [];
         Dictionary<string, ImmutableValueList<DonchianChannelEvidence>> channels = [];
         HashSet<string> savedFeatures = [], savedExits = [];
+        var indicatorValues = reconstructed is null ? [] : FinancialCoreSeries.Values(reconstructed);
         if (reconstructed is not null)
         {
             foreach (BoberResearchPoint point in reconstructed.Features) features[point.SourceEventId] = point;
@@ -104,7 +114,7 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
             features.GetValueOrDefault(c.EventId), exits.GetValueOrDefault(c.EventId),
             channels.TryGetValue(c.EventId, out var saved) ? saved : Array.Empty<DonchianChannelEvidence>(),
             reconstructed is not null && (features.ContainsKey(c.EventId) && !savedFeatures.Contains(c.EventId)
-                || exits.ContainsKey(c.EventId) && !savedExits.Contains(c.EventId)))).ToArray();
+                || exits.ContainsKey(c.EventId) && !savedExits.Contains(c.EventId)), indicatorValues.GetValueOrDefault(c.EventId))).ToArray();
     }
 
 

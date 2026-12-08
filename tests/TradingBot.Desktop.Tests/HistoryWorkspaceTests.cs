@@ -13,17 +13,34 @@ public sealed class HistoryWorkspaceTests
     private static readonly string[] NativeIntervals = ["1h", "1d"];
 
     [Fact]
-    public async Task AllUsesExplicitCalendarLodAndNativeSelectionChangesDataset()
+    public async Task AllSynchronizesTheSelectedTimeframeWithItsExplicitCalendarOverview()
     {
         Source source = new(); using HistoryWorkspaceViewModel model = new(source, [Catalog()]);
         await model.SelectAsync("BTCUSDT", HistoryMarketProduct.Spot, "1h", HistoryAvailabilityMode.Modeled, TestContext.Current.CancellationToken);
         await model.RangeAsync("All", TestContext.Current.CancellationToken);
         Assert.Equal("1M", model.Series.Interval.Code); Assert.Equal(HistorySeriesKind.Derived, model.Series.SeriesKind);
-        Assert.Contains("1h → 1M", model.Heading, StringComparison.Ordinal); Assert.Equal(112, model.Bars.Length);
+        Assert.Equal("1M", model.RequestedInterval); Assert.Equal(112, model.Bars.Length);
         Assert.True(source.Requests[^1].MaximumBars <= 512);
         await model.SelectAsync("BTCUSDT", HistoryMarketProduct.UsdMPerpetual, "1d", HistoryAvailabilityMode.Modeled, TestContext.Current.CancellationToken);
         Assert.Equal(HistoryMarketProduct.UsdMPerpetual, model.Series.Product); Assert.Equal(HistorySeriesKind.Native, model.Series.SeriesKind);
         Assert.Equal("1d", model.Series.Interval.Code);
+    }
+
+    [Fact]
+    public async Task CalendarOverviewDistinguishesTheLoadingClearFromItsCompletedFrame()
+    {
+        Source source = new() { BlockRequest = 2 };
+        using HistoryWorkspaceViewModel model = new(source, [Catalog()]);
+        await model.LatestAsync(TestContext.Current.CancellationToken);
+        List<(bool Loading, int Bars, string Interval)> frames = [];
+        model.ChartChanged += _ => frames.Add((model.Busy, model.Bars.Length, model.Series.Interval.Code));
+        Task overview = model.RangeAsync("All", TestContext.Current.CancellationToken);
+        await source.Blocked.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((true, 0, "1M"), Assert.Single(frames));
+        source.Release.TrySetResult();
+        await overview;
+        Assert.Equal(new[] { (true, 0, "1M"), (false, 112, "1M") }, frames);
+        Assert.True(model.Ready);
     }
 
     [Fact]
@@ -74,6 +91,26 @@ public sealed class HistoryWorkspaceTests
     }
 
     [Fact]
+    public async Task PauseDuringAnInFlightFrameFinishesThatCutWithoutAdvancingOrLeavingAnEmptyChart()
+    {
+        Source source = new() { BlockRequest = 3 }; using HistoryWorkspaceViewModel model = new(source, [Catalog()]);
+        await model.LatestAsync(TestContext.Current.CancellationToken);
+        DateTimeOffset initial = Last.AddDays(-20);
+        await model.SeekAsync(initial, TestContext.Current.CancellationToken);
+        Task playback = model.PlayAsync(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        await source.Blocked.Task.WaitAsync(TestContext.Current.CancellationToken);
+        model.Pause();
+        DateTimeOffset paused = model.CutUtc;
+        Assert.Equal(HistoryReplayState.Paused, model.ReplayState);
+        Assert.False(source.FirstToken.IsCancellationRequested);
+        source.Release.TrySetResult(); await playback;
+        Assert.Equal(initial.AddHours(1), paused); Assert.Equal(paused, model.CutUtc);
+        Assert.Equal(paused, model.Bars[^1].EndExclusiveUtc);
+        Assert.All(model.Bars, b => Assert.True(b.EndExclusiveUtc <= paused && b.AvailableAt <= paused));
+        Assert.False(model.Busy); Assert.Equal(3, source.Requests.Count);
+    }
+
+    [Fact]
     public async Task NonCausalChildResponseIsRejectedAndRewindClearsPreviouslyVisibleFuture()
     {
         Source source = new(); using HistoryWorkspaceViewModel model = new(source, [Catalog()]);
@@ -115,6 +152,27 @@ public sealed class HistoryWorkspaceTests
         Assert.Equal(HistoryReplayState.Paused, model.ReplayState); Assert.Equal(paused, model.CutUtc);
         Assert.True(paused < Last); Assert.Same(saved, model.Bars);
         Assert.All(model.Bars, bar => Assert.True(bar.EndExclusiveUtc <= paused));
+    }
+
+    [Fact]
+    public async Task FirstDateNewerPagesAndTimeframeSwitchKeepTheHistoricalAnchor()
+    {
+        Source source = new(); using HistoryWorkspaceViewModel model = new(source, [Catalog()]);
+        await model.LatestAsync(TestContext.Current.CancellationToken);
+        await model.FirstAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(First, model.Bars[0].OpenUtc);
+        DateTimeOffset next = model.Bars[^1].EndExclusiveUtc;
+        await model.NewerAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(next, model.Bars[0].OpenUtc);
+        DateTimeOffset anchor = model.VisibleRange!.EndExclusiveUtc;
+        await model.SelectAsync("BTCUSDT", HistoryMarketProduct.Spot, "4h", HistoryAvailabilityMode.Modeled, TestContext.Current.CancellationToken);
+        Assert.Equal(new BarInterval("4h").Floor(anchor), model.VisibleRange!.EndExclusiveUtc);
+        Assert.Equal("4h", model.RequestedInterval);
+        await model.SeekAsync(Last.AddDays(-20), TestContext.Current.CancellationToken);
+        DateTimeOffset cut = model.CutUtc;
+        await model.SelectAsync("BTCUSDT", HistoryMarketProduct.Spot, "1h", HistoryAvailabilityMode.Modeled, TestContext.Current.CancellationToken);
+        Assert.Equal(cut, model.CutUtc); Assert.Equal(HistoryReplayState.Paused, model.ReplayState);
+        Assert.All(model.Bars, b => Assert.True(b.EndExclusiveUtc <= cut && b.AvailableAt <= cut));
     }
 
     private sealed class Source : IHistoryQueryClient

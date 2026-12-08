@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml;
 using TradingBot.Desktop.Charts;
 using TradingBot.Desktop.Services;
@@ -9,22 +10,46 @@ namespace TradingBot.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly TabControl workspaces;
+    private readonly TabStrip workspaces;
     private readonly HistoryWorkspacePreferences historyPreferences;
     private HistoryView? history;
     private bool historyRestored;
     private bool closed;
+    private bool savingWindowState, stateSaved;
 
     public MainWindow()
     {
         AvaloniaXamlLoader.Load(this);
-        workspaces = this.FindControl<TabControl>("WorkspaceTabs")!;
+        workspaces = this.FindControl<TabStrip>("WorkspaceTabs")!;
         historyPreferences = new(Program.Options.RepositoryRoot);
         workspaces.SelectionChanged += WorkspaceChanged;
+        this.FindControl<TabStrip>("SignalChartTabs")!.SelectionChanged += async (_, args) =>
+        {
+            if (ReferenceEquals(args.Source, this.FindControl<TabStrip>("SignalChartTabs"))) await UpdateSignalChartAsync();
+        };
+        Closing += async (_, args) =>
+        {
+            if (stateSaved) return;
+            args.Cancel = true;
+            if (savingWindowState) return;
+            savingWindowState = true;
+            try
+            {
+                await this.FindControl<SignalChartView>("SignalProChart")!.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3));
+                if (history is not null) await history.FlushAsync().WaitAsync(TimeSpan.FromSeconds(3));
+                stateSaved = true; Close();
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or System.Text.Json.JsonException or TimeoutException)
+            {
+                if (DataContext is TerminalViewModel model) model.CursorText = "Вид графика не сохранён: " + error.GetType().Name + ". Повторите закрытие.";
+            }
+            finally { savingWindowState = false; }
+        };
         Closed += (_, _) =>
         {
             closed = true;
             history?.Dispose();
+            this.FindControl<SignalChartView>("SignalProChart")!.Dispose();
             this.FindControl<TerminalChartControl>("MarketChart")!.Dispose();
         };
     }
@@ -42,7 +67,11 @@ public sealed partial class MainWindow : Window
     private async void WorkspaceChanged(object? sender, SelectionChangedEventArgs args)
     {
         if (closed || !ReferenceEquals(args.Source, workspaces)) return;
-        if (workspaces.SelectedIndex != 1) { history?.Deactivate(); return; }
+        bool showHistory = workspaces.SelectedIndex == 1;
+        this.FindControl<Grid>("SignalWorkspace")!.IsVisible = !showHistory;
+        this.FindControl<Grid>("HistoryWorkspace")!.IsVisible = showHistory;
+        await UpdateSignalChartAsync();
+        if (!showHistory) { history?.Deactivate(); return; }
         await RunHistoryAsync(async () =>
         {
             if (!historyRestored)
@@ -53,6 +82,14 @@ public sealed partial class MainWindow : Window
             }
             else if (history is not null) await history.ActivateAsync();
         });
+    }
+
+    private async Task UpdateSignalChartAsync()
+    {
+        bool pro = this.FindControl<TabStrip>("SignalChartTabs")!.SelectedIndex == 0;
+        this.FindControl<SignalChartView>("SignalProChart")!.IsVisible = pro;
+        this.FindControl<TerminalChartControl>("MarketChart")!.IsVisible = !pro;
+        await this.FindControl<SignalChartView>("SignalProChart")!.SetActiveAsync(workspaces.SelectedIndex == 0 && pro);
     }
 
     private async void OpenHistoryCatalog(object? sender, Avalonia.Interactivity.RoutedEventArgs args)

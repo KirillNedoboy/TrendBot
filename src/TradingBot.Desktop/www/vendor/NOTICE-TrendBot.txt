@@ -1,0 +1,42 @@
+KLineChart Pro 0.1.1, Apache-2.0
+https://github.com/klinecharts/pro
+https://registry.npmjs.org/@klinecharts/pro/-/pro-0.1.1.tgz
+Tarball SHA-256: c02583d4450275b5248a48ef0d9f52d94ecf717c25f87f5ee5ec6782032c9971
+Published git revision: ff43b5dda0a864e3bc14bde23591162779e4fde7
+
+KLineChart 9.8.12, Apache-2.0
+https://github.com/klinecharts/KLineChart
+https://registry.npmjs.org/klinecharts/-/klinecharts-9.8.12.tgz
+Tarball SHA-256: f30a8b1b93a1e3aa194d2fae0e980522291d371fe9d67fa4d577d448f2683948
+
+TrendBot modifications to the readable published Pro distribution:
+- Local classic-script wrapper; exports only KLineChartPro/localization, never DefaultDatafeed.
+- Indicator modal lists Core presentation series only; no JavaScript analytical calculators selected.
+- Exposes the existing chart instance for causal reset, range navigation and rendering diagnostics.
+- Generation guards cancel stale selection/page effects and clear old data before loading.
+- History datafeed owns UTC calendar ranges; upstream approximate date hints are not used as data identities.
+Upstream drawing tools, menus, theme, settings, panes and financial navigation are retained.
+Pro CSS embeds its icon fonts; all resources are local. No CDN/Polygon/private API is used.
+
+The published Pro distribution bundles SolidJS (MIT) and Lodash (MIT).
+SolidJS copyright (c) 2016-2023 Ryan Carniato.
+Lodash copyright OpenJS Foundation and other contributors.
+MIT permission: Permission is hereby granted, free of charge, to any person obtaining
+ a copy of this software and associated documentation files (the Software), to deal
+ in the Software without restriction, including without limitation the rights to
+ use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+ the Software, and to permit persons to whom the Software is furnished to do so,
+ subject to the condition that the copyright notice and this permission notice
+ shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The local integration also merges custom locale entries without replacing the
+upstream UI translations, and honors the History dataset's explicit paging end.
+The terminal integration exposes indicator selection state and accepts the C# indicator
+catalog; user drawing callbacks persist UI state. Drawing tool lock/visibility/mode
+actions are restricted to the upstream drawing_tools group, never Core evidence.

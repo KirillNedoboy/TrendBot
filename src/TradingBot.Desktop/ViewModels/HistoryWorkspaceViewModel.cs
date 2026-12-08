@@ -46,6 +46,8 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
     public HistoryReadBar[] Bars => bars;
     public HistoryCoverageIssue[] Gaps => gaps;
     public MarketSeriesKey Series => series;
+    public HistoryLibraryCatalog SelectedLibrary => library;
+    public HistoryAvailabilityMode AvailabilityMode => mode;
     public DateTimeOffset CutUtc => cut;
     public HistoryTimeRange? VisibleRange => visibleRange;
     public HistoryReplayState ReplayState => replay;
@@ -53,8 +55,8 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
     public bool Busy { get => busy; private set { if (Set(ref busy, value)) Raise(nameof(Ready)); } }
     public bool Ready => !Busy;
     public string Status { get => status; private set => Set(ref status, value); }
-    public string Heading => $"{series.Instrument} · {series.Product} · {RequestedInterval} → {series.Interval.Code} · {series.SeriesKind}";
-    public string ClockText => $"{replay} · AsOf {cut:yyyy-MM-dd HH:mm} UTC · {mode}";
+    public string Heading => $"{series.Instrument} · {(series.Product == HistoryMarketProduct.Spot ? "Спот" : "Бессрочный USD-M")} · {series.Interval.Code}";
+    public string ClockText => $"{replay switch { HistoryReplayState.Off => "Рынок", HistoryReplayState.Paused => "Пауза", HistoryReplayState.Playing => "Воспроизведение", _ => "Конец истории" }} · срез {cut:yyyy-MM-dd HH:mm} UTC · {(mode == HistoryAvailabilityMode.Modeled ? "моделируемое время закрытия" : "время получения")}";
     public string CoverageText => $"Источник {native.FirstAvailableOpenUtc:yyyy-MM-dd HH:mm} — {native.ClosedThroughUtc:yyyy-MM-dd HH:mm} UTC\n"
         + $"{native.Coverage} · {native.ActualBars:N0} / {native.ExpectedBars:N0} native {native.Series.Interval.Code}\n"
         + $"Quality receipts: {library.QualityEvidence.Length} · sync {library.UpdatedAt:yyyy-MM-dd HH:mm} UTC\n"
@@ -77,13 +79,20 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
     public async Task SelectAsync(string instrument, HistoryMarketProduct product, string interval, HistoryAvailabilityMode availabilityMode,
         CancellationToken token = default)
     {
+        DateTimeOffset? anchor = series.Instrument == instrument && series.Product == product ? visibleRange?.EndExclusiveUtc : null;
+        DateTimeOffset previousCut = cut;
+        HistoryReplayState previousReplay = replay;
         Pause(); CancelQuery(); ClearChart();
         library = libraries.Single(c => c.Series.Any(s => s.Series.Instrument == instrument));
         native = library.Series.Single(s => s.Series.Product == product && s.Series.Interval.Code == (interval == "1d" ? "1d" : "1h"));
         catalogPath = library.ImmutablePath(); mode = availabilityMode; RequestedInterval = interval;
-        series = SeriesFor(interval); replay = HistoryReplayState.Off; cut = series.Interval.Floor(native.ClosedThroughUtc);
+        series = SeriesFor(interval);
+        replay = anchor is not null && previousReplay != HistoryReplayState.Off ? HistoryReplayState.Paused : HistoryReplayState.Off;
+        cut = series.Interval.Floor(replay == HistoryReplayState.Off ? native.ClosedThroughUtc : previousCut);
         NotifyMetadata();
-        await LatestAsync(token);
+        if (anchor is { } end && end > native.FirstAvailableOpenUtc)
+            await LoadAsync(WindowEnding(series.Interval.Floor(end < cut ? end : cut), 256), cut, prepend: false, reset: true, token);
+        else await LatestAsync(token);
     }
 
     public async Task LatestAsync(CancellationToken token = default)
@@ -120,6 +129,7 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
             { series = SeriesFor(interval); break; }
         }
         SelectNative(); cut = series.Interval.Floor(end);
+        RequestedInterval = series.Interval.Code;
         DateTimeOffset floor = series.Interval.Floor(start);
         NotifyMetadata();
         await LoadAsync(new(floor, cut), cut, prepend: false, reset: true, token);
@@ -132,6 +142,30 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
         DateTimeOffset first = series.Interval.Floor(native.FirstAvailableOpenUtc);
         if (end <= first) { Status = "Достигнута первая доступная дата; более ранние данные не предполагаются."; return; }
         await LoadAsync(WindowEnding(end, 256), cut, prepend: true, reset: false, token);
+    }
+
+    public async Task NavigateAsync(DateTimeOffset at, CancellationToken token = default)
+    {
+        Pause(); replay = HistoryReplayState.Off;
+        cut = series.Interval.Floor(native.ClosedThroughUtc);
+        DateTimeOffset first = series.Interval.Floor(native.FirstAvailableOpenUtc);
+        DateTimeOffset start = series.Interval.Floor(at.ToUniversalTime());
+        if (start < first || start >= cut) throw new ArgumentOutOfRangeException(nameof(at), "Date is outside the available history.");
+        DateTimeOffset end = start;
+        for (int i = 0; i < 256 && end < cut; i++) end = series.Interval.EndExclusive(end);
+        await LoadAsync(new(start, end), cut, prepend: false, reset: true, token);
+    }
+
+    public Task FirstAsync(CancellationToken token = default) => NavigateAsync(series.Interval.Floor(native.FirstAvailableOpenUtc), token);
+
+    public async Task NewerAsync(CancellationToken token = default)
+    {
+        if (Busy || bars.Length == 0) return;
+        DateTimeOffset start = bars[^1].EndExclusiveUtc;
+        if (start >= cut) { Status = "Достигнут текущий causal cut."; return; }
+        DateTimeOffset end = start;
+        for (int i = 0; i < 256 && end < cut; i++) end = series.Interval.EndExclusive(end);
+        await LoadAsync(new(start, end), cut, prepend: false, reset: true, token);
     }
 
     public async Task SeekAsync(DateTimeOffset at, CancellationToken token = default)
@@ -162,21 +196,30 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
         replay = HistoryReplayState.Playing; NotifyMetadata();
         try
         {
-            while (replay == HistoryReplayState.Playing)
+            while (replay == HistoryReplayState.Playing && !owned.IsCancellationRequested && ReferenceEquals(play, owned))
             {
-                await StepAsync(token: owned.Token);
-                if (replay == HistoryReplayState.Ended) break;
+                // Pause stops advancement; an already selected frame finishes at its fixed causal cut.
+                await StepAsync(token: token);
+                if (replay != HistoryReplayState.Playing || owned.IsCancellationRequested || !ReferenceEquals(play, owned)) break;
                 await Task.Delay(delay, owned.Token);
             }
         }
         catch (OperationCanceledException) when (owned.IsCancellationRequested) { }
-        finally { if (ReferenceEquals(play, owned)) play = null; owned.Dispose(); NotifyMetadata(); }
+        finally
+        {
+            if (ReferenceEquals(play, owned))
+            {
+                play = null;
+                if (replay == HistoryReplayState.Playing) replay = HistoryReplayState.Paused;
+            }
+            owned.Dispose(); NotifyMetadata();
+        }
     }
 
     public void Pause()
     {
         play?.Cancel();
-        if (replay == HistoryReplayState.Playing) { replay = HistoryReplayState.Paused; CancelQuery(); }
+        if (replay == HistoryReplayState.Playing) replay = HistoryReplayState.Paused;
         NotifyMetadata();
     }
 
@@ -196,8 +239,9 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
         CancelQuery(); long ownGeneration = generation;
         CancellationTokenSource owned = CancellationTokenSource.CreateLinkedTokenSource(token); query = owned;
         cut = asOf;
+        Busy = true; Status = "Чтение immutable dataset…";
         if (!prepend) ClearChart(range);
-        Busy = true; Status = "Чтение immutable dataset…"; NotifyMetadata();
+        NotifyMetadata();
         try
         {
             string expectedCatalog = Path.GetFileNameWithoutExtension(catalogPath);
@@ -220,6 +264,7 @@ public sealed class HistoryWorkspaceViewModel : ObservableObject, IDisposable
             DatasetText = result.DatasetLabel + "\n" + $"{result.CatalogId[..12]} · {series.Interval.Code} · {bars.Length} visible / максимум 1024\n"
                 + string.Join(" · ", result.QualityReasons);
             Status = bars.Length == 0 ? "Unknown — нет доступных свечей на выбранном causal cut." : $"Локальные данные · {bars.Length} свечей · сеть не используется";
+            Busy = false;
             Raise(nameof(Bars)); Raise(nameof(DatasetText)); Raise(nameof(GapText)); ChartChanged?.Invoke(reset);
         }
         catch (OperationCanceledException) when (owned.IsCancellationRequested) { }

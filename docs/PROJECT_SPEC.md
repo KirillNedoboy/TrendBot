@@ -163,6 +163,42 @@ all disk/free-space limits remain unchanged. No four-asset network/resource
 budget was accepted by this decision. Initial BTC fixed-cutoff/desktop evidence
 is retained independently of the fresh-tail result.
 
+### Ready-made financial UI prototype correction — 2026-12-07
+
+The owner stops further custom ScottPlot financial-interface development and
+selects KLineChart **Pro** (the complete open-source UI, not just KLineChart),
+with OpenCharts as the compared alternative. Implement a local WebView prototype
+inside the existing Desktop History tab over the accepted real BTC History Store.
+Retain ready-made drawing/control/navigation panels, shared Core calculations,
+causal Bar Replay, explicit gaps and product separation. All web assets are local;
+no CDN, paid data API, private chart SDK or JavaScript analytical reimplementation.
+Current live checks are read-only, bounded presentation previews; no new bulk
+acquisition, canonical-store/journal writes or background ingestion service.
+The owner interactively grants the current Sol model a task-only implementation/
+validation exception for this correction; permanent model roles remain unchanged.
+**MI-06 stays blocked until the owner's separate visual approval and authorization.**
+Engineering checks do not substitute for the owner's visual acceptance.
+
+### Accepted Pro base and functional-parity gate — 2026-12-08
+
+The owner visually accepts KLineChart **Pro as the base**, not functional parity,
+and authorizes the shared market/history/signal/Replay presentation integration.
+The subsequent interactive scope is **BTC only**: do not acquire other assets.
+Existing non-BTC Signal views remain unchanged. Preserve both prior renderers
+until the owner confirms the audited functionality; the mapping and input
+limitations live in `docs/architecture/chart-indicator-parity.md`.
+
+Continuous public live display/reconnect supersedes the prototype's ten-minute
+preview. The owner explicitly selects native Binance display candles for the
+coarse TFs; distinguish them from strictly derived canonical history, never
+forge parent evidence or write the accepted Store. Forming data is display-only.
+Indicator formulas and strategy settings stay in C# Core. Drawing/appearance/
+template persistence is a separate local UI store. No paid API or external CDN.
+Sol has a renewed task-only integration/audit/validation exception; permanent
+roles/providers/authentication stay unchanged. **MI-06 remains unauthorized**,
+even after base-UI acceptance; no new geometry, strategy or Forecast work.
+
+
 
 
 ## Quantitative signal-only validation amendment — 2026-12-01

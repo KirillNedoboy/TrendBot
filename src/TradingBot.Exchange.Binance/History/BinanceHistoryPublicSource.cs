@@ -1,4 +1,4 @@
-using System.Buffers;
+﻿using System.Buffers;
 using System.Globalization;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
@@ -8,7 +8,7 @@ using TradingBot.Core.History;
 namespace TradingBot.Exchange.Binance.History;
 
 /// <summary>Isolated public History transport. Never constructs a signal feed or private client.</summary>
-public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposable
+public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IHistoryDisplaySource, IDisposable
 {
     private readonly HttpClient http;
     private readonly HistoryTransportOptions options;
@@ -32,7 +32,21 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
     public async Task<HistoryRestPage> GetClosedAsync(MarketSeriesKey series,
         HistoryTimeRange range, CancellationToken cancellationToken)
     {
-        RequireSeries(series); policy.RequireAllowed(series, range);
+        RequireSeries(series);
+        HistoryDisplayPage page = await ReadClosedAsync(series, range, cancellationToken).ConfigureAwait(false);
+        return new(page.Bars.Select(b => ToRevision(b, HistorySourceKind.Rest)).ToArray(), page.ArtifactId, page.RetrievedAt, page.Issues, page.PayloadBytes);
+    }
+
+    public async Task<HistoryDisplayPage> GetDisplayClosedAsync(MarketSeriesKey series, HistoryTimeRange range, CancellationToken cancellationToken)
+    {
+        try { return await ReadClosedAsync(series, range, cancellationToken).ConfigureAwait(false); }
+        catch (HistorySourceException error) when (error.HttpStatus is 429 or 418)
+        { throw new HistorySourceException(error.HttpStatus, error.RetryAt, true); }
+    }
+
+    private async Task<HistoryDisplayPage> ReadClosedAsync(MarketSeriesKey series, HistoryTimeRange range, CancellationToken cancellationToken)
+    {
+        RequireDisplaySeries(series); policy.RequireAllowed(series, range);
         long expected = series.Interval.CountBars(range);
         if (expected > options.PageBars) throw new ArgumentOutOfRangeException(nameof(range));
         if (range.EndExclusiveUtc > clock.GetUtcNow()) throw new InvalidOperationException("REST range is not closed yet.");
@@ -75,11 +89,12 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
                 if (bytes.WrittenCount > options.MaximumResponseBytes) throw new InvalidDataException("REST response byte budget exceeded.");
             }
             DateTimeOffset receivedAt = clock.GetUtcNow();
-            string artifact = endpoint + query + "#sha256=" + Convert.ToHexStringLower(SHA256.HashData(bytes.WrittenSpan));
+            string payloadHash = Convert.ToHexStringLower(SHA256.HashData(bytes.WrittenSpan));
+            string artifact = endpoint + query + "#sha256=" + payloadHash;
             using JsonDocument document = JsonDocument.Parse(bytes.WrittenMemory);
             if (document.RootElement.ValueKind != JsonValueKind.Array || document.RootElement.GetArrayLength() > expected)
                 throw new InvalidDataException("Unexpected History kline response shape/row count.");
-            List<HistoryBarRevision> bars = [];
+            List<HistoryDisplayBar> bars = [];
             List<HistoryRestIssue> issues = [];
             HashSet<DateTimeOffset> identities = [];
             DateTimeOffset? previous = null;
@@ -101,7 +116,7 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
                     issues.Add(new(open, "invalid-native-close-clock", row.GetRawText()));
                     continue;
                 }
-                bars.Add(Map(series, kline, HistorySourceKind.Rest, artifact, receivedAt));
+                bars.Add(ToDisplay(series, kline, artifact, payloadHash, receivedAt, null));
             }
             for (DateTimeOffset open = range.StartUtc; open < range.EndExclusiveUtc; open = series.Interval.EndExclusive(open))
                 if (!identities.Contains(open)) issues.Add(new(open, "source-returned-no-row", null));
@@ -121,7 +136,20 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
     public async Task<IHistoryKlineSession> ConnectAsync(MarketSeriesKey series, CancellationToken cancellationToken)
     {
         RequireSeries(series);
-        // A live subscription discloses the current forming interval, even if the caller wants historical rows.
+        return await ConnectCoreAsync(series, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IHistoryDisplaySession> ConnectDisplayAsync(MarketSeriesKey series, CancellationToken cancellationToken)
+    {
+        RequireDisplaySeries(series);
+        try { return await ConnectCoreAsync(series, cancellationToken).ConfigureAwait(false); }
+        catch (HistorySourceException error) when (error.HttpStatus is 429 or 418)
+        { throw new HistorySourceException(error.HttpStatus, error.RetryAt, true); }
+    }
+
+    private async Task<Session> ConnectCoreAsync(MarketSeriesKey series, CancellationToken cancellationToken)
+    {
+        // The entire current forming interval must be explicitly granted, including its future close.
         DateTimeOffset open = series.Interval.Floor(clock.GetUtcNow());
         policy.RequireAllowed(series, new(open, series.Interval.EndExclusive(open)));
         string prefix = series.Product == HistoryMarketProduct.Spot
@@ -135,6 +163,20 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
             await transport.ConnectAsync(uri, linked.Token).ConfigureAwait(false);
             return new Session(transport, series, options, policy, clock);
         }
+        catch (Exception) when (transport is IBinanceWebSocketHandshakeStatus { HttpStatus: >= 300 })
+        {
+            var failure = (IBinanceWebSocketHandshakeStatus)transport;
+            int status = failure.HttpStatus!.Value;
+            string? retryAfter = failure.RetryAfter;
+            transport.Dispose();
+            DateTimeOffset now = clock.GetUtcNow();
+            DateTimeOffset? retry = long.TryParse(retryAfter, NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
+                && seconds >= 0 && seconds <= (DateTimeOffset.MaxValue - now).TotalSeconds
+                ? now.AddSeconds(seconds)
+                : DateTimeOffset.TryParse(retryAfter, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset at) ? at : null;
+            if (status is 429 or 418 && retry is null) retry = now.AddMinutes(5);
+            throw new HistorySourceException(status, retry, status == 408 || status >= 500);
+        }
         catch { transport.Dispose(); throw; }
     }
 
@@ -146,14 +188,30 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
             throw new ArgumentException("Public History supports native Binance 1h/1d series only.", nameof(series));
     }
 
-    private static HistoryBarRevision Map(MarketSeriesKey series, BinanceKline kline, HistorySourceKind kind,
-        string artifact, DateTimeOffset receivedAt)
+    public static void RequireDisplaySeries(MarketSeriesKey series)
     {
-        HistoryRawInterval raw = new(kline.OpenTimeMilliseconds, kline.CloseTimeMilliseconds, HistoryTimestampUnit.Milliseconds);
-        HistorySourceReceipt source = new(kind, artifact, raw, receivedAt, receivedAt, raw.EndExclusiveUtc,
+        ArgumentNullException.ThrowIfNull(series);
+        bool native = series.Interval.Code is "1h" or "1d";
+        if (series.Venue != "BINANCE" || series.Interval.Code is not ("1h" or "4h" or "1d" or "1w" or "1M")
+            || series.SeriesKind != (native ? HistorySeriesKind.Native : HistorySeriesKind.Derived))
+            throw new ArgumentException("Unsupported Binance chart display selection.", nameof(series));
+    }
+
+    private static HistoryBarRevision ToRevision(HistoryDisplayBar bar, HistorySourceKind kind)
+    {
+        HistorySourceReceipt source = new(kind, bar.ArtifactId, bar.RawInterval, bar.ReceivedAt, bar.ReceivedAt, bar.EndExclusiveUtc,
             kind == HistorySourceKind.Rest ? "rest-retrieved-modeled-close-v1" : "ws-received-exchange-E-ms-in-artifact-v1");
-        return new(new(series, raw.OpenUtc), new(kline.Open, kline.High, kline.Low, kline.Close, kline.Volume,
-            kline.QuoteAssetVolume, kline.TradeCount, kline.TakerBuyBaseVolume, kline.TakerBuyQuoteVolume), new([source]), null);
+        return new(new(bar.Series, bar.OpenUtc), bar.Values, new([source]), null);
+    }
+
+    private static HistoryDisplayBar ToDisplay(MarketSeriesKey series, BinanceKline value, string artifact, string payloadHash,
+        DateTimeOffset received, DateTimeOffset? exchange)
+    {
+        HistoryRawInterval raw = new(value.OpenTimeMilliseconds, value.CloseTimeMilliseconds, HistoryTimestampUnit.Milliseconds);
+        series.Interval.RequireBoundary(raw.OpenUtc);
+        if (raw.EndExclusiveUtc != series.Interval.EndExclusive(raw.OpenUtc)) throw new InvalidDataException("Display candle close boundary mismatch.");
+        return new(series, raw, new(value.Open, value.High, value.Low, value.Close, value.Volume, value.QuoteAssetVolume,
+            value.TradeCount, value.TakerBuyBaseVolume, value.TakerBuyQuoteVolume), value.IsClosed, exchange, received, artifact, payloadHash);
     }
 
     private static decimal Number(JsonElement element)
@@ -170,10 +228,18 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
     }
 
     private sealed class Session(IBinanceWebSocketTransport transport, MarketSeriesKey series, HistoryTransportOptions options,
-        HistoryAccessPolicy policy, TimeProvider clock) : IHistoryKlineSession
+        HistoryAccessPolicy policy, TimeProvider clock) : IHistoryKlineSession, IHistoryDisplaySession
     {
         private readonly string sessionId = Guid.NewGuid().ToString("N");
         public async Task<HistoryMarketUpdate?> ReceiveAsync(CancellationToken cancellationToken)
+        {
+            HistoryDisplayBar? bar = await ReadAsync(cancellationToken).ConfigureAwait(false);
+            return bar is null ? null : new(ToRevision(bar, HistorySourceKind.WebSocket), bar.IsClosed, bar.ExchangeAt!.Value, bar.ReceivedAt);
+        }
+
+        Task<HistoryDisplayBar?> IHistoryDisplaySession.ReceiveAsync(CancellationToken token) => ReadAsync(token);
+
+        private async Task<HistoryDisplayBar?> ReadAsync(CancellationToken cancellationToken)
         {
             ArrayBufferWriter<byte> bytes = new();
             using CancellationTokenSource deadline = new(options.RequestTimeout, clock);
@@ -204,13 +270,13 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IDisposab
                 Number(k.GetProperty("l")), Number(k.GetProperty("c")), Number(k.GetProperty("v")), k.GetProperty("T").GetInt64(),
                 Number(k.GetProperty("q")), k.GetProperty("n").GetInt64(), Number(k.GetProperty("V")), Number(k.GetProperty("Q")),
                 k.GetProperty("B").GetRawText(), series.Interval.Code, closed);
-            string artifact = "binance-public-ws-v1/" + sessionId + "/E-ms="
-                + root.GetProperty("E").GetRawText() + "/sha256=" + Convert.ToHexStringLower(SHA256.HashData(bytes.WrittenSpan));
-            HistoryBarRevision bar = Map(series, value, HistorySourceKind.WebSocket, artifact, received);
-            policy.RequireAllowed(series, new(bar.Key.OpenUtc, bar.EndExclusiveUtc));
+            string payloadHash = Convert.ToHexStringLower(SHA256.HashData(bytes.WrittenSpan));
+            string artifact = "binance-public-ws-v1/" + sessionId + "/E-ms=" + root.GetProperty("E").GetRawText() + "/sha256=" + payloadHash;
+            HistoryDisplayBar bar = ToDisplay(series, value, artifact, payloadHash, received, exchange);
+            policy.RequireAllowed(series, new(bar.OpenUtc, bar.EndExclusiveUtc));
             if (closed && (bar.EndExclusiveUtc > received || bar.EndExclusiveUtc > exchange))
                 throw new InvalidDataException("WS closed flag precedes the close boundary.");
-            return new(bar, closed, exchange, received);
+            return bar;
         }
         public void Dispose() => transport.Dispose();
     }

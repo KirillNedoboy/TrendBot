@@ -947,3 +947,74 @@ Catalog SHA-256, store generation and campaign checkpoint remain unchanged,
 including the 1078 GET / 34956451-byte reservations. No History acquisition,
 other assets, MI-06+, Signal Engine/strategy or existing-journal edits occur.
 Previous evidence and rollback binaries remain available.
+
+## 21. Ready-made KLineChart Pro: accepted base, separate parity gate
+
+The owner selected the complete [KLineChart Pro](https://github.com/klinecharts/pro)
+shell shown by the [official preview](https://preview.klinecharts.com/) and then
+visually accepted it as the chart base. This does not accept functional parity
+or authorize MI-06. [OpenCharts](https://github.com/dylanpersonguy/OpenCharts)
+remains the compared MIT alternative, not a second application/dependency.
+Pro 0.1.1 and KLineChart 9.8.12 are pinned Apache-2.0 local assets with licenses,
+source hashes and modification notices under Desktop `www/vendor/`.
+
+`FinancialChartSurface` hosts the same Pro UI for independent journal/market and
+History/Replay adapters. Desktop uses centrally pinned Avalonia WebView and
+installed Windows WebView2; Windows 10 is declared in the manifest. No private
+SDK, Polygon feed, paid API, account or browser network access is composed.
+CSP denies browser connections; assets/fonts/styles are local. Only C# opens
+the approved public Binance sources. Both old renderers stay available through
+comparison selectors; native pages remain attached across visibility changes.
+
+The complete Core → old renderer → Pro audit and input constraints are in
+[chart-indicator-parity.md](chart-indicator-parity.md). Catalogue entries select
+existing C# outputs, not JS formulas. Saved values override reconstruction;
+warmup/seed/gap/cut and provenance remain explicit. Bar-derived Bober supports
+its existing compatible TFs; frozen 4h context supplies actual HTF outputs, not
+scaled Bober math. Other TFs show unavailable analytical values as Unknown.
+Trade/book/OI-dependent analytics require their real inputs; OHLC is not a
+footprint/CVD/OI proxy. No generic indicator parameters or strategy thresholds
+are invented. New macro geometry/Fibonacci analytics remain MI-06.
+
+The latest interactive acquisition/integration scope is BTC only. Existing
+non-BTC Signal views are preserved, not reclassified as full Spot/Perpetual
+History Store. Native 1h/1d and strictly derived 4h/1w/1M retain their identities
+and missing-parent evidence. Read windows are bounded; Pro buffers up to 100000
+bars. Explicit `Обзор / авто TF` synchronizes the actual selected TF; exact
+date/start/older/newer navigation does not silently change it. TF changes retain
+the historical anchor; Replay retains its causal cut. Gaps are not interpolated.
+
+Replay transitions remain C#-owned. Generation guards reject stale requests,
+cursor messages and selections. Pause completes the already selected frame,
+not the next one; workspace suspension cancels owned reads. Future manual
+drawings are hidden at the cut, not erased from saved UI state. User drawings,
+indicator visibility/appearance/panes, chart styles/timezone and up to 20 named
+templates persist atomically in a separate checkout-scoped UI store. Product,
+TF and market/Replay settings are isolated from canonical/strategy stores.
+Unreadable state is reported without replacing the original file.
+
+Live no longer has the prototype's ten-minute/1000-update/three-attempt limit.
+Public WS reconnect uses bounded backoff/Retry-After; policy/legal refusals stop.
+Bounded REST pages recover missed closed display bars before new forming data.
+This does not extend an expired acquisition campaign, write canonical History,
+generate signals or alter journals. The owner explicitly selected native
+Binance display candles for 4h/1w/1M; these carry payload/receive clocks, not fake
+derived-parent lineage. Canonical coarse history stays strictly aggregated.
+The UI identifies this source distinction. Forming candles never enter Core;
+only closed display inputs may receive visual Core projection.
+
+The prior prototype's 2017–2026 All, 2048-bar/seven-page, Spot/USD-M, five-TF,
+Replay and live evidence remains in
+`artifacts/desktop-pro-acceptance-20261207T155727Z/`; it is historical, not proof
+of the later integration. New numerical/regression coverage is Desktop 78/78
+and Binance History/WS 50/50, including legacy line/level/marker parity, warmup,
+gap-reset, flow-policy mapping, reconnect/recovery, cancellation and scoped
+durable UI state. Actual Windows verification is retained in
+`artifacts/desktop-pro-terminal-acceptance-20261208/`: five TFs, All 2017–2026,
+Spot/USD-M, catalogue/drawing/template/restart, causal Replay, preserved
+renderers and real native USD-M 4h live/recovery. The Desktop shortcut targets
+`artifacts/trendbot-desktop-pro-app/`; previous prototype binaries remain.
+The latest remote CI fails at pre-existing Verify formatting; it does not
+cover uncommitted changes. No push/provider/auth/strategy/canonical-source or
+protected experiment mutation is authorized by this UI work.
+

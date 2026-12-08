@@ -1,3 +1,65 @@
+## MI-05 Pro terminal integration — base accepted, parity review required, 2026-12-08
+
+- Latest interactive scope: **BTC only**; no other-asset acquisition. Sol has
+  a renewed task-only integration/audit/validation exception, not new model roles.
+- One local `FinancialChartSurface` / Pro datafeed renders independent saved
+  Signal frames, current display data, immutable History and causal Replay.
+  Both old renderers are retained and available for explicit comparison.
+- Catalogue, Core-only field mapping, separate oscillator panels, Local/HTF
+  zones, structure confirmations, Entry/SL/TP and signal/scenario markers are
+  audited in `docs/architecture/chart-indicator-parity.md`. No strategy changes.
+  Raw trade/book/OI-dependent outputs are not faked from OHLC.
+- Numerical parity/regression: Desktop **78/78**, Binance History/WS **50/50**;
+  Release build/publish and scoped format/JS syntax checks pass.
+- The unchanged Desktop shortcut now targets `artifacts/trendbot-desktop-pro-app/`.
+  Actual Windows evidence is in `artifacts/desktop-pro-terminal-acceptance-20261208/`:
+  five TFs, All 2017–2026, Spot/USD-M, Core catalogue, drawing/template persistence,
+  Replay step/rewind/play/pause, both preserved renderers and native 4h live.
+  Complete history frames now distinguish loading from genuinely empty results;
+  a deterministic regression prevents an empty loading frame winning a TF switch.
+- Navigation exposes exact date/start/older/newer and explicit auto-TF overview.
+  Live reconnect/recovery is continuous and read-only; approved native coarse-TF
+  display candles are explicitly distinct from canonical derived archive bars.
+- UI drawings/settings/templates use a separate atomic local versioned store;
+  product/TF/Replay scopes are isolated. Diagnostics collapse; Pro is Russian.
+  WebView pages stay attached when workspace/comparison visibility changes.
+- **MI-06 remains BLOCKED and not started.** Base selection is accepted; old
+  renderers cannot be deleted until the owner confirms functional parity.
+- Latest remote CI fails on pre-existing formatting errors; no working-tree
+  CI run, push, protected runtime restart or canonical Store mutation is claimed.
+
+## MI-05 ready-made Pro prototype — historical evidence before base acceptance, 2026-12-07
+
+- The unchanged **TrendBot Desktop** shortcut opens the existing MainWindow;
+  **История / Bar Replay** now uses local KLineChart **Pro 0.1.1** UI with
+  KLineChart 9.8.12, not a custom ScottPlot financial toolbar. The old History
+  ScottPlot control is removed; the existing Signal workspace is preserved.
+- Local assets/licenses/hashes: `src/TradingBot.Desktop/www/vendor/`.
+  Pro controls, drawings, financial navigation and Core-only indicator picker
+  are retained. CSP forbids browser network/CDNs; no paid/private chart API.
+- Actual BTC checks cover 2017–2026 All, explicit gaps, 2048 rendered bars /
+  7 left-scroll pages, Spot/USD-M selection and native/derived TFs. The
+  1h Core reconstruction supplies Donchian/KEMAD/OBV-HMA/DI/ATR-MTR; unsupported
+  TF profiles are explicitly Unknown, not silently computed in JavaScript.
+- Real Spot and USD-M forming-preview updates were observed. Preview is
+  bounded/read-only and stops for Replay/tab changes; it is not stored or fed
+  into Core. No new closed-hour ingestion or new bulk History acquisition claim.
+- Seek/step/rewind/play/pause and live-to-Replay were exercised. An in-flight
+  Pause now completes the selected causal frame instead of leaving an empty
+  chart; a deterministic regression covers it. Stale cursor messages cannot
+  expose another product/TF/cut. UI diagnostics have no per-frame disk writer.
+- Scoped engineering coverage: **24 History/Core-presentation tests**;
+  final build/check evidence and accepted-final screenshot names are recorded
+  in `artifacts/desktop-pro-acceptance-20261207T155727Z/receipt.json`.
+  Earlier diagnostic captures are retained separately, not called acceptance.
+- The protected experiment remains read-only. No strategy/Core formula,
+  Signal Engine, existing journal, campaign budget or permanent model role
+  is changed. The owner granted Sol a task-only exception for this prototype.
+- **MI-06 remains BLOCKED.** Await the owner's visual approval of this UI,
+  then separate analytical authorization/configuration. Existing MI-05 DONE
+  evidence below is historical; it does not accept this replacement by proxy.
+  Architecture and limitations: `docs/architecture/market-intelligence.md` §21.
+
 ## MI-05 correction — accepted in the existing Desktop, 2026-12-07
 
 - **P15-M08-T006 DONE.** History/Bar Replay is a tab in the existing MainWindow,

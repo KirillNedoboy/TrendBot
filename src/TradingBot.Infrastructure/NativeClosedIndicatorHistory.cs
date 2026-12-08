@@ -6,7 +6,8 @@ namespace TradingBot.Infrastructure;
 
 public sealed record NativeClosedHistory(ScreenerBar[] Bars, DateTimeOffset? LastWebSocketObservation);
 public sealed record ClosedIndicatorHistory(ImmutableValueList<BoberResearchPoint> Features,
-    ImmutableValueList<BoberExitResearchPoint> Exits, ImmutableValueList<DonchianChannelStep> Channels);
+    ImmutableValueList<BoberExitResearchPoint> Exits, ImmutableValueList<DonchianChannelStep> Channels,
+    MarketStructureEvidence? Structure = null, ImmutableValueList<SignalIndicatorPoint>? Indicators = null);
 
 /// <summary>Read-only chart projection. Original receipt clocks and accepted revisions remain authoritative.</summary>
 public static class NativeClosedIndicatorHistory
@@ -48,13 +49,15 @@ public static class NativeClosedIndicatorHistory
     }
 
     public static ClosedIndicatorHistory Calculate(NativeClosedHistory history,
-        PublicSignalProfileConfiguration profile, CausalEventCursor cut) => CalculateCore(history, profile, cut, visual: false);
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut, SignalResearchStrategyPolicy? research = null) =>
+        CalculateCore(history, profile, cut, visual: false, research);
 
     public static ClosedIndicatorHistory CalculateVisual(NativeClosedHistory history,
-        PublicSignalProfileConfiguration profile, CausalEventCursor cut) => CalculateCore(history, profile, cut, visual: true);
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut, SignalResearchStrategyPolicy? research = null) =>
+        CalculateCore(history, profile, cut, visual: true, research);
 
     private static ClosedIndicatorHistory CalculateCore(NativeClosedHistory history,
-        PublicSignalProfileConfiguration profile, CausalEventCursor cut, bool visual)
+        PublicSignalProfileConfiguration profile, CausalEventCursor cut, bool visual, SignalResearchStrategyPolicy? research)
     {
         if (!profile.IsReady || profile.Setup?.HistoryStartUtc is not { } start
             || profile.Context?.HistoryStartUtc is not { } higherStart)
@@ -67,8 +70,22 @@ public static class NativeClosedIndicatorHistory
         PriceContextStructureTimeline timeline = PriceContextFeatureCalculator.CalculateStructureTimeline(
             input, cut, profile.CreatePriceContextConfiguration(), higherTimeframe: false);
         MarketStructureEvidence structure = MarketStructureEvaluator.Evaluate(timeline);
+        List<SignalIndicatorPoint> indicators = [];
+        if (research is not null)
+        {
+            PriceContextFeatureResult context = PriceContextFeatureCalculator.Calculate(input, cut, profile.CreatePriceContextConfiguration());
+            (SetupType Family, ImmutableValueList<string> Timeframes)[] families =
+            [
+                (SetupType.FlowStochasticRecovery, research.FlowStochasticTimeframes),
+                (SetupType.FlowRsiRecovery, research.FlowRsiTimeframes),
+                (SetupType.FlowAtrRecovery, research.FlowAtrTimeframes)
+            ];
+            foreach (var family in families)
+                if (family.Timeframes.Contains(profile.Setup.Timeframe!))
+                    indicators.AddRange(SignalResearchStrategyEvaluator.TraceIndicators(context, research, family.Family, out _));
+        }
         return new(BoberResearchAccumulator.CalculateSeries(bars, profile.Setup.Timeframe!),
-            BoberExitResearch.CalculateSegments(bars, timeline.Pivots), structure.DonchianTrace);
+            BoberExitResearch.CalculateSegments(bars, timeline.Pivots), structure.DonchianTrace, structure, new(indicators));
     }
 
     private static DateTimeOffset? Timestamp(JsonElement metadata, string name) =>

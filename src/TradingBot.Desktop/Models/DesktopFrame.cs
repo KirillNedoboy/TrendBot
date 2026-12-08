@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TradingBot.Core;
 using TradingBot.Infrastructure;
 
@@ -27,7 +27,8 @@ public sealed record DesktopCandle(string EventId, DateTimeOffset OpenAt, DateTi
 
 public sealed record SavedOverlayPoint(string EventId, DateTimeOffset ClosedAt,
     BoberResearchPoint? Features, BoberExitResearchPoint? ExitFeatures,
-    IReadOnlyList<DonchianChannelEvidence> Donchian, bool Reconstructed = false);
+    IReadOnlyList<DonchianChannelEvidence> Donchian, bool Reconstructed = false,
+    IReadOnlyDictionary<string, decimal?>? IndicatorValues = null);
 
 public sealed record DesktopFrame(DesktopSelection Selection, string CommitHash,
     SignalOnlyJournalView View, SignalJournalSnapshot Snapshot,
@@ -87,7 +88,10 @@ public static class DisplayText
     public static string Utc(DateTimeOffset? value) => value?.ToUniversalTime().ToString("dd.MM HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
     public static string Direction(StructuralDirection value) => value switch
     {
-        StructuralDirection.Up => "Восходящая", StructuralDirection.Down => "Нисходящая",
-        StructuralDirection.Range => "Диапазон", StructuralDirection.Transition => "Переход", _ => Unknown
+        StructuralDirection.Up => "Восходящая",
+        StructuralDirection.Down => "Нисходящая",
+        StructuralDirection.Range => "Диапазон",
+        StructuralDirection.Transition => "Переход",
+        _ => Unknown
     };
 }

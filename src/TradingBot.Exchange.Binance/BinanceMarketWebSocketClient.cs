@@ -684,7 +684,7 @@ public sealed class BinanceMarketWebSocketClient : IDisposable
 }
 
 /// <summary>Production transport around the BCL ClientWebSocket.</summary>
-public sealed class ClientWebSocketTransport : IBinanceWebSocketTransport
+public sealed class ClientWebSocketTransport : IBinanceWebSocketTransport, IBinanceWebSocketHandshakeStatus
 {
     private readonly ClientWebSocket _client;
     private readonly bool _ownsClient;
@@ -711,11 +711,15 @@ public sealed class ClientWebSocketTransport : IBinanceWebSocketTransport
     }
 
     public WebSocketState State => _client.State;
+    public int? HttpStatus => (int)_client.HttpStatusCode == 0 ? null : (int)_client.HttpStatusCode;
+    public string? RetryAfter => _client.HttpResponseHeaders?.TryGetValue("Retry-After", out var values) == true ? values.FirstOrDefault() : null;
 
     public async Task ConnectAsync(Uri uri, CancellationToken cancellationToken)
     {
         _client.Options.KeepAliveInterval = _keepAliveInterval;
+        _client.Options.CollectHttpResponseDetails = true;
         await _client.ConnectAsync(uri, cancellationToken).ConfigureAwait(false);
+        _client.HttpResponseHeaders = null;
     }
 
     public Task SendAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType,

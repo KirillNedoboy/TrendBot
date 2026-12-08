@@ -22,6 +22,10 @@ jobs:
           dotnet-version: 10.0.401
       - name: Restore locked dependencies
         run: dotnet restore TradingBot.slnx --locked-mode
+      - name: Validate local chart JavaScript
+        run: |
+          node --check src/TradingBot.Desktop/www/history.js
+          node --check src/TradingBot.Desktop/www/vendor/klinecharts-pro-0.1.1.js
       - name: Verify formatting
         run: dotnet format TradingBot.slnx --verify-no-changes
       - name: Build

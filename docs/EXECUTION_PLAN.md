@@ -60,6 +60,19 @@ instruments are explicitly postponed, not silently included in a new budget.
 Complete BTC current-tail acceptance and MI-05; preserve the broader approved
 historical scope as deferred work, with new acquisition resources still gated.
 
+The subsequent owner correction selects the ready-made KLineChart **Pro** UI,
+compared against OpenCharts and the supplied Pro preview. The owner then accepts
+Pro as the base and authorizes terminal integration plus a full old-renderer
+parity audit, not MI-06. The latest interactive scope is BTC only. Share the local
+surface across market/signal/history/Replay adapters, preserve both old renderers,
+use Core outputs without JS formulas, and keep Engine/Store/Forecast ownership
+separate. Continuous read-only live/reconnect and local UI persistence supersede
+the bounded preview. Native coarse-TF display candles are explicitly selected;
+canonical derived history and its missing parents remain unchanged. Functional
+parity still needs owner confirmation. MI-06 stays blocked on separate analytical
+authorization/configuration, not on the already accepted choice of Pro as base.
+
+
 ## Bybit demo execution amendment — 2026-11-20
 
 The user authorized `P16-M02-T004` as a separate Bybit Demo executor, not a

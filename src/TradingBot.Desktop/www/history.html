@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<link rel="stylesheet" href="vendor/klinecharts-pro-0.1.1.css">
+<link rel="stylesheet" href="history.css">
+<title>TrendBot · финансовый терминал</title>
+</head>
+<body>
+<div id="view-tools" role="toolbar" aria-label="Вид графика">
+  <label for="profile-picker">Профиль</label>
+  <select id="profile-picker" aria-label="Профиль графика">
+    <option value="Пользовательский">Пользовательский</option>
+    <option value="Market Structure">Market Structure</option>
+    <option value="Donchian">Donchian</option>
+    <option value="Bober">Bober</option>
+    <option value="Волатильность">Волатильность</option>
+  </select>
+  <button id="catalog-toggle">Индикаторы и слои</button>
+  <span id="state-status" role="status">Локальные настройки</span>
+</div>
+<div id="chart-shell">
+  <div id="compact-legend" role="list" aria-label="Значения графика"></div>
+  <main id="chart" aria-label="KLineChart Pro — рынок, сигналы, история и Replay"></main>
+</div>
+<div id="empty" role="status" hidden>На выбранном временном срезе нет доступных свечей</div>
+<div id="diagnostics" role="status" hidden></div>
+<dialog id="catalog" aria-label="Каталог Core">
+  <header><strong>Core · готовые выходы, параметры стратегий неизменны</strong><button id="catalog-close">Закрыть</button></header>
+  <section id="template-tools" aria-label="Шаблоны графика">
+    <input id="template-name" aria-label="Имя шаблона" placeholder="Имя шаблона" maxlength="80">
+    <button id="save-template">Сохранить шаблон</button>
+    <select id="templates" aria-label="Пользовательские шаблоны"></select>
+    <button id="apply-template">Применить шаблон</button>
+  </section>
+  <fieldset id="layer-settings"><legend>Аналитические слои</legend>
+    <label><input type="checkbox" value="structure"> Market Structure / зоны</label>
+    <label><input type="checkbox" value="htf"> HTF-зоны</label>
+    <label><input type="checkbox" value="swings"> HH / HL / LH / LL</label>
+    <label><input type="checkbox" value="structureEvents"> BOS / CHoCH / Retest</label>
+    <label><input type="checkbox" value="levels"> Entry / SL / TP</label>
+    <label><input type="checkbox" value="events"> Входы / завершения</label>
+    <label><input type="checkbox" value="context"> VWAP / POC / ликвидации</label>
+    <label><input type="checkbox" value="donchian"> Donchian</label>
+    <label><input type="checkbox" value="kemad"> KEMAD</label>
+    <label><input type="checkbox" value="pivot"> Pivot</label>
+  </fieldset>
+  <div id="catalog-items"></div>
+  <p>Каталог показывает готовые выходы Core. Для CVD, footprint, профиля объёма, OI, funding и Lane C нужны соответствующие наблюдения, а для generic MA / ATR / RVOL — явная конфигурация. Отсутствующие входы не заменяются свечными прокси; полный аудит — docs/architecture/chart-indicator-parity.md.</p>
+</dialog>
+<script src="vendor/klinecharts-9.8.12.min.js"></script>
+<script src="vendor/klinecharts-pro-0.1.1.js"></script>
+<script src="history.js"></script>
+</body>
+</html>
