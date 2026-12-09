@@ -15,7 +15,7 @@ public sealed class FinancialChartStateTests
             var state = new FinancialChartStateStore(Path.Combine(root, "repo"), root);
             using JsonDocument document = JsonDocument.Parse("""
                 {"drawings":[{"id":"manual-1","name":"horizontalStraightLine","points":[{"timestamp":1709251200000,"value":12345.12345678}]}],
-                 "indicators":[{"name":"CORE_OBV","visible":true}],"appearance":{"CORE_OBV":{"width":3,"colors":["#112233"],"height":120}}}
+                 "indicators":[{"name":"CORE_OBV","visible":true}],"appearance":{"CORE_OBV":{"width":3,"colors":["#112233"],"height":120}},"signalOverlayEnabled":false}
                 """);
             state.Save("BTCUSDT/Spot/1h/market", document.RootElement);
             state.Save("templates", document.RootElement);
@@ -23,6 +23,7 @@ public sealed class FinancialChartStateTests
             JsonElement restored = restarted.Read("BTCUSDT/Spot/1h/market")!.Value;
             Assert.Equal(12345.12345678m, restored.GetProperty("drawings")[0].GetProperty("points")[0].GetProperty("value").GetDecimal());
             Assert.Equal(3, restored.GetProperty("appearance").GetProperty("CORE_OBV").GetProperty("width").GetInt32());
+            Assert.False(restored.GetProperty("signalOverlayEnabled").GetBoolean());
             Assert.Equal("CORE_OBV", restarted.Read("templates")!.Value.GetProperty("indicators")[0].GetProperty("name").GetString());
             Assert.Null(restarted.Read("BTCUSDT/UsdMPerpetual/1h/market"));
             Assert.Null(restarted.Read("BTCUSDT/Spot/4h/market"));

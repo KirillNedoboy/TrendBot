@@ -113,7 +113,12 @@ public sealed class LivePresentationTests
         LiveCandle candle = new(frame.Selection.Symbol, frame.Selection.Timeframe, at, at + frame.Selection.Interval,
             120m, price + 1m, 119m, price, 25m, false, at.AddMinutes(1), at.AddMinutes(1).AddMilliseconds(100), 1);
         return new(frame.Selection.Symbol, frame.Selection.Timeframe, LiveConnectionState.Connected, [candle],
-            price, candle.EventAt, candle.ReceivedAt, revision, 0, null);
+            price, candle.EventAt, candle.ReceivedAt, revision, 0, null)
+        {
+            CandleRevision = revision,
+            TickerFreshness = DataFreshness.Fresh,
+            ClosedCandleFreshness = DataFreshness.Fresh
+        };
     }
     private static Task Dispatch(Action action) { action(); return Task.CompletedTask; }
 }

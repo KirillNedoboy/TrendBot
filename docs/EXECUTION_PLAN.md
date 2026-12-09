@@ -1052,6 +1052,11 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   renew only run identity/deadline and observe new live closes on all ten streams.
   Engineering launch acceptance is separate from completion of the 48-hour
   observation and cannot close statistical/promotion gates.
+- `P15-M07-T008`: distinguish transport, ticker, closed-bar, history/indicator and
+  journal freshness; recover only contiguous history across reconnects; link
+  selected signals to causal Pro overlays/Inspector; keep Replay point-in-time
+  and isolated; persist the independent overlay toggle. Core/strategies and the
+  prior renderers stay unchanged; MI-06 remains blocked.
 
 
 ### P15-M08 — Isolated Desktop Market Intelligence

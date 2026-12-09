@@ -26,6 +26,32 @@ public sealed class HistoryChartLiveSessionTests
     }
 
     [Fact]
+    public async Task ReconnectDoesNotAdvancePastMissingRecoveryBarsAndRetriesTheSamePrefix()
+    {
+        FastClock clock = new();
+        Source source = new() { Recovery = true, Clock = clock, EmptyConnections = 1, MissingFirstPrefix = true };
+        using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        List<DateTimeOffset> requestedStarts = [];
+        List<DateTimeOffset> recoveredThrough = [];
+        List<string> states = [];
+        await new HistoryChartLiveSession(source, clock).RunAsync(Series, Origin, update =>
+        {
+            if (source.Connections == 2) stop.Cancel();
+            return Task.CompletedTask;
+        }, states.Add, stop.Token, (page, range, through) =>
+        {
+            requestedStarts.Add(range.StartUtc);
+            recoveredThrough.Add(through);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(2, source.Requests.Count);
+        Assert.Equal(new[] { Origin, Origin }, requestedStarts);
+        Assert.Equal(new[] { Origin, Origin.AddHours(2) }, recoveredThrough);
+        Assert.Contains(states, state => state.StartsWith("History gap:", StringComparison.Ordinal));
+        Assert.Equal(2, source.Disposed);
+    }
+
+    [Fact]
     public async Task ReconnectRecoversTheMissingClosedPrefixBeforeDisplayingTheNewFormingCandle()
     {
         var clock = new FastClock();
@@ -37,7 +63,7 @@ public sealed class HistoryChartLiveSessionTests
             live.Add(update.OpenUtc);
             if (source.Connections == 2) stop.Cancel();
             return Task.CompletedTask;
-        }, _ => { }, stop.Token, (page, _) =>
+        }, _ => { }, stop.Token, (page, _, _) =>
         {
             recovered.AddRange(page.Bars.Select(b => b.OpenUtc));
             return Task.CompletedTask;
@@ -63,6 +89,7 @@ public sealed class HistoryChartLiveSessionTests
     {
         public int EmptyConnections { get; init; }
         public bool Recovery { get; init; }
+        public bool MissingFirstPrefix { get; init; }
         public FastClock? Clock { get; init; }
         public int Connections { get; private set; }
         public int Disposed { get; set; }
@@ -77,7 +104,8 @@ public sealed class HistoryChartLiveSessionTests
             token.ThrowIfCancellationRequested(); Requests.Add(range);
             List<HistoryDisplayBar> bars = [];
             for (DateTimeOffset open = range.StartUtc; open < range.EndExclusiveUtc; open = series.Interval.EndExclusive(open))
-                bars.Add(HistoryChartLiveSourceTests.Update(series, open, range.EndExclusiveUtc, true));
+                if (!MissingFirstPrefix || Requests.Count != 1 || open != range.StartUtc)
+                    bars.Add(HistoryChartLiveSourceTests.Update(series, open, range.EndExclusiveUtc, true));
             return Task.FromResult(new HistoryDisplayPage(bars, "synthetic-recovery", Clock!.GetUtcNow(), []));
         }
         private sealed class Session(Source owner, int connection) : IHistoryDisplaySession

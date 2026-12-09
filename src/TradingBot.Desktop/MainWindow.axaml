@@ -7,7 +7,7 @@
       <TabStripItem Content="Сигналы" />
       <TabStripItem Content="История / Bar Replay" />
     </TabStrip>
-  <Grid Name="SignalWorkspace" Grid.Row="1" RowDefinitions="86,Auto,*,180" ColumnDefinitions="172,*">
+  <Grid Name="SignalWorkspace" Grid.Row="1" RowDefinitions="86,Auto,*,6,180" ColumnDefinitions="172,*">
     <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#171C23" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="18,8">
       <Grid ColumnDefinitions="205,275,*,220" ColumnSpacing="16">
         <StackPanel VerticalAlignment="Center">
@@ -19,9 +19,7 @@
         </StackPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
           <TextBlock Text="{Binding RuntimeText}" FontWeight="SemiBold" Foreground="{Binding RuntimeColor}" />
-          <TextBlock Text="{Binding MarketFreshness}" FontSize="12" />
-          <TextBlock Text="{Binding ConnectionText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ConnectionText}" />
-          <TextBlock Text="{Binding LiveTimingText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LiveTimingText}" />
+          <TextBlock Text="{Binding CompactIntegrityText}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CompactIntegrityText}" />
         </StackPanel>
         <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="8">
           <Button Content="WS заново" Command="{Binding ReconnectCommand}" ToolTip.Tip="Переподключить только публичный live-канал Desktop. Эксперимент не затрагивается." />
@@ -65,6 +63,13 @@
             <Button Grid.Column="1" Content="К рынку" Command="{Binding LatestHistoryCommand}" />
             <TextBlock Grid.Column="2" Text="{Binding HistoryText}" Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding HistoryText}" />
           </Grid>
+          <Expander Header="Диагностика свежести и готовности" IsExpanded="False">
+            <StackPanel Margin="10,6" Spacing="4">
+              <TextBlock Text="{Binding TechnicalDiagnosticsText}" Classes="caption" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding MarketFreshness}" Classes="caption" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding LiveView.Reason}" Classes="caption" TextWrapping="Wrap" />
+            </StackPanel>
+          </Expander>
           <TabStrip Name="SignalChartTabs" SelectedIndex="0">
             <TabStripItem Content="KLineChart Pro" />
             <TabStripItem Content="Сравнение · прежний renderer" />
@@ -134,7 +139,7 @@
         </StackPanel>
       </ScrollViewer>
     </Expander>
-    <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" Padding="6,6,6,12">
+    <Border Grid.Row="2" Grid.RowSpan="3" Grid.Column="0" Classes="panel" BorderThickness="0,0,1,0" Padding="6,6,6,12">
       <DockPanel>
         <ListBox Name="InstrumentList" ItemsSource="{Binding Instruments}" SelectedItem="{Binding SelectedInstrument, Mode=TwoWay}" Background="Transparent" BorderThickness="0">
           <ListBox.ItemTemplate>
@@ -149,7 +154,7 @@
         </ListBox>
       </DockPanel>
     </Border>
-    <Border Grid.Row="2" Grid.Column="1" Background="#10161D" BorderBrush="#2A323D" BorderThickness="0,0,1,1">
+    <Border Grid.Row="2" Grid.Column="1" Background="#10161D" BorderBrush="#2A323D" BorderThickness="0,0,1,1" MinHeight="160">
       <Grid>
         <desktop:SignalChartView Name="SignalProChart" />
         <charts:TerminalChartControl Name="MarketChart" IsVisible="False"
@@ -158,11 +163,14 @@
             LiveView="{Binding LiveView}" FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
       </Grid>
     </Border>
+    <GridSplitter Grid.Row="3" Grid.Column="1" Height="6" HorizontalAlignment="Stretch"
+                  VerticalAlignment="Center" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                  Background="#303945" />
 
 
-    <TabControl Name="JournalTabs" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="1" Background="#13181F">
+    <TabControl Name="JournalTabs" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="1" Background="#13181F" MinHeight="120">
       <TabItem Header="Все сигналы">
-        <Grid RowDefinitions="28,34,*">
+        <Grid RowDefinitions="28,34,*,Auto">
           <Grid ColumnDefinitions="*,Auto" Margin="12,2">
             <TextBlock Text="{Binding SignalSummary}" Classes="caption" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="К графику сигнала" Command="{Binding OpenSignalChartCommand}" />
@@ -183,6 +191,14 @@
               <DataGridTextColumn Header="Telegram entry" Binding="{Binding Delivery}" Width="130" />
             </DataGrid.Columns>
           </DataGrid>
+          <Expander Grid.Row="3" Header="Signal Inspector · выбранный сигнал" IsExpanded="False">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="12,4">
+              <ScrollViewer MaxHeight="250" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding SignalInspectorText}" Classes="caption" TextWrapping="Wrap" />
+              </ScrollViewer>
+              <CheckBox Grid.Column="1" Content="Overlay на графике" IsChecked="{Binding SignalOverlayEnabled, Mode=TwoWay}" VerticalAlignment="Top" />
+            </Grid>
+          </Expander>
         </Grid>
       </TabItem>
       <TabItem Header="Активные сценарии">

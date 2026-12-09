@@ -308,7 +308,7 @@ public sealed partial class HistoryView : UserControl, IDisposable
                         this.FindControl<TextBlock>("LiveBadge")!.Text = "Live: " + label;
                         this.FindControl<TextBlock>("LiveStatus")!.Text = $"Live: {label} · {state} · только отображение";
                     }
-                }), owned.Token, async (page, range) => await Dispatcher.UIThread.InvokeAsync(async () =>
+                }), owned.Token, async (page, range, contiguousThrough) => await Dispatcher.UIThread.InvokeAsync(async () =>
                 {
                     if (disposed || !active || own != liveGeneration) return;
                     foreach (HistoryDisplayBar bar in page.Bars) AddClosed(bar);
@@ -319,8 +319,13 @@ public sealed partial class HistoryView : UserControl, IDisposable
                         .Select(b => b with { Preview = true, Exact = HistoryChartProjection.DisplayExact(recoveredBars[b.Timestamp]) }).ToArray();
                     var missing = new List<object>();
                     var known = page.Bars.Select(b => b.OpenUtc).ToHashSet();
+                    var missingOpens = new HashSet<DateTimeOffset>();
                     for (DateTimeOffset open = range.StartUtc; open < range.EndExclusiveUtc; open = series.Interval.EndExclusive(open))
-                        if (!known.Contains(open)) missing.Add(new
+                        if (!known.Contains(open)) missingOpens.Add(open);
+                    foreach (HistoryRestIssue issue in page.Issues)
+                        if (issue.OpenUtc >= range.StartUtc && issue.OpenUtc < range.EndExclusiveUtc) missingOpens.Add(issue.OpenUtc);
+                    foreach (DateTimeOffset open in missingOpens.Order())
+                        missing.Add(new
                         {
                             start = open.ToUnixTimeMilliseconds(),
                             end = series.Interval.EndExclusive(open).ToUnixTimeMilliseconds(),
@@ -331,7 +336,9 @@ public sealed partial class HistoryView : UserControl, IDisposable
                         product = series.Product.ToString(),
                         interval = series.Interval.Code,
                         bars = recovered,
-                        through = range.EndExclusiveUtc.ToUnixTimeMilliseconds(),
+                        start = range.StartUtc.ToUnixTimeMilliseconds(),
+                        end = range.EndExclusiveUtc.ToUnixTimeMilliseconds(),
+                        through = contiguousThrough.ToUnixTimeMilliseconds(),
                         gaps = missing
                     });
                 }));

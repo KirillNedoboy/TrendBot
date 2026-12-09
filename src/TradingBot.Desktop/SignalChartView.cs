@@ -40,6 +40,9 @@ public sealed class SignalChartView : UserControl, IDisposable
     }
     private void Changed(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(TerminalViewModel.LiveView) && model?.LiveView is { } live
+            && renderedLive is { } previous && live.Symbol == previous.Symbol && live.Timeframe == previous.Timeframe
+            && live.CandleRevision == previous.CandleRevision) return;
         if (args.PropertyName is nameof(TerminalViewModel.ChartRevision) or nameof(TerminalViewModel.ChartFrame)
             or nameof(TerminalViewModel.LiveView) or nameof(TerminalViewModel.FitRevision)) Queue();
     }
@@ -63,15 +66,18 @@ public sealed class SignalChartView : UserControl, IDisposable
                 }
                 if (!ReferenceEquals(renderedLive, model.LiveView))
                 {
-                    renderedLive = model.LiveView;
-                    foreach (LiveCandle candle in renderedLive.Candles.Where(c => rendered?.LastClosedAt is not { } end || c.OpenAt >= end))
-                        await surface.ScriptAsync("showHistoryLive", new
-                        {
-                            product = "UsdMPerpetual",
-                            interval = model.SelectedTimeframe,
-                            bar = new HistoryChartBar(candle.OpenAt.ToUnixTimeMilliseconds(), candle.Open, candle.High, candle.Low, candle.Close, candle.Volume,
-                                new Dictionary<string, decimal?>(), $"LIVE · {candle.OpenAt:u} · C {candle.Close} · только отображение / нет Core", true)
-                        });
+                    LiveMarketView nextLive = model.LiveView;
+                    if (renderedLive is null || renderedLive.Symbol != nextLive.Symbol || renderedLive.Timeframe != nextLive.Timeframe
+                        || renderedLive.CandleRevision != nextLive.CandleRevision)
+                        foreach (LiveCandle candle in nextLive.Candles.Where(c => rendered?.LastClosedAt is not { } end || c.OpenAt >= end))
+                            await surface.ScriptAsync("showHistoryLive", new
+                            {
+                                product = "UsdMPerpetual",
+                                interval = model.SelectedTimeframe,
+                                bar = new HistoryChartBar(candle.OpenAt.ToUnixTimeMilliseconds(), candle.Open, candle.High, candle.Low, candle.Close, candle.Volume,
+                                    new Dictionary<string, decimal?>(), $"LIVE · {candle.OpenAt:u} · C {candle.Close} · только отображение / нет Core", true)
+                            });
+                    renderedLive = nextLive;
                 }
                 if (renderedFit != model.FitRevision)
                 {
@@ -98,9 +104,12 @@ public sealed class SignalChartView : UserControl, IDisposable
             replay = "Off",
             more = frame?.History?.CanLoadOlder == true,
             cut = (frame?.LastClosedAt ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds(),
+            selectedSignalId = model?.SelectedSignalId,
+            selectedSignalTimestamp = model?.SelectedSignal?.DecisionAt?.ToUnixTimeMilliseconds(),
+            signalOverlayEnabled = model?.SignalOverlayEnabled ?? true,
             coreLabel = "Сохранённые Core + визуальная история · без новых сигналов",
             bars = frame is null ? [] : FinancialChartProjection.Bars(frame),
-            overlays = frame is null ? [] : FinancialChartProjection.Overlays(frame, model?.FocusedSignalId),
+            overlays = frame is null ? [] : FinancialChartProjection.Overlays(frame, model?.SelectedSignalId),
             layers = model?.Layers.Where(l => !l.Enabled).Select(l => l.Key).ToArray() ?? [],
             gaps = Array.Empty<object>()
         };
@@ -136,6 +145,17 @@ public sealed class SignalChartView : UserControl, IDisposable
             await surface.ScriptAsync("setHistoryActive", active);
             Queue();
         }
+        else if (kind == "metrics" && model is not null)
+        {
+            int sourceBars = message.GetProperty("sourceBars").GetInt32();
+            int renderedBars = message.GetProperty("bars").GetInt32();
+            int visibleSignalOverlays = message.GetProperty("visibleSignalOverlays").GetInt32();
+            int createdSignalOverlayInstances = message.GetProperty("createdSignalOverlayInstances").GetInt32();
+            bool overlayEnabled = message.GetProperty("signalOverlayEnabled").GetBoolean();
+            model.ChartRendererDiagnostics = $"bars {renderedBars}/{sourceBars} · signal overlay instances {createdSignalOverlayInstances}/{visibleSignalOverlays} · overlay {(overlayEnabled ? "on" : "off")}";
+        }
+        else if (kind == "signalOverlay" && model is not null)
+            model.SignalOverlayEnabled = message.GetProperty("enabled").GetBoolean();
         else if (kind is "select" or "older" && model is not null)
         {
             bridge++;
@@ -147,11 +167,7 @@ public sealed class SignalChartView : UserControl, IDisposable
                     string timeframe = message.GetProperty("interval").GetString()!;
                     if (!model.Instruments.Any(i => i.Symbol == symbol) || !model.Timeframes.Contains(timeframe)) throw new ArgumentException("Unsupported journal stream.");
                     if (model.SelectedSymbol != symbol || model.SelectedTimeframe != timeframe)
-                    {
-                        model.SelectedSymbol = symbol; model.SelectedTimeframe = timeframe;
-                        await model.RefreshAsync();
-                        await model.ChangeHistoryAsync(0);
-                    }
+                        await model.NavigateChartAsync(symbol, timeframe);
                 }
                 else await model.ChangeHistoryAsync(-1);
                 await surface.ScriptAsync("historyReply", new { id = message.GetProperty("id").GetInt32(), data = Snapshot() });

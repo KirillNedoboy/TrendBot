@@ -1924,6 +1924,42 @@ An existing stop request or elapsed deadline prevents network startup.
 
 # Current checkpoint
 
+## P15-M07-T008 — Desktop data integrity and signal visualization
+
+- P0 root cause: the diagnostics showed `Runtime lease: Expired` while the
+  public WebSocket was connected and ticker fresh. These are separate state
+  machines: a live ticker does not prove a fresh closed-candle journal or
+  current signals. At capture time closed bars were stale, available history
+  was limited, indicators were warm, and signals were stale. Keep transport,
+  ticker, closed bars, history/indicator readiness, signal freshness, and
+  Live/History/Replay modes distinct; never upgrade downstream freshness from
+  transport state alone.
+- The KLineChart custom-overlay adapter passed `totalStep: 1` for shapes that
+  need multiple coordinates. Creation IDs were counted as if overlays had
+  rendered, although callbacks lacked the required point coordinates. The
+  adapter now assigns point counts by overlay type, separates level and zone
+  renderers, and reports created instances without claiming paint success.
+- Deterministic Desktop regressions cover freshness/reconnect/gaps, signal
+  selection/overlay direction, Replay cut behavior, and persisted settings.
+  Locked restore, JavaScript syntax, scoped formatting, Release build and
+  publish passed; Desktop tests 101/101 and Core tests 602/602 passed.
+  Integration was 601/602: the existing
+  `SilentHealthTimerPersistsVersionedSnapshotsWithoutCausalLink` timing
+  assertion failed; it passed in a prior isolated run. Full-solution format
+  still reports unrelated pre-existing diagnostics. No remote CI run exists.
+- Captured and inspected
+  `artifacts/desktop-data-integrity-acceptance/screenshots/clean-chart.png`,
+  `stale-diagnostic.png`, `signal-inspector.png`, and
+  `bar-replay-cut.png`. The Replay chart ends at the selected 2026-12-03
+  12:00 cut (last visible 1h bar opens at 10:00); Live was off. The final
+  published Desktop did not produce a window when launched with the installed
+  .NET runtime, so the latest LONG/SHORT overlays, Inspector interaction,
+  final settings restart, fullscreen/DPI and resize remain visually
+  unverified. The screenshot set is not full visual acceptance.
+- T008 remains IN_PROGRESS. Core, strategy implementations and indicator
+  formulas were unchanged; the existing KLineChart renderer was retained.
+  MI-06 remains BLOCKED and untouched.
+
 ## Indicative TP/SL for public signals
 
 - The user requested indicative TP/SL for every enabled strategy/timeframe

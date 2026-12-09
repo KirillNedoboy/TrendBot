@@ -13,7 +13,12 @@ public sealed partial class TerminalViewModel
     public AsyncCommand ReconnectCommand { get; }
     public string ConnectionText => $"Binance public WS: {LiveView.State} · {LiveView.Symbol}/{LiveView.Timeframe} · reconnects {LiveView.Reconnects}";
     public string LatestPrice => DisplayText.Number(LiveView.Price);
-    public string PriceStateText => LiveView.IsFresh ? "LIVE" : $"LIVE · {LiveView.State}";
+    public string PriceStateText => LiveView.TickerFreshness switch
+    {
+        DataFreshness.Fresh => "LIVE",
+        DataFreshness.Stale => "STALE",
+        _ => "PRICE UNKNOWN"
+    };
     public string LiveTimingText => LiveView.ReceivedAt is { } received && LiveView.EventAt is { } exchange
         ? FormattableString.Invariant($"Exchange {Clock(exchange)} UTC · receive {Clock(received)} · age {(_clock.GetUtcNow() - received).TotalSeconds:0.0}s · lag {(received - exchange).TotalMilliseconds:0}ms")
         : "Live exchange/receive/update time: Unknown";
@@ -37,15 +42,16 @@ public sealed partial class TerminalViewModel
         if (Set(ref _liveView, next, nameof(LiveView)))
         {
             Raise(nameof(ConnectionText)); Raise(nameof(LatestPrice)); Raise(nameof(PriceStateText));
-            ReconnectCommand.Notify();
+            Raise(nameof(CompactIntegrityText)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(HistoryReadiness));
+            Raise(nameof(SignalReadiness)); ReconnectCommand.Notify();
         }
-        Raise(nameof(LiveTimingText));
+        Raise(nameof(LiveTimingText)); Raise(nameof(TechnicalDiagnosticsText));
         foreach (InstrumentItem item in Instruments)
         {
             LiveMarketView live = item.Symbol == SelectedSymbol ? next : _liveFeed.Read(item.Symbol, SelectedTimeframe, now);
             item.Price = DisplayText.Number(live.Price);
             item.UpdatedAt = live.ReceivedAt is { } at
-                ? $"{(live.IsFresh ? "LIVE" : live.State)} {Clock(at)} UTC" : "нет public live-данных";
+                ? $"{Freshness(live.TickerFreshness)} {Clock(at)} UTC" : $"нет public live-данных · {live.State}";
         }
     }
 

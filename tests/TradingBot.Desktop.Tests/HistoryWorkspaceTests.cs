@@ -89,6 +89,28 @@ public sealed class HistoryWorkspaceTests
         DateTimeOffset paused = model.CutUtc;
         Assert.All(model.Bars, b => Assert.True(b.EndExclusiveUtc <= paused));
     }
+    [Fact]
+    public async Task RepeatedReplayCutProjectsTheSameCausalBarsAndEvidence()
+    {
+        using HistoryWorkspaceViewModel model = new(new Source(), [Catalog()]);
+        await model.SelectAsync("BTCUSDT", HistoryMarketProduct.Spot, "1h", HistoryAvailabilityMode.Modeled,
+            TestContext.Current.CancellationToken);
+        await model.SeekAsync(Last.AddDays(-20), TestContext.Current.CancellationToken);
+        DateTimeOffset cut = model.CutUtc;
+
+        HistoryChartData first = HistoryChartProjection.Project(model.Bars, model.Series, cut, DesktopFixtures.Profile("1h"));
+        HistoryChartData second = HistoryChartProjection.Project(model.Bars, model.Series, cut, DesktopFixtures.Profile("1h"));
+
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(second));
+        Assert.All(first.Bars, bar => Assert.True(bar.Timestamp < cut.ToUnixTimeMilliseconds()));
+        Assert.All(first.Overlays, overlay =>
+        {
+            Assert.True(overlay.Start <= cut.ToUnixTimeMilliseconds());
+            Assert.True(overlay.End <= cut.ToUnixTimeMilliseconds());
+        });
+        Assert.DoesNotContain(first.Overlays, overlay => overlay.Layer == "signal");
+    }
+
 
     [Fact]
     public async Task PauseDuringAnInFlightFrameFinishesThatCutWithoutAdvancingOrLeavingAnEmptyChart()

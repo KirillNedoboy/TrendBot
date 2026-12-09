@@ -14,7 +14,8 @@ public sealed partial class TerminalViewModel
     private string? _journalFingerprint;
     private DesktopFrame? _chartFrame;
     private CancellationTokenSource? _historyStop;
-    private Task? _historyTask;
+    private Task? _historyTask, _currentHistoryTask;
+    private long _historyRequest;
     private bool _historyBusy;
     private string _historyIssue = string.Empty;
     private string _signalSymbol = "Все", _signalTimeframe = "Все", _signalStrategy = "Все", _signalStatus = "Все";
@@ -38,7 +39,12 @@ public sealed partial class TerminalViewModel
         get => _chartFrame;
         private set
         {
-            if (Set(ref _chartFrame, value)) { Raise(nameof(SnapshotText)); Raise(nameof(HistoryText)); NotifyCommands(); }
+            if (Set(ref _chartFrame, value))
+            {
+                Raise(nameof(SnapshotText)); Raise(nameof(HistoryText)); Raise(nameof(CompactIntegrityText));
+                Raise(nameof(HistoryReadiness)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(SignalInspectorText));
+                NotifyCommands();
+            }
         }
     }
     public bool IsHistoryBusy
@@ -54,6 +60,55 @@ public sealed partial class TerminalViewModel
     public string SignalSummary => $"Все инструменты: {Signals.Count} Signal ID · показано {VisibleSignals.Count} · входы Telegram Ack {_acknowledgedEntries}/{_entryCount} · события Ack {_acknowledgedEvents}/{_outboxEvents}"
         + (_integrityIssues == 0 ? "" : $" · несогласованных связей: {_integrityIssues}")
         + (_journal.DeliveryError is null ? "" : " · Telegram receipt: Unknown");
+    public string SignalInspectorText
+    {
+        get
+        {
+            if (SelectedSignal is not { } row) return "Выберите сигнал в таблице; новые значения не рассчитываются.";
+            if (CurrentFrame is not { } frame || frame.Selection.Symbol != row.Symbol || frame.Selection.Timeframe != row.Timeframe)
+                return "Journal выбранного потока загружается; пока доступны только сохранённые поля строки.";
+            SignalOnlySignalCard? signal = frame.View.Signals.FirstOrDefault(item => item.SignalId == row.SignalId);
+            if (signal is null || frame.CapturedAt is not { } cut
+                || !DateTimeOffset.TryParse(signal.DecisionAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset decision)
+                || decision > cut) return "Достоверный snapshot выбранного сигнала недоступен на этом cut.";
+            SignalScenarioEvent[] events = frame.Snapshot.ScenarioEvents.Where(e => e.SignalId == row.SignalId
+                    && e.EventTime.Value <= cut && e.AvailabilityTime.Value <= cut)
+                .OrderBy(e => e.AvailabilityTime.Value).ThenBy(e => e.StableSequence).ToArray();
+            SignalExitScenarioData[] snapshots = events.Where(e => e.ExitScenario is not null)
+                .Select(e => e.ExitScenario!).ToArray();
+            decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
+            List<string> lines =
+            [
+                $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {signal.Venue} · {signal.SetupTimeframe} · {signal.Family}",
+                $"Entry {DisplayText.Number(signal.ReferencePrice.Price)} · Initial SL {DisplayText.Number(initialStop)} · TP1 {DisplayText.Number(signal.PriceLevels.TakeProfit1)} · TP2 {DisplayText.Number(signal.PriceLevels.TakeProfit2)}"
+            ];
+            decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            if (signal.ReferencePrice.Price is { } entry && initialStop is { } initial && target is { } takeProfit)
+            {
+                decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
+                bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
+                    ? initial < entry && takeProfit > entry
+                    : signal.Direction.Equals("Short", StringComparison.OrdinalIgnoreCase) && initial > entry && takeProfit < entry;
+                lines.Add($"R:R geometry {(directional && risk > 0 ? (reward / risk).ToString("0.00", CultureInfo.InvariantCulture) : "Unknown")}");
+            }
+            else lines.Add("R:R geometry Unknown");
+            Dictionary<string, decimal?> previousStops = new(StringComparer.Ordinal);
+            foreach (SignalScenarioEvent item in events.Where(e => e.ExitScenario is not null))
+            {
+                SignalExitScenarioData scenario = item.ExitScenario!;
+                if (!previousStops.TryGetValue(scenario.ScenarioId, out decimal? previous) || previous != scenario.CurrentStop)
+                    lines.Add($"SL history · {DisplayText.Utc(item.AvailabilityTime.Value)} · {scenario.PolicyKey} · {DisplayText.Number(scenario.CurrentStop)}");
+                previousStops[scenario.ScenarioId] = scenario.CurrentStop;
+            }
+            foreach (SignalExitScenarioData scenario in snapshots.GroupBy(s => s.ScenarioId, StringComparer.Ordinal).Select(group => group.Last()))
+                lines.Add($"{scenario.PolicyKey} · Initial SL {DisplayText.Number(scenario.InitialStop)} · Current SL {DisplayText.Number(scenario.CurrentStop)} · TP {DisplayText.Number(scenario.Target)} · MFE {DisplayText.Percent(scenario.MaximumFavorablePercent)} · MAE {DisplayText.Percent(scenario.MaximumAdversePercent)} · {scenario.TerminalReason ?? scenario.OutcomeState}");
+            lines.Add("Lifecycle · " + (events.Length == 0 ? "Unknown: нет доступных событий" : string.Join(" → ", events
+                .Select(e => $"{DisplayText.Utc(e.AvailabilityTime.Value)} {e.Kind}"
+                    + (string.IsNullOrWhiteSpace(e.ReasonCode) ? string.Empty : " · " + e.ReasonCode)))));
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
     public bool HasAnalyticalWarning => !Status.IsRunning || SelectedStream?.FaultStage is not null
         || SelectedStream?.ReadError is not null || IsAnalyticallyLate;
     public string AnalyticalWarning => !Status.IsRunning
@@ -145,31 +200,57 @@ public sealed partial class TerminalViewModel
         foreach (string property in new[] { nameof(Signals), nameof(VisibleSignals), nameof(Events), nameof(StreamHealth), nameof(SignalSummary) }) Raise(property);
     }
 
-    private Task OpenSignalChartAsync()
+    internal async Task NavigateChartAsync(string symbol, string timeframe)
     {
-        if (SelectedSignal is { } row) { SelectedSymbol = row.Symbol; SelectedTimeframe = row.Timeframe; }
-        return Task.CompletedTask;
+        if (!Instruments.Any(item => item.Symbol == symbol) || !Timeframes.Contains(timeframe))
+            throw new ArgumentException("Unsupported journal stream.");
+        _deferSelectionRefresh = true;
+        try
+        {
+            SelectedSymbol = symbol;
+            SelectedTimeframe = timeframe;
+        }
+        finally { _deferSelectionRefresh = false; }
+        await RefreshAsync(_lifetime.Token).ConfigureAwait(false);
+        await (_currentHistoryTask ?? Task.CompletedTask).ConfigureAwait(false);
+    }
+
+    private async Task OpenSignalChartAsync()
+    {
+        if (SelectedSignal is not { } row) return;
+        try
+        {
+            if (SelectedSignal?.SignalId != row.SignalId) return;
+            await NavigateChartAsync(row.Symbol, row.Timeframe).ConfigureAwait(false);
+            if (SelectedSignal?.SignalId != row.SignalId || Selection.Symbol != row.Symbol || Selection.Timeframe != row.Timeframe) return;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception exception) { ShowCommandError(exception); }
     }
 
     private void QueueHistory() => _ = ChangeHistoryAsync(0);
 
     public Task ChangeHistoryAsync(int move)
     {
-        if (_historyTask is { IsCompleted: false }) return Task.CompletedTask;
-        _historyTask = LoadHistoryCoreAsync(move);
-        return _historyTask;
+        Task? previousTask = _historyTask;
+        CancellationTokenSource? previousStop = _historyStop;
+        CancellationTokenSource requestStop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _historyStop = requestStop;
+        long request = Interlocked.Increment(ref _historyRequest);
+        previousStop?.Cancel();
+        Task current = LoadHistoryCoreAsync(move, requestStop, request);
+        _currentHistoryTask = current;
+        _historyTask = previousTask is { IsCompleted: false } ? Task.WhenAll(previousTask, current) : current;
+        return current;
     }
 
-    private async Task LoadHistoryCoreAsync(int move)
+    private async Task LoadHistoryCoreAsync(int move, CancellationTokenSource requestStop, long request)
     {
-        if (IsHistoryBusy) return;
         DesktopSelection selection = Selection;
         long version = Interlocked.Read(ref _selectionVersion);
         string? commit = CurrentFrame?.CommitHash;
         DesktopFrame source = CurrentFrame ?? EmptyFrame(selection);
-        _historyStop?.Dispose();
-        _historyStop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        CancellationToken token = _historyStop.Token;
+        CancellationToken token = requestStop.Token;
         IsHistoryBusy = true; _historyIssue = string.Empty;
         try
         {
@@ -181,7 +262,8 @@ public sealed partial class TerminalViewModel
             };
             await _dispatch(() =>
             {
-                if (version != Interlocked.Read(ref _selectionVersion) || CurrentFrame?.CommitHash != commit) return;
+                if (request != Interlocked.Read(ref _historyRequest)
+                    || version != Interlocked.Read(ref _selectionVersion) || CurrentFrame?.CommitHash != commit) return;
                 ChartFrame = frame;
                 _historyIssue = frame.History?.Issue ?? string.Empty;
                 if (move != 0) FollowLatest = move > 0;
@@ -194,12 +276,23 @@ public sealed partial class TerminalViewModel
         {
             await _dispatch(() =>
             {
-                if (version != Interlocked.Read(ref _selectionVersion)) return;
+                if (request != Interlocked.Read(ref _historyRequest) || version != Interlocked.Read(ref _selectionVersion)) return;
                 _historyIssue = $"История: {e.GetType().Name}; последний настоящий график сохранён.";
                 Raise(nameof(HistoryText));
             }).ConfigureAwait(false);
         }
-        finally { await _dispatch(() => { IsHistoryBusy = false; Raise(nameof(HistoryText)); }).ConfigureAwait(false); }
+        finally
+        {
+            try
+            {
+                await _dispatch(() =>
+                {
+                    if (ReferenceEquals(_historyStop, requestStop)) _historyStop = null;
+                    if (request == Interlocked.Read(ref _historyRequest)) { IsHistoryBusy = false; Raise(nameof(HistoryText)); }
+                }).ConfigureAwait(false);
+            }
+            finally { requestStop.Dispose(); }
+        }
     }
 
     private static DesktopFrame EmptyFrame(DesktopSelection selection)
@@ -210,6 +303,7 @@ public sealed partial class TerminalViewModel
 
     private void CancelHistory()
     {
+        Interlocked.Increment(ref _historyRequest);
         _historyStop?.Cancel(); ChartFrame = null; _historyIssue = string.Empty;
         Raise(nameof(HistoryText));
     }

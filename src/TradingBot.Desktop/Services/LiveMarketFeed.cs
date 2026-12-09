@@ -22,6 +22,8 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
     private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<(string Symbol, string Timeframe), LiveMarketView> _streams = [];
+    private sealed record Ticker(decimal Price, DateTimeOffset EventAt, DateTimeOffset ReceivedAt, long Generation, long Revision);
+    private readonly Dictionary<string, Ticker> _tickers = new(StringComparer.Ordinal);
     private CancellationTokenSource? _attempt;
     private Task? _run;
     private LiveConnectionState _state = LiveConnectionState.NotStarted;
@@ -52,7 +54,8 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
     {
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
         CancellationToken token = lifetime.Token;
-        BinanceSubscription[] subscriptions = Symbols.SelectMany(symbol => Timeframes.Select(tf => BinanceSubscription.Kline(symbol, tf))).ToArray();
+        BinanceSubscription[] subscriptions = Symbols.SelectMany(symbol => Timeframes.Select(tf => BinanceSubscription.Kline(symbol, tf)))
+            .Concat(Symbols.Select(BinanceSubscription.Ticker)).ToArray();
         TimeSpan backoff = TimeSpan.FromSeconds(1);
         try
         {
@@ -73,9 +76,12 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
                     client.Diagnostic += Diagnose;
                     await foreach (BinanceStreamEnvelope envelope in client.ReadAsync(subscriptions, attempt.Token).ConfigureAwait(false))
                     {
-                        if (envelope.Payload is not BinanceKlineEvent kline
-                            || !Symbols.Contains(kline.Symbol, StringComparer.Ordinal) || !Timeframes.Contains(kline.Kline.Timeframe, StringComparer.Ordinal)) continue;
-                        Accept(envelope, kline);
+                        if (envelope.Payload is BinanceKlineEvent kline
+                            && Symbols.Contains(kline.Symbol, StringComparer.Ordinal) && Timeframes.Contains(kline.Kline.Timeframe, StringComparer.Ordinal))
+                            Accept(envelope, kline);
+                        else if (envelope.Payload is BinanceTickerEvent ticker && Symbols.Contains(ticker.Symbol, StringComparer.Ordinal))
+                            Accept(envelope, ticker);
+                        else continue;
                         received = true;
                     }
                     lock (_gate)
@@ -125,12 +131,26 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
             if (same is not null && (candle.EventAt < same.EventAt || same.IsClosed && !candle.IsClosed)) return;
             LiveCandle[] candles = (previous?.Candles ?? []).Where(c => c.OpenAt != candle.OpenAt)
                 .Append(candle).OrderBy(static c => c.OpenAt).TakeLast(4).ToArray();
-            LiveCandle latest = candles[^1];
+            _tickers.TryGetValue(item.Symbol, out Ticker? ticker);
             Transition(LiveConnectionState.Connected, null);
-            _streams[key] = new(item.Symbol, k.Timeframe, _state, candles, latest.Close,
-                latest.EventAt, latest.ReceivedAt, ++_revision, _reconnects, null);
+            _streams[key] = new(item.Symbol, k.Timeframe, _state, candles, ticker?.Price,
+                ticker?.EventAt, ticker?.ReceivedAt, ++_revision, _reconnects, null)
+            {
+                CandleRevision = (previous?.CandleRevision ?? 0) + 1
+            };
         }
     }
+
+    private void Accept(BinanceStreamEnvelope envelope, BinanceTickerEvent item)
+    {
+        DateTimeOffset eventAt = DateTimeOffset.FromUnixTimeMilliseconds(item.EventTimeMilliseconds);
+        lock (_gate)
+        {
+            Transition(LiveConnectionState.Connected, null);
+            _tickers[item.Symbol] = new(item.LastPrice, eventAt, envelope.ReceiveTime.Value, _generation, ++_revision);
+        }
+    }
+
 
     private void Diagnose(BinanceStreamDiagnostic diagnostic)
     {
@@ -145,8 +165,10 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
                 if (blocked) _attempt?.Cancel();
             }
             else if (diagnostic.Kind == BinanceStreamDiagnosticKind.Stale)
-                Transition(LiveConnectionState.Stale, "receive-timeout-or-old-event");
-        }
+            {
+                _reason = "receive-timeout-or-old-event";
+                _stateRevision = ++_revision;
+            }
     }
 
     public LiveMarketView Read(string symbol, string timeframe, DateTimeOffset now)
@@ -154,13 +176,38 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
         lock (_gate)
         {
             LiveMarketView frame = _streams.GetValueOrDefault((symbol, timeframe)) ?? LiveMarketView.Empty(symbol, timeframe);
-            LiveConnectionState state = _state;
-            if (state == LiveConnectionState.Connected)
+            _tickers.TryGetValue(symbol, out Ticker? ticker);
+            DataFreshness tickerFreshness = ticker is null ? DataFreshness.Unknown
+                : _state == LiveConnectionState.Connected && ticker.Generation == _generation
+                    && ticker.ReceivedAt <= now && ticker.EventAt <= now
+                    && now - ticker.ReceivedAt <= StaleAfter && now - ticker.EventAt <= StaleAfter
+                    ? DataFreshness.Fresh : DataFreshness.Stale;
+            LiveCandle? closed = frame.Candles.LastOrDefault(static candle => candle.IsClosed);
+            LiveCandle? latestKline = frame.Candles.Count == 0 ? null : frame.Candles[^1];
+            bool klineFresh = latestKline is { } recent && _state == LiveConnectionState.Connected
+                && recent.Generation == _generation && recent.EventAt <= now && recent.ReceivedAt <= now
+                && now - recent.EventAt <= StaleAfter && now - recent.ReceivedAt <= StaleAfter;
+            bool gapFree = true;
+            for (int index = 1; index < frame.Candles.Count; index++)
+                if (frame.Candles[index].OpenAt - frame.Candles[index - 1].OpenAt != frame.Interval)
+                    gapFree = false;
+            long intervalMilliseconds = (long)frame.Interval.TotalMilliseconds;
+            long expectedCloseMilliseconds = now.ToUnixTimeMilliseconds() / intervalMilliseconds * intervalMilliseconds;
+            DataFreshness closedFreshness = closed is null ? DataFreshness.Unknown
+                : klineFresh && gapFree && closed.ClosedAt.ToUnixTimeMilliseconds() == expectedCloseMilliseconds
+                    && closed.EventAt <= now && closed.ReceivedAt <= now ? DataFreshness.Fresh : DataFreshness.Stale;
+            return frame with
             {
-                if (frame.Candles.Count == 0 || frame.Candles[^1].Generation != _generation) state = LiveConnectionState.Connecting;
-                else if (now - frame.ReceivedAt > StaleAfter || now - frame.EventAt > StaleAfter) state = LiveConnectionState.Stale;
-            }
-            return frame with { State = state, Revision = Math.Max(frame.Revision, _stateRevision), Reconnects = _reconnects, Reason = _reason };
+                State = _state,
+                Price = ticker?.Price,
+                EventAt = ticker?.EventAt,
+                ReceivedAt = ticker?.ReceivedAt,
+                Revision = Math.Max(Math.Max(frame.Revision, ticker?.Revision ?? 0), _stateRevision),
+                Reconnects = _reconnects,
+                Reason = _reason,
+                TickerFreshness = tickerFreshness,
+                ClosedCandleFreshness = closedFreshness
+            };
         }
     }
 

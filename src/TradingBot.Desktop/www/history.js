@@ -2,9 +2,10 @@
   'use strict';
   let periods=[], catalog=[], symbols=[], pro=null, packet=null, prepared=null;
   let epoch=0, revision=-1, nextId=0, pageBusy=false, subscriber=null, pages=0, liveUpdates=0, displayThrough=0;
+  let createdSignalOverlayInstances=0;
   let lastFitRevision=0;
   let scope='', restoring=false, active=true, saveTimer=null, lastSaved='', appearance={}, templates=Object.create(null), templatesWritable=true;
-  let currentProfile='Пользовательский', hoveredBar=null;
+  let currentProfile='Пользовательский', hoveredBar=null, signalOverlayEnabled=true, lastFocusedSignalId=null;
   const pending=new Map(), gaps=new Map(), overlays=new Map(), drawingIds=new Set(), savedDrawings=new Map();
   const renderFigures=new Map(), blockedIndicators=new Map();
   const failedScopes=new Set();
@@ -70,6 +71,9 @@
   }
   window.showHistory=async data=>{
     if(!pro)return;
+    const overlayChanged=typeof data.signalOverlayEnabled==='boolean'&&signalOverlayEnabled!==data.signalOverlayEnabled;
+    if(typeof data.signalOverlayEnabled==='boolean')signalOverlayEnabled=data.signalOverlayEnabled;
+    if(overlayChanged&&stateScope(data)===scope)scheduleSave();
     prepared=data;
     const own=++epoch;
     if(data.loading) {
@@ -93,6 +97,10 @@
     subscriber=null;liveUpdates=0;pages=0;
     chart.applyNewData(data.bars,data.bars.length>0&&data.more);
     if(anchor!==null)chart.scrollToTimestamp(anchor,0);
+    if(data.selectedSignalId&&Number.isFinite(data.selectedSignalTimestamp)) {
+      if(lastFocusedSignalId!==data.selectedSignalId)chart.scrollToTimestamp(data.selectedSignalTimestamp,0);
+      lastFocusedSignalId=data.selectedSignalId;
+    } else lastFocusedSignalId=null;
     subscriber=row=>pro.getChart().updateData(row);afterPaint();
   };
   window.showHistoryLive=update=>{
@@ -105,7 +113,14 @@
     if(!packet||packet.replay!=='Off'||update.product!==packet.product||update.interval!==packet.interval)return;
     hoveredBar=null;
     for(const bar of update.bars)subscriber?.(bar);
-    displayThrough=Math.max(displayThrough,update.through);gaps.delete('live-tail');
+    gaps.delete('live-tail');
+    for(const [key,gap] of gaps) {
+      if(key==='live-tail'||gap.end<=update.start||gap.start>=update.end)continue;
+      gaps.delete(key);
+      if(gap.start<update.start)gaps.set(gap.start+'-'+update.start,{...gap,end:update.start});
+      if(gap.end>update.end)gaps.set(update.end+'-'+gap.end,{...gap,start:update.end});
+    }
+    displayThrough=Math.max(displayThrough,update.through);
     for(const gap of update.gaps??[])gaps.set(gap.start+'-'+gap.end,gap);
     afterPaint();
   };
@@ -145,7 +160,7 @@
         tooltip:{showRule:'none',text:{size:13,family:'Segoe UI',color:'#D4DDE7'}}},
       indicator:{tooltip:{showRule:'none',text:{size:12,family:'Segoe UI',color:'#D4DDE7'}}},
       xAxis:{tickText:{size:13,family:'Segoe UI',color:'#A8B4C2'}},
-      yAxis:{tickText:{size:13,family:'Segoe UI',color:'#A8B4C2'}}
+      yAxis:{tickText:{size:12,family:'Segoe UI',color:'#A8B4C2'}}
     });
   }
   function applySymbolPrecision(data) {
@@ -216,7 +231,7 @@
     return {profile:currentProfile,profileVersion:2,indicators:pro.getIndicatorState().map(({name,visible,paneId})=>({name,visible:blockedIndicators.get(name)??visible,
       height:chart.getSize(paneId)?.height})),appearance,drawings:[...savedDrawings.values()],
       hiddenLayers:JSON.parse(document.getElementById('layer-settings').dataset.hidden??'[]'),
-      styles:chart.getStyles(),timezone:pro.getTimezone(),barSpace:chart.getBarSpace()};
+      styles:chart.getStyles(),timezone:pro.getTimezone(),barSpace:chart.getBarSpace(),signalOverlayEnabled};
   }
   async function save() {
     if(!pro||!scope||failedScopes.has(scope)||restoring||!active||packet?.replay==='Playing')return;
@@ -265,6 +280,10 @@
       const cleanDefaultMigration=stored?.profile==='Пользовательский'&&stored.profileVersion!==2;
       const existingProfile=!!stored?.profile&&!cleanDefaultMigration;
       scope=nextScope;appearance=stored?.appearance??{};savedDrawings.clear();drawingIds.clear();blockedIndicators.clear();
+      if('selectedSignalId' in data) {
+        signalOverlayEnabled=typeof stored?.signalOverlayEnabled==='boolean'?stored.signalOverlayEnabled:true;
+        send({kind:'signalOverlay',enabled:signalOverlayEnabled});
+      }
       const hiddenLayers=existingProfile?(stored.hiddenLayers??view.hiddenLayers):view.hiddenLayers;
       setProfileSelection(selectedProfile);setHiddenLayers(hiddenLayers);
       const chart=pro.getChart();chart.removeOverlay({groupId:'drawing_tools'});
@@ -315,10 +334,15 @@
   function report() {
     if(!pro||!packet)return;
     const chart=pro.getChart(),bars=chart.getDataList(),closed=bars.filter(b=>!b.preview);
-    const state={kind:'metrics',bars:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,
+    const signalOverlays=[...overlays.values()].filter(item=>item.layer==='signal');
+    const visibleSignalOverlays=signalOverlays.filter(item=>signalOverlayEnabled
+      &&(packet.replay==='Off'||item.start<=packet.cut)
+      &&(packet.replay==='Off'||Math.min(item.end,packet.cut)>=item.start)).length;
+    const state={kind:'metrics',sourceBars:packet.bars.length,bars:bars.length,first:bars[0]?.timestamp??null,last:bars.at(-1)?.timestamp??null,
       cut:packet.cut,interval:packet.interval,product:packet.product,replay:packet.replay,pages,liveUpdates,gaps:gaps.size,
       corePoints:closed.filter(b=>b.core?.kemad!==null&&b.core?.kemad!==undefined).length,
       futureRows:closed.filter(b=>b.timestamp>=packet.cut).length,overlays:overlays.size,
+      visibleSignalOverlays,createdSignalOverlayInstances,signalOverlayEnabled,
       indicators:pro.getIndicatorState().map(i=>i.name),drawings:drawingIds.size,visible:chart.getVisibleRange()};
     diagnostics.textContent=`${packet.product} · ${packet.interval} · свечей ${bars.length} · страниц ${pages} · пробелов ${gaps.size} · ${packet.coreLabel}`;
     window.historyObservation=state;send(state);
@@ -327,23 +351,33 @@
     if(!pro||!packet)return;
     const chart=pro.getChart(),bars=chart.getDataList();
     chart.removeOverlay({groupId:'history-gaps'});chart.removeOverlay({groupId:'core-evidence'});
+    createdSignalOverlayInstances=0;
     for(const gap of gaps.values()) {
       const following=bars.find(b=>b.timestamp>=gap.end);if(!following)continue;
-      chart.createOverlay({name:'HISTORY_GAP',groupId:'history-gaps',lock:true,
+      chart.createOverlay({name:'HISTORY_GAP',totalStep:2,groupId:'history-gaps',lock:true,
         points:[{timestamp:following.timestamp,value:following.high}],extendData:gap.label});
     }
     const hidden=new Set([...(packet.layers??[]),...JSON.parse(document.getElementById('layer-settings').dataset.hidden??'[]')]);
     for(const item of overlays.values()) {
-      if(hidden.has(item.layer)||packet.replay!=='Off'&&item.start>packet.cut)continue;
-      const points=[{timestamp:item.start,value:item.value}];
-      if(item.kind==='line') {
-        points.push({timestamp:item.end,value:item.value});
+      const signal=item.layer==='signal';
+      if(signal&&!signalOverlayEnabled||!signal&&hidden.has(item.layer))continue;
+      if(packet.replay!=='Off'&&item.start>packet.cut)continue;
+      const end=packet.replay==='Off'?item.end:Math.min(item.end,packet.cut);
+      if(end<item.start)continue;
+      let points=[{timestamp:item.start,value:item.value}];
+      if(item.kind==='zone')points=[
+        {timestamp:item.start,value:item.lower},{timestamp:item.start,value:item.upper},
+        {timestamp:end,value:item.upper},{timestamp:end,value:item.lower}];
+      else if(item.kind==='line') {
+        points.push({timestamp:end,value:item.value});
         if(item.lower!==null&&item.lower!==undefined&&item.upper!==null&&item.upper!==undefined)
-          points.push({timestamp:item.start,value:item.lower},{timestamp:item.end,value:item.lower},
-            {timestamp:item.start,value:item.upper},{timestamp:item.end,value:item.upper});
+          points.push({timestamp:item.start,value:item.lower},{timestamp:end,value:item.lower},
+            {timestamp:item.start,value:item.upper},{timestamp:end,value:item.upper});
       }
-      chart.createOverlay({name:item.kind==='line'?'CORE_LEVEL':'CORE_EVENT',id:'core-'+item.id,groupId:'core-evidence',lock:true,points,
+      const id=chart.createOverlay({name:item.kind==='zone'?'CORE_ZONE':item.kind==='line'?'CORE_LEVEL':'CORE_EVENT',
+        id:'core-'+item.id,groupId:'core-evidence',lock:true,points,
         extendData:item,onClick:()=>{send({kind:'cursor',text:item.label+' · '+item.value,timestamp:item.start,instrument:packet.instrument,product:packet.product,interval:packet.interval,cut:packet.cut});return false;}});
+      if(signal&&id)createdSignalOverlayInstances++;
     }
     for(const item of pro.getIndicatorState()) {
       const definition=catalog.find(d=>d.id===item.name),hiddenLayer=definition&&definition.layer!=='volume'&&hidden.has(definition.layer);
@@ -398,22 +432,26 @@
     }
     klinechartspro.loadLocales('ru-RU',ru);
     klinecharts.registerLocale('ru-RU',{time:'Время',open:'Откр.',high:'Макс.',low:'Мин.',close:'Закр.',volume:'Объём',turnover:'Оборот',change:'Изменение'});
-    klinecharts.registerOverlay({name:'HISTORY_GAP',totalStep:1,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    klinecharts.registerOverlay({name:'HISTORY_GAP',totalStep:2,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
       createPointFigures:({coordinates,bounding})=>coordinates.length?[{type:'line',attrs:{coordinates:[{x:coordinates[0].x,y:0},{x:coordinates[0].x,y:bounding.height}]},
         styles:{color:'#de7c87',size:1,style:'dashed'},ignoreEvent:true}]:[]});
-    klinecharts.registerOverlay({name:'CORE_LEVEL',totalStep:1,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    klinecharts.registerOverlay({name:'CORE_LEVEL',totalStep:3,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
       createPointFigures:({coordinates,overlay})=>{
         const figures=[];for(let i=0;i+1<coordinates.length;i+=2)figures.push({type:'line',attrs:{coordinates:[coordinates[i],coordinates[i+1]]},
           styles:{color:overlay.extendData.color,size:i===0?1.5:1,style:'dashed'}});
         return figures;
       }});
-    klinecharts.registerOverlay({name:'CORE_EVENT',totalStep:1,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    klinecharts.registerOverlay({name:'CORE_ZONE',totalStep:5,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+      createPointFigures:({coordinates,overlay})=>coordinates.length>=4?[{type:'polygon',attrs:{coordinates:coordinates.slice(0,4)},
+        styles:{color:overlay.extendData.color==='#de7c87'?'rgba(222,124,135,0.12)':'rgba(99,188,154,0.12)',
+          borderColor:overlay.extendData.color,style:'fill'}}]:[]});
+    klinecharts.registerOverlay({name:'CORE_EVENT',totalStep:2,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
       createPointFigures:({coordinates,overlay})=>{
         if(!coordinates.length)return [];
         const p=coordinates[0],color=overlay.extendData.color;
         const figures=overlay.extendData.kind==='exit'?[{type:'polygon',attrs:{coordinates:[{x:p.x,y:p.y-5},{x:p.x+5,y:p.y},{x:p.x,y:p.y+5},{x:p.x-5,y:p.y}]},
           styles:{color,borderColor:color,style:'stroke'}}]:[{type:'circle',attrs:{x:p.x,y:p.y,r:4},styles:{color,borderColor:color,style:'fill'}}];
-        if(['swings','structureEvents'].includes(overlay.extendData.layer))figures.push({type:'text',
+        if(['swings','structureEvents','signal'].includes(overlay.extendData.layer))figures.push({type:'text',
           attrs:{x:p.x+5,y:p.y-5,text:overlay.extendData.label.split(' · ')[0],align:'left',baseline:'bottom'},
           styles:{color,size:10,backgroundColor:'transparent',borderColor:'transparent',borderSize:0,paddingLeft:0,paddingRight:0,paddingTop:0,paddingBottom:0}});
         return figures;
@@ -477,7 +515,7 @@
       mainIndicators:catalog.filter(d=>d.price&&d.defaultEnabled&&d.timeframes.includes(prepared.interval)).map(d=>d.id),
       subIndicators:catalog.filter(d=>!d.price&&d.defaultEnabled&&d.timeframes.includes(prepared.interval)).map(d=>d.id),
       onDrawingCreated:id=>drawingIds.add(id),onDrawingChanged:drawingChanged,datafeed:feed});
-    const chart=pro.getChart();chart.setBarSpace(6);applyTheme(chart);
+    const chart=pro.getChart();chart.setBarSpace(6);chart.setOffsetRightDistance(42);applyTheme(chart);
     chart.setPriceVolumePrecision(activeSymbol?.pricePrecision??2,activeSymbol?.volumePrecision??3);
     document.fonts.ready.then(()=>{chart.resize();fitPanes();});
     chart.subscribeAction(klinecharts.ActionType.OnCrosshairChange,data=>{

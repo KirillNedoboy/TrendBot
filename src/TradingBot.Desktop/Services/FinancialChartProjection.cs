@@ -25,11 +25,17 @@ public static class FinancialChartProjection
     {
         ArgumentNullException.ThrowIfNull(frame);
         if (frame.Candles.Count == 0 || frame.CapturedAt is not { } cut) return [];
+        DateTimeOffset? visibleThrough = null;
+        foreach (DesktopCandle candle in frame.Candles)
+            if (candle.OpenAt <= cut && candle.ClosedAt <= cut && candle.AvailableAt <= cut
+                && (visibleThrough is not { } current || candle.OpenAt > current))
+                visibleThrough = candle.OpenAt;
+        if (visibleThrough is not { } chartEnd) return [];
         List<FinancialOverlay> result = [];
         if (frame.View.CurrentMarketState is { } market)
         {
-            Zones(result, market.LocalZones, "structure", frame.Candles[0].ClosedAt, cut);
-            Zones(result, market.HigherZones, "htf", frame.Candles[0].ClosedAt, cut);
+            Zones(result, market.LocalZones, "structure", frame.Candles[0].ClosedAt, cut, chartEnd);
+            Zones(result, market.HigherZones, "htf", frame.Candles[0].ClosedAt, cut, chartEnd);
             if (market.Context is { } context && context.AsOf.Value <= cut)
             {
                 Level("context-vwap", "context", context.Vwap.WindowStart.Value, context.Vwap.WindowEnd.Value, context.Vwap.Value, "VWAP · сохранённый context", "#91a9ce");
@@ -38,40 +44,101 @@ public static class FinancialChartProjection
                     Marker("liquidation-" + liquidation.EventId, "context", liquidation.AvailabilityTime.Value, liquidation.Price, "Наблюдаемая ликвидация · не полный поток", "#de7c87");
             }
         }
-        SignalOnlySignalCard? selected = frame.View.Signals.FirstOrDefault(s => s.SignalId == signalId);
-        if (selected is not null && Decision(selected) is { } decision && decision <= cut)
+        if (signalId is not null && frame.View.Signals.FirstOrDefault(s => s.SignalId == signalId) is { } signal
+            && Decision(signal) is { } decision && decision <= cut)
         {
-            SignalExitScenarioData[] scenarios = frame.View.ExitScenarios.Where(e => e.Data.SignalId == signalId).Select(e => e.Data).ToArray();
-            decimal? initialStop = scenarios.FirstOrDefault()?.InitialStop ?? selected.PriceLevels.StopLoss;
-            Level("entry", "levels", decision, cut, selected.ReferencePrice.Price, "Entry · модельный reference", "#91a9ce");
-            Level("initial-stop", "levels", decision, cut, initialStop, "Initial protective SL", "#de7c87");
-            Level("tp1", "levels", decision, cut, selected.PriceLevels.TakeProfit1, "TP1 · модельный", "#63bc9a");
-            Level("tp2", "levels", decision, cut, selected.PriceLevels.TakeProfit2, "TP2 · модельный", "#63bc9a");
-            foreach (SignalExitScenarioData scenario in scenarios)
+            SignalScenarioEvent[] events = frame.Snapshot.ScenarioEvents.Where(e => e.SignalId == signalId
+                    && e.EventTime.Value <= cut && e.AvailabilityTime.Value <= cut)
+                .OrderBy(e => e.AvailabilityTime.Value).ThenBy(e => e.StableSequence).ToArray();
+            SignalExitScenarioData[] snapshots = events.Where(e => e.ExitScenario is not null)
+                .Select(e => e.ExitScenario!).ToArray();
+            decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
+            string direction = signal.Direction.ToUpperInvariant();
+            decimal entry = signal.ReferencePrice.Price;
+            DateTimeOffset signalEnd = events.Where(e => e.Kind is SignalScenarioEventKind.Canceled or SignalScenarioEventKind.Expired)
+                .Select(e => e.AvailabilityTime.Value).DefaultIfEmpty(cut).Max();
+            Level("signal-entry", "signal", decision, signalEnd, entry, direction + " · Entry", "#91a9ce");
+            Level("signal-initial-stop", "signal", decision, signalEnd, initialStop, "Initial SL", "#de7c87");
+            Level("signal-tp1", "signal", decision, signalEnd, signal.PriceLevels.TakeProfit1, "TP1", "#63bc9a");
+            Level("signal-tp2", "signal", decision, signalEnd, signal.PriceLevels.TakeProfit2, "TP2", "#63bc9a");
+            Marker("signal-entry-marker", "signal", decision, entry, direction + " · Entry", "#91a9ce");
+            decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            bool longSignal = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase);
+            bool shortSignal = signal.Direction.Equals("Short", StringComparison.OrdinalIgnoreCase);
+            if (initialStop is { } stop && (longSignal && stop < entry || shortSignal && stop > entry))
+                Band("signal-risk-zone", decision, signalEnd, entry, stop, direction + " · risk", "#de7c87");
+            if (target is { } takeProfit && (longSignal && takeProfit > entry || shortSignal && takeProfit < entry))
+                Band("signal-reward-zone", decision, signalEnd, entry, takeProfit, direction + " · reward", "#63bc9a");
+            foreach (SignalExitScenarioData scenario in snapshots.GroupBy(s => s.ScenarioId, StringComparer.Ordinal).Select(group => group.First()))
+                if (scenario.Target is { } scenarioTarget)
+                    Level("signal-target-" + scenario.ScenarioId, "signal", decision, signalEnd, scenarioTarget,
+                        "TP · " + scenario.PolicyKey, "#63bc9a");
+            foreach (SignalExitScenarioEventGroup group in ScenarioGroups(events, cut))
             {
-                Level("target-" + scenario.ScenarioId, "levels", decision, cut, scenario.Target, scenario.PolicyKey + " target", "#63bc9a");
-                if (scenario.CurrentStop != initialStop)
-                    Level("stop-" + scenario.ScenarioId, "levels", scenario.UpdatedAt.Value, cut, scenario.CurrentStop, scenario.PolicyKey + " stop", "#de7c87");
+                if (group.Value.CurrentStop is not { } currentStop) continue;
+                Level("signal-current-stop-" + group.Value.ScenarioId + "-" + group.Sequence, "signal", group.At, group.End, currentStop,
+                    "Current SL · " + group.Value.PolicyKey, "#de7c87");
             }
+            Dictionary<string, DesktopCandle> candles = frame.Candles.Where(c => c.ClosedAt <= cut && c.AvailableAt <= cut)
+                .ToDictionary(c => c.EventId, StringComparer.Ordinal);
+            foreach (SignalScenarioEvent e in events.Where(e => e.Kind == SignalScenarioEventKind.ExitScenarioCompleted
+                && e.ExitScenario is not null))
+                if (candles.TryGetValue(e.ExitScenario!.SourceEventId, out DesktopCandle? source))
+                    Marker("signal-exit-" + e.EventId, "signal", e.AvailabilityTime.Value, source.Close,
+                        "Завершение · " + (e.ExitScenario.TerminalReason ?? e.ExitScenario.OutcomeState), "#e3b76d", "exit");
         }
-        foreach (SignalOnlySignalCard signal in frame.View.Signals.Where(s => signalId is null || s.SignalId == signalId))
-            if (Decision(signal) is { } at && at <= cut)
-                Marker("entry-" + signal.SignalId, "events", at, signal.ReferencePrice.Price, "Вход · " + signal.SignalId, "#91a9ce");
-        Dictionary<string, DesktopCandle> candles = frame.Candles.ToDictionary(c => c.EventId, StringComparer.Ordinal);
-        foreach (SignalScenarioEvent e in frame.Snapshot.ScenarioEvents.Where(e => e.Kind == SignalScenarioEventKind.ExitScenarioCompleted
-            && e.ExitScenario is not null && (signalId is null || e.SignalId == signalId) && e.AvailabilityTime.Value <= cut))
-            if (candles.TryGetValue(e.ExitScenario!.SourceEventId, out DesktopCandle? source))
-                result.Add(new("exit-" + e.EventId, "events", "exit", e.AvailabilityTime.Value.ToUnixTimeMilliseconds(),
-                    e.AvailabilityTime.Value.ToUnixTimeMilliseconds(), source.Close, "Модельное завершение · " + e.ExitScenario.PolicyKey, "#e3b76d"));
         return result.ToArray();
 
         void Level(string id, string layer, DateTimeOffset start, DateTimeOffset end, decimal? value, string label, string color)
         {
-            if (value is { } price && start <= end && start <= cut)
-                result.Add(new(id, layer, "line", start.ToUnixTimeMilliseconds(), (end > cut ? cut : end).ToUnixTimeMilliseconds(), price, label, color));
+            if (value is { } price && start <= end && start <= chartEnd)
+                result.Add(new(id, layer, "line", start.ToUnixTimeMilliseconds(), (end > chartEnd ? chartEnd : end).ToUnixTimeMilliseconds(), price, label, color));
         }
-        void Marker(string id, string layer, DateTimeOffset at, decimal price, string label, string color) =>
-            result.Add(new(id, layer, "entry", at.ToUnixTimeMilliseconds(), at.ToUnixTimeMilliseconds(), price, label, color));
+
+        void Band(string id, DateTimeOffset start, DateTimeOffset end, decimal first, decimal second, string label, string color)
+        {
+            decimal lower = Math.Min(first, second), upper = Math.Max(first, second);
+            if (start <= end && start <= chartEnd)
+                result.Add(new(id, "signal", "zone", start.ToUnixTimeMilliseconds(), (end > chartEnd ? chartEnd : end).ToUnixTimeMilliseconds(),
+                    (lower + upper) / 2m, label, color, lower, upper));
+        }
+
+        void Marker(string id, string layer, DateTimeOffset at, decimal price, string label, string color, string kind = "entry")
+        {
+            if (at <= chartEnd)
+                result.Add(new(id, layer, kind, at.ToUnixTimeMilliseconds(), at.ToUnixTimeMilliseconds(), price, label, color));
+        }
+    }
+
+    private sealed record SignalExitScenarioEventGroup(DateTimeOffset At, DateTimeOffset End, long Sequence, SignalExitScenarioData Value);
+
+    private static List<SignalExitScenarioEventGroup> ScenarioGroups(IReadOnlyList<SignalScenarioEvent> events, DateTimeOffset cut)
+    {
+        List<SignalExitScenarioEventGroup> groups = [];
+        foreach (IGrouping<string, SignalScenarioEvent> scenarioEvents in events.Where(e => e.ExitScenario is not null)
+            .GroupBy(e => e.ExitScenario!.ScenarioId, StringComparer.Ordinal))
+        {
+            SignalScenarioEvent[] ordered = scenarioEvents.ToArray();
+            DateTimeOffset terminalAt = ordered.Where(e => e.ExitScenario!.State != SignalExitScenarioState.Active)
+                .Select(e => e.AvailabilityTime.Value).DefaultIfEmpty(cut).Min();
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                SignalScenarioEvent item = ordered[i];
+                SignalExitScenarioData scenario = item.ExitScenario!;
+                if (scenario.CurrentStop is not { } stop || stop == scenario.InitialStop) continue;
+                bool changed = i == 0 || ordered[i - 1].ExitScenario?.CurrentStop != scenario.CurrentStop;
+                if (!changed) continue;
+                DateTimeOffset end = terminalAt;
+                for (int next = i + 1; next < ordered.Length; next++)
+                    if (ordered[next].ExitScenario?.CurrentStop != scenario.CurrentStop)
+                    {
+                        if (ordered[next].AvailabilityTime.Value < end) end = ordered[next].AvailabilityTime.Value;
+                        break;
+                    }
+                groups.Add(new(item.AvailabilityTime.Value, end, item.StableSequence, scenario));
+            }
+        }
+        return groups;
     }
 
     public static FinancialOverlay[] Structure(MarketStructureEvidence evidence, DateTimeOffset cut)
@@ -79,26 +146,30 @@ public static class FinancialChartProjection
         List<FinancialOverlay> result = [];
         DateTimeOffset first = evidence.Timeline.Frames.Count == 0 ? cut : evidence.Timeline.Frames[0].Bar.CloseTime.Value;
         Zones(result, evidence.ActiveZones, "structure", first, cut);
-        foreach (StructuralSwing swing in evidence.Swings.Where(s => s.Pivot.AvailabilityTime.Value <= cut))
+        foreach (StructuralSwing swing in evidence.Swings.Where(s => s.Pivot.EventTime.Value <= cut
+            && s.Pivot.ConfirmationTime.Value <= cut && s.Pivot.AvailabilityTime.Value <= cut))
         {
             var pivot = swing.Pivot;
             result.Add(new("swing-" + pivot.PivotBar.Bar.EventId + "-" + pivot.Kind, "swings", "entry",
                 pivot.AvailabilityTime.Value.ToUnixTimeMilliseconds(), pivot.AvailabilityTime.Value.ToUnixTimeMilliseconds(),
                 pivot.Anchor, swing.Classification + " · экстремум " + pivot.PivotBar.CloseTime.Value.ToString("u", CultureInfo.InvariantCulture), "#91a9ce"));
         }
-        foreach (StructuralEvent e in evidence.Events.Where(e => e.AvailableAt.Value <= cut))
+        foreach (StructuralEvent e in evidence.Events.Where(e => e.OccurredAt.Value <= cut && e.AvailableAt.Value <= cut))
             result.Add(new(e.EventId, "structureEvents", "entry", e.AvailableAt.Value.ToUnixTimeMilliseconds(), e.AvailableAt.Value.ToUnixTimeMilliseconds(),
                 e.Price, e.Kind + " · " + e.Direction, "#e3b76d"));
         return result.ToArray();
     }
 
-    private static void Zones(List<FinancialOverlay> result, IEnumerable<StructuralZone> zones, string layer, DateTimeOffset first, DateTimeOffset cut)
+    private static void Zones(List<FinancialOverlay> result, IEnumerable<StructuralZone> zones, string layer, DateTimeOffset first,
+        DateTimeOffset cut, DateTimeOffset? visualEnd = null)
     {
-        foreach (StructuralZone zone in zones.Where(z => z.Active && z.AvailableAt.Value <= cut && z.RoleAvailableAt.Value <= cut))
+        DateTimeOffset end = visualEnd is { } visible && visible < cut ? visible : cut;
+        foreach (StructuralZone zone in zones.Where(z => z.Active && z.ConfirmedAt.Value <= cut
+            && z.AvailableAt.Value <= cut && z.RoleAvailableAt.Value <= cut))
         {
             DateTimeOffset start = zone.RoleAvailableAt.Value > first ? zone.RoleAvailableAt.Value : first;
-            if (start > cut) continue;
-            result.Add(new(layer + "-" + zone.LevelId, layer, "line", start.ToUnixTimeMilliseconds(), cut.ToUnixTimeMilliseconds(),
+            if (start > end) continue;
+            result.Add(new(layer + "-" + zone.LevelId, layer, "line", start.ToUnixTimeMilliseconds(), end.ToUnixTimeMilliseconds(),
                 zone.Anchor, layer + " · " + zone.Timeframe + " · " + zone.Role, layer == "htf" ? "#e3b76d" : "#91a9ce", zone.Lower, zone.Upper));
         }
     }
