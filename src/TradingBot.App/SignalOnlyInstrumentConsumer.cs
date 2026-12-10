@@ -1033,10 +1033,14 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
         SignalEvidenceRecord evidence = SignalEvidenceRecord.Create(identity,
             provenance, SignalEvidenceState.Complete, qualityReasons,
             candidate.Family == SetupType.DonchianFlowBreakout ? null : multiLaneInput, marketContext);
+        decimal? structuralExtreme = candidate.Family == SetupType.FailedBreakoutReclaim
+            && SignalResearchStrategyEvaluator.TryParseSweepExtreme(candidate.Reasons, out decimal parsedSweepExtreme)
+            ? parsedSweepExtreme
+            : null;
         SignalPriceLevels? priceLevels = _priceLevelsPolicy is null
             || candidate.Family == SetupType.DonchianFlowBreakout ? null
             : SignalPriceLevelEvaluator.Evaluate(evaluation.LaneA.PriceContext, signalBar,
-                candidate.Family, candidate.Direction, _priceLevelsPolicy);
+                candidate.Family, candidate.Direction, _priceLevelsPolicy, structuralExtreme);
         SignalRecord signal = SignalRecord.Create(identity, evidence,
             SignalAssessmentState.ConfirmedOnClosedBar,
             new SignalBarInterval(signalBar.Bar.OpenTime, signalBar.Bar.CloseTime),

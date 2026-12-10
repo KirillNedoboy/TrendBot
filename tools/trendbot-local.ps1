@@ -15,13 +15,36 @@ function Get-TrendBotContext {
     $directory = Join-Path $rootPath $relative
     $receipt = Get-Content -LiteralPath (Join-Path $directory 'launch.json') -Raw | ConvertFrom-Json -DateKind String
     $app = Join-Path $directory 'runtime/TradingBot.App.dll'
-    $until = [DateTimeOffset]::Parse($receipt.deadlineUtc, [Globalization.CultureInfo]::InvariantCulture)
+    $lifecycleProp = $receipt.PSObject.Properties['lifecycle']
+    $continuous = ($null -ne $lifecycleProp) -and ($lifecycleProp.Value -ceq 'continuous')
+    $marketDataProp = $receipt.PSObject.Properties['marketData']
+    $marketData = if ($null -ne $marketDataProp -and -not [string]::IsNullOrWhiteSpace($marketDataProp.Value)) { [string]$marketDataProp.Value } else { 'binance' }
+    if ($marketData -notin @('binance', 'okx')) {
+        throw 'Unsupported market data venue in local launch receipt.'
+    }
+    $until = $null
     $arguments = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json')
     if ($receipt.telegram -eq $true) {
         $arguments += @('--telegram-state', "$relative/telegram-delivery.sqlite")
     }
-    $arguments += @('--until', $receipt.deadlineUtc, '--stop-file', "$relative/stop.request")
-    if ($receipt.execution -ne 'none' -or $receipt.telegram -isnot [bool] -or $until.Offset -ne [TimeSpan]::Zero -or
+    if ($continuous) {
+        if ($null -ne $receipt.deadlineUtc) {
+            throw 'A continuous local signal-only receipt must not carry an experiment deadline.'
+        }
+        $arguments += @('--lifecycle', 'continuous')
+    }
+    else {
+        $until = [DateTimeOffset]::Parse($receipt.deadlineUtc, [Globalization.CultureInfo]::InvariantCulture)
+        if ($until.Offset -ne [TimeSpan]::Zero) {
+            throw 'The launch receipt does not identify this frozen local Signal-only experiment.'
+        }
+        $arguments += @('--until', $receipt.deadlineUtc)
+    }
+    if ($marketData -ceq 'okx') {
+        $arguments += @('--market-data', 'okx')
+    }
+    $arguments += @('--stop-file', "$relative/stop.request")
+    if ($receipt.execution -ne 'none' -or $receipt.telegram -isnot [bool] -or
         [IO.Path]::GetFullPath($receipt.workingDirectory) -ine $rootPath -or
         [string]::Join([char]0, $receipt.args) -cne [string]::Join([char]0, $arguments) -or
         [IO.Path]::GetFullPath($receipt.stopFile) -ine (Join-Path $directory 'stop.request')) {
@@ -34,7 +57,7 @@ function Get-TrendBotContext {
         [Text.Encoding]::UTF8.GetBytes($rootPath.ToLowerInvariant()))).ToLowerInvariant()
     [pscustomobject]@{
         Root = $rootPath; Directory = $directory; App = $app; Arguments = $arguments
-        Dotnet = [IO.Path]::GetFullPath($receipt.executable); Until = $until; Receipt = $receipt
+        Dotnet = [IO.Path]::GetFullPath($receipt.executable); Until = $until; Continuous = $continuous; MarketData = $marketData; Receipt = $receipt
         StopFile = Join-Path $directory 'stop.request'
         Journal = Join-Path $directory 'signal-journal.sqlite'
         PrivateDirectory = Join-Path $env:LOCALAPPDATA "TrendBot/LocalLauncher/$hash"
@@ -106,7 +129,7 @@ function Get-TrendBotState {
     $locked = (Test-TrendBotLock ($Context.Journal + '.run-lock')) -or
         (Test-TrendBotLock (Join-Path $Context.Directory 'research-profile.lock'))
     $stop = Test-Path -LiteralPath $Context.StopFile
-    $expired = [DateTimeOffset]::UtcNow -ge $Context.Until
+    $expired = (-not $Context.Continuous) -and ([DateTimeOffset]::UtcNow -ge $Context.Until)
     $state = if ($matches.Count -gt 1) { 'Conflict' }
         elseif ($matches.Count -eq 1 -and ($stop -or $expired)) { 'Stopping' }
         elseif ($matches.Count -eq 1) { 'Running' }
@@ -118,7 +141,8 @@ function Get-TrendBotState {
     [pscustomobject]@{
         State = $state; Pid = $(if ($matches.Count -eq 1) { $matches[0].Pid } else { $null })
         ProcessCreatedUtc = $(if ($matches.Count -eq 1) { $matches[0].CreatedUtc } else { $null })
-        CheckedUtc = [DateTimeOffset]::UtcNow.ToString('o'); DeadlineUtc = $Context.Until.ToString('o')
+        CheckedUtc = [DateTimeOffset]::UtcNow.ToString('o')
+        DeadlineUtc = $(if ($null -ne $Context.Until) { $Context.Until.ToString('o') } else { $null })
         StopRequested = [bool]$stop; RuntimeOrProfileLockHeld = [bool]$locked
         MatchingProcessCount = $matches.Count; Execution = 'none'
     }
@@ -222,7 +246,16 @@ function Start-TrendBotLocal {
             $stderr = Join-Path $Context.Directory "launcher-$stamp.stderr.log"
             $runner = Join-Path $Context.Root 'tools/run-research-profile.ps1'
             $workerArgs = @('-NoProfile', '-File', $runner, '-Profile', 'experimental',
-                '-DotnetPath', $Context.Dotnet, '-AppPath', $Context.App, '-Until', $Context.Receipt.deadlineUtc)
+                '-DotnetPath', $Context.Dotnet, '-AppPath', $Context.App)
+            if ($Context.Continuous) {
+                $workerArgs += '-Continuous'
+            }
+            else {
+                $workerArgs += @('-Until', $Context.Receipt.deadlineUtc)
+            }
+            if ($Context.MarketData -ceq 'okx') {
+                $workerArgs += @('-MarketData', 'okx')
+            }
             if ($Context.Receipt.telegram) { $workerArgs += '-EnableTelegram' }
             if ($state.StopRequested) { Remove-Item -LiteralPath $Context.StopFile }
             $worker = Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory $Context.Root `

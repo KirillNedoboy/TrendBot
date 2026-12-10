@@ -109,16 +109,25 @@ public static class SignalOnlyCommand
             && StringComparer.Ordinal.Equals(args[1], "--config")
             && !string.IsNullOrWhiteSpace(args[2]);
         for (int index = 3; validOptions && index < args.Length; index += 2)
-            validOptions = args[index] is "--telegram-state" or "--duration" or "--until" or "--stop-file" or "--symbols"
+            validOptions = args[index] is "--telegram-state" or "--duration" or "--until" or "--lifecycle" or "--market-data" or "--stop-file" or "--symbols"
                 && !string.IsNullOrWhiteSpace(args[index + 1])
                 && options.TryAdd(args[index], args[index + 1]);
-        if (!validOptions || options.ContainsKey("--duration") && options.ContainsKey("--until"))
+        bool hasLifecycle = options.TryGetValue("--lifecycle", out string? lifecycleText);
+        string marketDataVenue = options.TryGetValue("--market-data", out string? configuredVenue)
+            ? configuredVenue : "binance";
+        if (!validOptions
+            || options.ContainsKey("--duration") && options.ContainsKey("--until")
+            || hasLifecycle && (options.ContainsKey("--duration") || options.ContainsKey("--until")
+                || !StringComparer.Ordinal.Equals(lifecycleText, "continuous"))
+            || marketDataVenue is not ("binance" or "okx"))
         {
             await error.WriteLineAsync(
-                "Usage: signal-only --config <file> [--telegram-state <file>] [--duration <d.hh:mm:ss> | --until <UTC timestamp>] [--stop-file <file>] [--symbols <comma-separated configured symbols>]")
+                "Usage: signal-only --config <file> [--telegram-state <file>] [--duration <d.hh:mm:ss> | --until <UTC timestamp> | --lifecycle continuous] [--market-data binance|okx] [--stop-file <file>] [--symbols <comma-separated configured symbols>]")
                 .ConfigureAwait(false);
             return 2;
         }
+        bool continuousLifecycle = hasLifecycle;
+        bool useOkx = StringComparer.Ordinal.Equals(marketDataVenue, "okx");
 
         SignalOnlyConfiguration configuration;
         try
@@ -218,9 +227,9 @@ public static class SignalOnlyCommand
             }
             duration = until - now;
         }
-        if (configuration.ExperimentalExitSetVersion is not null && duration is null)
+        if (configuration.ExperimentalExitSetVersion is not null && duration is null && !continuousLifecycle)
         {
-            await error.WriteLineAsync("signal-only: experimental runtime requires a bounded duration or UTC deadline");
+            await error.WriteLineAsync("signal-only: experimental runtime requires a bounded duration, UTC deadline, or --lifecycle continuous");
             return 2;
         }
         string? stopFile = options.TryGetValue("--stop-file", out string? configuredStopFile)
@@ -253,7 +262,11 @@ public static class SignalOnlyCommand
             {
                 kind = "signal-only-starting",
                 experimental = configuration.ExperimentalExitSetVersion,
-                label = configuration.ExperimentalExitSetVersion is null ? "RESEARCH" : "EXPERIMENTAL — EDGE NOT CONFIRMED",
+                lifecycle = continuousLifecycle ? "continuous" : "bounded",
+                marketData = useOkx ? "okx-usdt-swap" : "binance-usdm",
+                label = configuration.ExperimentalExitSetVersion is null
+                    ? "RESEARCH"
+                    : continuousLifecycle ? "SIGNAL-ONLY CONTINUOUS" : "EXPERIMENTAL — EDGE NOT CONFIRMED",
                 symbols = selectedSymbols,
                 deadlineUtc = duration is { } remaining ? now + remaining : (DateTimeOffset?)null,
                 execution = "none"
@@ -263,7 +276,7 @@ public static class SignalOnlyCommand
                 ? null : new FileStream(configuration.SignalJournalPath + ".run-lock",
                     FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             await RunConfiguredAsync(configuration, TextWriter.Synchronized(output), runStop,
-                deliveryPath, botToken, chatId, selectedSymbols).ConfigureAwait(false);
+                deliveryPath, botToken, chatId, selectedSymbols, useOkx).ConfigureAwait(false);
             return 0;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested
@@ -526,13 +539,15 @@ public static class SignalOnlyCommand
 
     private static async Task RunConfiguredAsync(SignalOnlyConfiguration configuration,
         TextWriter output, CancellationTokenSource runStop, string? deliveryPath,
-        string? botToken, string? chatId, IReadOnlyList<string> selectedSymbols)
+        string? botToken, string? chatId, IReadOnlyList<string> selectedSymbols, bool useOkx = false)
     {
         output = TextWriter.Synchronized(output);
         SignalOnlyRuntimeDiagnostics diagnostics = new(configuration.SignalJournalPath + ".runtime-faults.jsonl",
             output, botToken, chatId);
         using HttpClient httpClient = new();
-        BinancePublicRestClient restClient = new(httpClient);
+        IBinancePublicRestClient restClient = useOkx
+            ? new OkxPublicRestClient(httpClient)
+            : new BinancePublicRestClient(httpClient);
         using SqliteNativeBarInputLedger inputLedger =
             SqliteNativeBarInputLedger.Open(configuration.InputLedgerPath);
         using SqliteSignalJournalStore signalJournal =
@@ -565,7 +580,7 @@ public static class SignalOnlyCommand
             savedChartDirectory: configuration.SignalJournalPath + ".charts");
         List<Task> tasks = selectedSymbols
             .Select(symbol => SignalOnlyRuntimeDiagnostics.SuperviseAsync(
-                localStop => RunInstrumentAsync(symbol, configuration, restClient, inputLedger, signalJournal, output, localStop),
+                localStop => RunInstrumentAsync(symbol, configuration, restClient, inputLedger, signalJournal, output, localStop, useOkx),
                 new(symbol, null, "instrument-worker"), runStop, diagnostics))
             .ToList();
         Task marketCompletion = Task.WhenAll(tasks);
@@ -615,10 +630,10 @@ public static class SignalOnlyCommand
     }
 
     private static async Task RunInstrumentAsync(string symbol,
-        SignalOnlyConfiguration configuration, BinancePublicRestClient restClient,
+        SignalOnlyConfiguration configuration, IBinancePublicRestClient restClient,
         SqliteNativeBarInputLedger inputLedger,
         SqliteSignalJournalStore signalJournal, TextWriter output,
-        CancellationTokenSource runStop)
+        CancellationTokenSource runStop, bool useOkx = false)
     {
         SignalOnlyProcessingContext processing = new(symbol, null, "instrument-initialization");
         try
@@ -680,38 +695,56 @@ public static class SignalOnlyCommand
                 }
 
                 processing = new(symbol, null, "shared-market-stream");
-                using BinanceMarketWebSocketClient marketClient = new();
-                marketClient.Diagnostic += diagnostic =>
+                if (useOkx)
                 {
-                    foreach ((NativePublicKlineFeed feed, _) in consumers)
+                    OkxPublicWebSocketClient okxStream = new();
+                    Task priceTask = RunOkxSharedPriceAsync(symbol, consumers, okxStream,
+                        signalJournal, output, runStop.Token);
+                    if (multiLane is null)
                     {
-                        if (diagnostic.StreamName is null
-                            || diagnostic.StreamName == BinanceSubscription.Kline(symbol, feed.SetupTimeframe).StreamName
-                            || diagnostic.StreamName == BinanceSubscription.Kline(symbol, feed.ContextTimeframe).StreamName)
-                        {
-                            feed.OnStreamDiagnostic(diagnostic);
-                        }
+                        await priceTask.ConfigureAwait(false);
                     }
-                    if (diagnostic.Kind != BinanceStreamDiagnosticKind.Duplicate)
+                    else
                     {
-                        output.WriteLine(JsonSerializer.Serialize(new
-                        {
-                            kind = "public-stream-diagnostic",
-                            symbol,
-                            code = diagnostic.Kind.ToString()
-                        }));
+                        await RunMultiLaneAsync(priceTask, multiLane.RunOkxAsync(okxStream, runStop.Token),
+                            runStop).ConfigureAwait(false);
                     }
-                };
-                Task priceTask = RunSharedPriceAsync(symbol, consumers, marketClient,
-                    signalJournal, output, runStop.Token);
-                if (multiLane is null)
-                {
-                    await priceTask.ConfigureAwait(false);
                 }
                 else
                 {
-                    await RunMultiLaneAsync(priceTask, multiLane.RunAsync(runStop.Token),
-                        runStop).ConfigureAwait(false);
+                    using BinanceMarketWebSocketClient marketClient = new();
+                    marketClient.Diagnostic += diagnostic =>
+                    {
+                        foreach ((NativePublicKlineFeed feed, _) in consumers)
+                        {
+                            if (diagnostic.StreamName is null
+                                || diagnostic.StreamName == BinanceSubscription.Kline(symbol, feed.SetupTimeframe).StreamName
+                                || diagnostic.StreamName == BinanceSubscription.Kline(symbol, feed.ContextTimeframe).StreamName)
+                            {
+                                feed.OnStreamDiagnostic(diagnostic);
+                            }
+                        }
+                        if (diagnostic.Kind != BinanceStreamDiagnosticKind.Duplicate)
+                        {
+                            output.WriteLine(JsonSerializer.Serialize(new
+                            {
+                                kind = "public-stream-diagnostic",
+                                symbol,
+                                code = diagnostic.Kind.ToString()
+                            }));
+                        }
+                    };
+                    Task priceTask = RunSharedPriceAsync(symbol, consumers, marketClient,
+                        signalJournal, output, runStop.Token);
+                    if (multiLane is null)
+                    {
+                        await priceTask.ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await RunMultiLaneAsync(priceTask, multiLane.RunAsync(runStop.Token),
+                            runStop).ConfigureAwait(false);
+                    }
                 }
             }
             finally
@@ -732,6 +765,71 @@ public static class SignalOnlyCommand
             runStop.Cancel();
             SignalOnlyRuntimeDiagnostics.Attach(exception, processing);
             throw;
+        }
+    }
+
+    private static async Task RunOkxSharedPriceAsync(string symbol,
+        IReadOnlyList<(NativePublicKlineFeed Feed, SignalOnlyInstrumentConsumer Consumer)> consumers,
+        OkxPublicWebSocketClient okxStream, SqliteSignalJournalStore journal,
+        TextWriter output, CancellationToken cancellationToken)
+    {
+        string[] timeframes = consumers
+            .SelectMany(item => item.Feed.SetupOnly
+                ? new[] { item.Feed.SetupTimeframe }
+                : new[] { item.Feed.SetupTimeframe, item.Feed.ContextTimeframe })
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        void OnDiagnostic(BinanceStreamDiagnostic diagnostic)
+        {
+            foreach ((NativePublicKlineFeed feed, _) in consumers)
+            {
+                feed.OnStreamDiagnostic(diagnostic);
+            }
+            if (diagnostic.Kind != BinanceStreamDiagnosticKind.Duplicate)
+            {
+                output.WriteLine(JsonSerializer.Serialize(new
+                {
+                    kind = "public-stream-diagnostic",
+                    marketData = "okx-usdt-swap",
+                    symbol,
+                    code = diagnostic.Kind.ToString()
+                }));
+            }
+        }
+        await foreach (BinanceStreamEnvelope envelope in okxStream.ReadKlinesAsync(
+            symbol, timeframes, OnDiagnostic, cancellationToken).ConfigureAwait(false))
+        {
+            if (envelope.Payload is not BinanceKlineEvent kline
+                || !StringComparer.Ordinal.Equals(kline.Symbol, symbol))
+            {
+                throw new InvalidDataException("The OKX public candle stream has an unexpected symbol or event.");
+            }
+            foreach ((NativePublicKlineFeed feed, SignalOnlyInstrumentConsumer consumer) in consumers)
+            {
+                if (kline.Kline.Timeframe != feed.SetupTimeframe
+                    && (feed.SetupOnly || kline.Kline.Timeframe != feed.ContextTimeframe))
+                {
+                    continue;
+                }
+                try
+                {
+                    await consumer.ProcessStreamEnvelopeAsync(envelope,
+                        update => WritePublicCloseAsync(update, symbol, feed.StreamId, journal, output,
+                            feed.SetupTimeframe, consumer.CaptureLiveMarketContext(update)),
+                        () => output.WriteLineAsync(JsonSerializer.Serialize(new
+                        {
+                            kind = "public-stream-receiving",
+                            marketData = "okx-usdt-swap",
+                            symbol,
+                            setupTimeframe = feed.SetupTimeframe
+                        })), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    SignalOnlyRuntimeDiagnostics.Attach(exception, consumer.ProcessingContext);
+                    throw;
+                }
+            }
         }
     }
 

@@ -209,10 +209,24 @@ public sealed record SignalPriceLevels
 
     internal static SignalPriceLevels Calculate(SignalPriceLevelPolicy policy,
         SignalPriceLevelParameters parameters, string timeframe, Direction direction,
-        ScreenerBar signalBar, decimal atr)
+        ScreenerBar signalBar, decimal atr, decimal? structuralExtreme = null)
     {
         decimal reference = signalBar.Close.Value;
-        decimal extreme = direction == Direction.Long ? signalBar.Bar.Low.Value : signalBar.Bar.High.Value;
+        decimal barExtreme = direction == Direction.Long ? signalBar.Bar.Low.Value : signalBar.Bar.High.Value;
+        decimal extreme = barExtreme;
+        if (structuralExtreme is { } overrideExtreme)
+        {
+            if (overrideExtreme <= 0m
+                || (direction == Direction.Long && overrideExtreme > reference)
+                || (direction == Direction.Short && overrideExtreme < reference))
+            {
+                return Unknown(policy, parameters, timeframe, direction, signalBar, atr,
+                    "price-levels-structural-extreme-invalid");
+            }
+            extreme = direction == Direction.Long
+                ? Math.Min(barExtreme, overrideExtreme)
+                : Math.Max(barExtreme, overrideExtreme);
+        }
         try
         {
             (decimal stop, decimal first, decimal second) = CalculateValues(policy.FormulaVersion,
@@ -270,7 +284,8 @@ public sealed record SignalPriceLevels
 public static class SignalPriceLevelEvaluator
 {
     public static SignalPriceLevels Evaluate(PriceContextFeatureResult context,
-        ScreenerBar signalBar, SetupType family, Direction direction, SignalPriceLevelPolicy policy)
+        ScreenerBar signalBar, SetupType family, Direction direction, SignalPriceLevelPolicy policy,
+        decimal? structuralExtreme = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(signalBar);
@@ -303,6 +318,6 @@ public static class SignalPriceLevelEvaluator
                 context.Channel.Atr is < 0m ? null : context.Channel.Atr, "price-levels-atr-unavailable");
         }
         return SignalPriceLevels.Calculate(policy, parameters, timeframe, direction,
-            signalBar, context.Channel.Atr.Value);
+            signalBar, context.Channel.Atr.Value, structuralExtreme);
     }
 }
