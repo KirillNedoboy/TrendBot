@@ -33,9 +33,9 @@ function New-DesktopRuntimeWorkspace {
     $tools = Join-Path $Workspace 'tools'
     foreach ($path in @($directory, $runtime, $tools)) { [IO.Directory]::CreateDirectory($path) | Out-Null }
     [IO.File]::WriteAllText($marker, '{"kind":"trendbot-desktop-isolated-public-workspace","execution":"none","telegram":false}')
-    Copy-Item -LiteralPath (Join-Path $Repository 'signal-only.experimental-local.example.json') -Destination $Workspace
+    Copy-Item -LiteralPath (Join-Path $Repository 'signal-only.experimental-local.example.json') -Destination $Workspace -Force
     foreach ($name in @('trendbot-local.ps1', 'run-research-profile.ps1')) {
-        Copy-Item -LiteralPath (Join-Path $Repository "tools/$name") -Destination $tools
+        Copy-Item -LiteralPath (Join-Path $Repository "tools/$name") -Destination $tools -Force
     }
     $releaseApp = Join-Path $Repository 'src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll'
     $sourceRuntimeDir = if (Test-Path -LiteralPath $releaseApp -PathType Leaf) {
@@ -88,8 +88,24 @@ try {
     $guard = [IO.File]::Open($guardPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     try {
         $existing = if (Test-Path -LiteralPath $receipt) { Get-TrendBotState (Get-TrendBotContext -Root $workspace) } else { $null }
-        if ($null -eq $existing -or $existing.State -eq 'Expired' -or
-            ($existing.State -in @('Stopped', 'StoppedByRequest') -and $null -ne $existing.DeadlineUtc)) {
+        $needsRefresh = $null -eq $existing -or $existing.State -eq 'Expired' -or
+            ($existing.State -in @('Stopped', 'StoppedByRequest') -and $null -ne $existing.DeadlineUtc)
+        if (-not $needsRefresh -and $existing.State -in @('Stopped', 'StoppedByRequest')) {
+            $repoConfig = Join-Path $Repository 'signal-only.experimental-local.example.json'
+            $localConfig = Join-Path $workspace 'signal-only.experimental-local.example.json'
+            if (-not (Test-Path -LiteralPath $localConfig -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $repoConfig).Hash -ne (Get-FileHash -LiteralPath $localConfig).Hash) {
+                $needsRefresh = $true
+            }
+            $releaseApp = Join-Path $Repository 'src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll'
+            $localApp = Join-Path $workspace 'artifacts/trendbot-bober-experimental-local/runtime/TradingBot.App.dll'
+            if (-not $needsRefresh -and (Test-Path -LiteralPath $releaseApp -PathType Leaf) -and
+                ((Test-Path -LiteralPath $localApp -PathType Leaf) -eq $false -or
+                 (Get-FileHash -LiteralPath $releaseApp).Hash -ne (Get-FileHash -LiteralPath $localApp).Hash)) {
+                $needsRefresh = $true
+            }
+        }
+        if ($needsRefresh) {
             New-DesktopRuntimeWorkspace $workspace
         }
         Start-TrendBotLocal (Get-TrendBotContext -Root $workspace) -Resume | ConvertTo-Json -Depth 4 -Compress

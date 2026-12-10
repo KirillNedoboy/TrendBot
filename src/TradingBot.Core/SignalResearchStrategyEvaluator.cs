@@ -59,7 +59,7 @@ public static partial class SignalResearchStrategyEvaluator
             }
             else
             {
-                EvaluateStructural(bars, context.ConfirmedPivots.Pivots, policy,
+                EvaluateStructural(bars, context, policy,
                     reclaim, retest, candidates, unknown, onObservation);
             }
         }
@@ -86,15 +86,39 @@ public static partial class SignalResearchStrategyEvaluator
             new ImmutableValueList<string>(unknown.Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)));
 
+    public static bool TryParseSweepExtreme(IReadOnlyList<string>? reasons, out decimal sweepExtreme)
+    {
+        if (reasons is not null)
+        {
+            for (int index = 0; index < reasons.Count; index++)
+            {
+                string reason = reasons[index];
+                if (reason.StartsWith("sweep-extreme:", StringComparison.Ordinal)
+                    && decimal.TryParse(reason.AsSpan("sweep-extreme:".Length),
+                        NumberStyles.Number, CultureInfo.InvariantCulture, out decimal parsed)
+                    && parsed > 0m)
+                {
+                    sweepExtreme = parsed;
+                    return true;
+                }
+            }
+        }
+        sweepExtreme = 0m;
+        return false;
+    }
+
     private static void EvaluateStructural(ScreenerBar[] bars,
-        IReadOnlyList<PriceContextPivotEvidence> pivots, SignalResearchStrategyPolicy policy,
+        PriceContextFeatureResult context, SignalResearchStrategyPolicy policy,
         bool reclaim, bool retest, List<SignalResearchStrategyCandidate> candidates,
         List<string> unknown, Action<SignalResearchEntryObservation>? onObservation)
     {
-        PriceContextPivotEvidence[] ordered = pivots
+        PriceContextPivotEvidence[] ordered = context.ConfirmedPivots.Pivots
             .OrderBy(static pivot => pivot.ConfirmationTime.Value)
             .ThenBy(static pivot => pivot.ConfirmationSequence)
             .ThenBy(static pivot => pivot.Kind).ToArray();
+        decimal?[]? causalAtr = reclaim && policy.FailedReclaim is not null
+            ? ComputeCausalAtrSeries(bars, context.Configuration)
+            : null;
         PriceContextPivotEvidence? support = null;
         PriceContextPivotEvidence? resistance = null;
         StructuralEpisode longReclaim = default;
@@ -127,10 +151,13 @@ public static partial class SignalResearchStrategyEvaluator
             bool current = index == bars.Length - 1;
             if (reclaim)
             {
+                decimal? barAtr = causalAtr is null || index == 0 ? null : causalAtr[index - 1];
                 ApplyReclaim(ref longReclaim, support, Direction.Long, bar, index,
-                    policy.StructuralMaximumAgeBars, current, candidates, onObservation);
+                    policy.StructuralMaximumAgeBars, policy.FailedReclaim, barAtr,
+                    context.HtfContext, current, candidates, onObservation);
                 ApplyReclaim(ref shortReclaim, resistance, Direction.Short, bar, index,
-                    policy.StructuralMaximumAgeBars, current, candidates, onObservation);
+                    policy.StructuralMaximumAgeBars, policy.FailedReclaim, barAtr,
+                    context.HtfContext, current, candidates, onObservation);
             }
             if (retest)
             {
@@ -146,26 +173,153 @@ public static partial class SignalResearchStrategyEvaluator
         }
     }
 
+    private static decimal?[] ComputeCausalAtrSeries(ScreenerBar[] bars,
+        PriceContextFeatureConfiguration configuration)
+    {
+        decimal?[] values = new decimal?[bars.Length];
+        if (configuration.WidthKind != PriceContextChannelWidthKind.Atr
+            || configuration.ChannelWidthPeriod is not (> 0 and int period))
+        {
+            return values;
+        }
+        RunningAverage atr = new(period, rma: configuration.AtrMode == PriceContextAtrMode.Rma);
+        try
+        {
+            for (int index = 0; index < bars.Length; index++)
+            {
+                ScreenerBar bar = bars[index];
+                decimal previous = index == 0 ? bar.Close.Value : bars[index - 1].Close.Value;
+                decimal trueRange = Math.Max(checked(bar.Bar.High.Value - bar.Bar.Low.Value),
+                    Math.Max(Math.Abs(checked(bar.Bar.High.Value - previous)),
+                        Math.Abs(checked(bar.Bar.Low.Value - previous))));
+                values[index] = atr.Add(trueRange);
+            }
+        }
+        catch (OverflowException)
+        {
+            return new decimal?[bars.Length];
+        }
+        return values;
+    }
+
     private static void ApplyReclaim(ref StructuralEpisode episode,
         PriceContextPivotEvidence? available, Direction direction, ScreenerBar bar,
-        int index, int maximumAge, bool current,
+        int index, int maximumAge, FailedReclaimProfile? reclaimProfile, decimal? barAtr,
+        PriceContextHtfContext htfContext, bool current,
         List<SignalResearchStrategyCandidate> candidates,
         Action<SignalResearchEntryObservation>? onObservation)
     {
+        bool isLong = direction == Direction.Long;
+        int effectiveMaxAge = reclaimProfile?.MaxReclaimAgeBars ?? maximumAge;
         bool expired = false;
         if (episode.Anchor is { } anchor)
         {
-            if (index - episode.StartIndex > maximumAge)
+            if (index - episode.StartIndex > effectiveMaxAge)
             {
                 episode = default;
                 expired = true;
             }
             else
             {
-                bool reclaimed = direction == Direction.Long
+                decimal updatedExtreme = isLong
+                    ? Math.Min(episode.RetestExtreme, bar.Bar.Low.Value)
+                    : Math.Max(episode.RetestExtreme, bar.Bar.High.Value);
+                episode.RetestExtreme = updatedExtreme;
+                if (reclaimProfile is not null)
+                {
+                    if (barAtr is not > 0m)
+                    {
+                        Observe("Unknown", "failed-reclaim-atr-unavailable");
+                        return;
+                    }
+                    decimal sweepDepth = isLong
+                        ? anchor.Anchor - updatedExtreme
+                        : updatedExtreme - anchor.Anchor;
+                    if (sweepDepth > reclaimProfile.MaxBreachAtr * barAtr.Value)
+                    {
+                        episode = default;
+                        Observe("NoSetup", "failed-breakout-breach-too-deep");
+                        return;
+                    }
+                }
+                bool reclaimed = isLong
                     ? bar.Close.Value > anchor.Anchor : bar.Close.Value < anchor.Anchor;
                 if (reclaimed)
                 {
+                    if (reclaimProfile is not null)
+                    {
+                        decimal atr = barAtr!.Value;
+                        decimal sweepDepth = isLong
+                            ? anchor.Anchor - updatedExtreme
+                            : updatedExtreme - anchor.Anchor;
+                        if (sweepDepth < reclaimProfile.MinBreachAtr * atr)
+                        {
+                            episode = default;
+                            Observe("NoSetup", "failed-breakout-sweep-too-shallow");
+                            return;
+                        }
+                        decimal range = bar.Bar.High.Value - bar.Bar.Low.Value;
+                        if (range <= 0m)
+                        {
+                            episode = default;
+                            Observe("NoSetup", "failed-breakout-reclaim-flat-bar");
+                            return;
+                        }
+                        decimal closeLocation = isLong
+                            ? (bar.Close.Value - bar.Bar.Low.Value) / range
+                            : (bar.Bar.High.Value - bar.Close.Value) / range;
+                        if (closeLocation < reclaimProfile.MinDirectionalCloseLocation)
+                        {
+                            episode = default;
+                            Observe("NoSetup", "failed-breakout-reclaim-weak-close");
+                            return;
+                        }
+                        decimal extension = isLong
+                            ? bar.Close.Value - anchor.Anchor
+                            : anchor.Anchor - bar.Close.Value;
+                        if (extension > reclaimProfile.MaxReclaimExtensionAtr * atr)
+                        {
+                            episode = default;
+                            Observe("NoSetup", "failed-breakout-reclaim-overextended");
+                            return;
+                        }
+                        if (current && reclaimProfile.RejectCounterHtfTrend)
+                        {
+                            if (htfContext.State != PriceContextFeatureState.Ready)
+                            {
+                                episode = default;
+                                Observe("Unknown", "failed-breakout-htf-context-unavailable");
+                                return;
+                            }
+                            bool counterTrend = isLong
+                                ? htfContext.ConfirmedRegime == PriceContextHtfRegime.Bear
+                                : htfContext.ConfirmedRegime == PriceContextHtfRegime.Bull;
+                            if (counterTrend)
+                            {
+                                episode = default;
+                                Observe("NoSetup", "failed-breakout-counter-htf-trend");
+                                return;
+                            }
+                        }
+                        if (current)
+                        {
+                            List<string> extraReasons =
+                            [
+                                $"reclaim-age:{(index - episode.StartIndex).ToString(CultureInfo.InvariantCulture)}",
+                                $"sweep-depth-atr:{(sweepDepth / atr).ToString("0.####", CultureInfo.InvariantCulture)}"
+                            ];
+                            if (reclaimProfile.UseSweepExtremeStop)
+                            {
+                                extraReasons.Add($"sweep-extreme:{updatedExtreme.ToString(CultureInfo.InvariantCulture)}");
+                            }
+                            candidates.Add(Candidate(SetupType.FailedBreakoutReclaim, direction,
+                                "failed-breakout-reclaim-v2", anchor.PivotBar, bar,
+                                anchor.Anchor, episode.StartBar!, extraReasons: extraReasons));
+                        }
+                        episode = default;
+                        Observe("ConfirmedCandidate", "failed-breakout-reclaimed");
+                        return;
+                    }
                     if (current)
                     {
                         candidates.Add(Candidate(SetupType.FailedBreakoutReclaim, direction,
@@ -181,15 +335,35 @@ public static partial class SignalResearchStrategyEvaluator
         }
         if (available is null)
         {
-            Observe("Unknown", direction == Direction.Long ? "confirmed-support-unavailable" : "confirmed-resistance-unavailable");
+            Observe("Unknown", isLong ? "confirmed-support-unavailable" : "confirmed-resistance-unavailable");
             return;
         }
-        bool breached = direction == Direction.Long
+        bool breached = isLong
             ? bar.Bar.Open.Value >= available.Anchor && bar.Close.Value <= available.Anchor
                 && bar.Bar.Low.Value < available.Anchor
             : bar.Bar.Open.Value <= available.Anchor && bar.Close.Value >= available.Anchor
                 && bar.Bar.High.Value > available.Anchor;
-        if (breached) episode = new StructuralEpisode(available, index, bar, 0, 0m);
+        if (breached)
+        {
+            decimal initialExtreme = isLong ? bar.Bar.Low.Value : bar.Bar.High.Value;
+            if (reclaimProfile is not null)
+            {
+                if (barAtr is not > 0m)
+                {
+                    Observe("Unknown", "failed-reclaim-atr-unavailable");
+                    return;
+                }
+                decimal depth = isLong
+                    ? available.Anchor - initialExtreme
+                    : initialExtreme - available.Anchor;
+                if (depth > reclaimProfile.MaxBreachAtr * barAtr.Value)
+                {
+                    Observe("NoSetup", "failed-breakout-breach-too-deep");
+                    return;
+                }
+            }
+            episode = new StructuralEpisode(available, index, bar, 0, initialExtreme);
+        }
         Observe(breached ? "AwaitingReclaim" : "NoSetup", breached ? "failed-breakout-breach-awaiting-reclaim"
             : expired ? "reclaim-window-expired" : "no-failed-breakout-breach");
 
@@ -259,7 +433,7 @@ public static partial class SignalResearchStrategyEvaluator
     private static SignalResearchStrategyCandidate Candidate(SetupType family,
         Direction direction, string version, ScreenerBar anchor, ScreenerBar signal,
         decimal reference, ScreenerBar detection, string referenceKind = "level",
-        decimal? observedValue = null)
+        decimal? observedValue = null, IReadOnlyList<string>? extraReasons = null)
     {
         List<string> reasons =
         [
@@ -270,6 +444,10 @@ public static partial class SignalResearchStrategyEvaluator
         if (observedValue is { } value)
         {
             reasons.Add($"observed-value:{value.ToString(CultureInfo.InvariantCulture)}");
+        }
+        if (extraReasons is not null)
+        {
+            reasons.AddRange(extraReasons);
         }
         return new SignalResearchStrategyCandidate(family, direction, version,
             anchor, signal, detection, new ImmutableValueList<string>(reasons));

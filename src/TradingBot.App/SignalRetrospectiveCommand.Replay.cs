@@ -111,7 +111,7 @@ public static partial class SignalRetrospectiveCommand
                         }
                         else
                         {
-                            SignalPriceLevels levels = SignalPriceLevelEvaluator.Evaluate(lane.PriceContext, current, trial.Family, candidate.Direction, baseline.PriceLevelsPolicy!);
+                            SignalPriceLevels levels = SignalPriceLevelEvaluator.Evaluate(lane.PriceContext, current, trial.Family, candidate.Direction, baseline.PriceLevelsPolicy!, candidate.StructuralExtreme);
                             stop = levels.StopLoss;
                             target = levels.TakeProfit2;
                         }
@@ -223,19 +223,26 @@ public static partial class SignalRetrospectiveCommand
         void Count(string reason) => diagnostics[reason] = diagnostics.GetValueOrDefault(reason) + 1;
     }
 
-    private static IEnumerable<(Direction Direction, ScreenerBar Anchor)> LegacyCandidates(SetupType family,
+    private static IEnumerable<(Direction Direction, ScreenerBar Anchor, decimal? StructuralExtreme)> LegacyCandidates(SetupType family,
         LaneASignalEvaluationResult lane, SignalResearchStrategyEvaluation research, DonchianFlowSignalResult? donchian)
     {
         if (family == SetupType.DonchianFlowBreakout)
         {
             if (donchian is { State: DonchianFlowSignalState.Ready, Direction: { } direction })
-                yield return (direction, direction == Direction.Long ? donchian.UpperAnchor! : donchian.LowerAnchor!);
+                yield return (direction, direction == Direction.Long ? donchian.UpperAnchor! : donchian.LowerAnchor!, null);
             yield break;
         }
         if (family is not (SetupType.BoundaryRejection or SetupType.CenterRetest))
         {
             foreach (SignalResearchStrategyCandidate candidate in research.Candidates)
-                if (candidate.Family == family) yield return (candidate.Direction, candidate.AnchorBar);
+            {
+                if (candidate.Family != family) continue;
+                decimal? structuralExtreme = family == SetupType.FailedBreakoutReclaim
+                    && SignalResearchStrategyEvaluator.TryParseSweepExtreme(candidate.Reasons, out decimal parsedSweepExtreme)
+                    ? parsedSweepExtreme
+                    : null;
+                yield return (candidate.Direction, candidate.AnchorBar, structuralExtreme);
+            }
             yield break;
         }
         foreach (Direction direction in Enum.GetValues<Direction>())
@@ -247,7 +254,7 @@ public static partial class SignalRetrospectiveCommand
             PriceContextPivotKind kind = direction == Direction.Long ? PriceContextPivotKind.Low : PriceContextPivotKind.High;
             ScreenerBar? anchor = lane.PriceContext.ConfirmedPivots.Pivots.Where(pivot => pivot.Kind == kind
                 && pivot.PivotBar.EventTime.Value < lane.PriceContext.Cursor.AsOf.Value).LastOrDefault()?.PivotBar;
-            if (anchor is not null) yield return (direction, anchor);
+            if (anchor is not null) yield return (direction, anchor, null);
         }
     }
 }

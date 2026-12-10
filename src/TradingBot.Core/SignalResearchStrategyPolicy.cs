@@ -2,6 +2,42 @@
 
 namespace TradingBot.Core;
 
+/// <summary>Optional structural quality and sweep-extremum policy for Failed Breakout Reclaim (v2).</summary>
+public sealed record FailedReclaimProfile
+{
+    public int MaxReclaimAgeBars { get; }
+    public decimal MinBreachAtr { get; }
+    public decimal MaxBreachAtr { get; }
+    public decimal MinDirectionalCloseLocation { get; }
+    public decimal MaxReclaimExtensionAtr { get; }
+    public bool RejectCounterHtfTrend { get; }
+    public bool UseSweepExtremeStop { get; }
+
+    [JsonConstructor]
+    public FailedReclaimProfile(int maxReclaimAgeBars, decimal minBreachAtr, decimal maxBreachAtr,
+        decimal minDirectionalCloseLocation, decimal maxReclaimExtensionAtr,
+        bool rejectCounterHtfTrend, bool useSweepExtremeStop)
+    {
+        if (maxReclaimAgeBars <= 0
+            || minBreachAtr < 0m
+            || maxBreachAtr <= 0m
+            || minBreachAtr > maxBreachAtr
+            || minDirectionalCloseLocation < 0m || minDirectionalCloseLocation > 1m
+            || maxReclaimExtensionAtr <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxReclaimAgeBars),
+                "Failed-reclaim profile parameters must be explicit and valid.");
+        }
+        MaxReclaimAgeBars = maxReclaimAgeBars;
+        MinBreachAtr = minBreachAtr;
+        MaxBreachAtr = maxBreachAtr;
+        MinDirectionalCloseLocation = minDirectionalCloseLocation;
+        MaxReclaimExtensionAtr = maxReclaimExtensionAtr;
+        RejectCounterHtfTrend = rejectCounterHtfTrend;
+        UseSweepExtremeStop = useSweepExtremeStop;
+    }
+}
+
 /// <summary>Explicit, independent public-research strategy settings.</summary>
 public sealed record SignalResearchStrategyPolicy
 {
@@ -24,6 +60,8 @@ public sealed record SignalResearchStrategyPolicy
     public decimal FlowUpperExtreme { get; }
     public decimal FlowAtrScale { get; }
     public int CompressionLookbackBars { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FailedReclaimProfile? FailedReclaim { get; }
 
     [JsonConstructor]
     public SignalResearchStrategyPolicy(int formatVersion, string policyVersion,
@@ -36,14 +74,16 @@ public sealed record SignalResearchStrategyPolicy
         ImmutableValueList<string> flowAtrTimeframes,
         ImmutableValueList<string> compressionTimeframes, int structuralMaximumAgeBars,
         int flowLookbackBars, int flowSmoothingBars, decimal flowLowerExtreme,
-        decimal flowUpperExtreme, decimal flowAtrScale, int compressionLookbackBars)
+        decimal flowUpperExtreme, decimal flowAtrScale, int compressionLookbackBars,
+        FailedReclaimProfile? failedReclaim = null)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(formatVersion, CurrentFormatVersion);
         ContractGuard.RequireText(policyVersion, nameof(policyVersion));
         if (structuralMaximumAgeBars <= 0 || flowLookbackBars < 2
             || flowSmoothingBars <= 0 || flowLowerExtreme <= 0m
             || flowUpperExtreme >= 100m || flowLowerExtreme >= flowUpperExtreme
-            || flowAtrScale <= 0m || compressionLookbackBars < 2)
+            || flowAtrScale <= 0m || compressionLookbackBars < 2
+            || (failedReclaim is not null && failedReclaim.MaxReclaimAgeBars > structuralMaximumAgeBars))
         {
             throw new ArgumentOutOfRangeException(nameof(structuralMaximumAgeBars),
                 "Research strategy periods and thresholds must be explicit and valid.");
@@ -65,6 +105,7 @@ public sealed record SignalResearchStrategyPolicy
         FlowUpperExtreme = flowUpperExtreme;
         FlowAtrScale = flowAtrScale;
         CompressionLookbackBars = compressionLookbackBars;
+        FailedReclaim = failedReclaim;
     }
 
     private static ImmutableValueList<string> ValidateTimeframes(

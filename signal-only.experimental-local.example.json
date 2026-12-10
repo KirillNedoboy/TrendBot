@@ -141,7 +141,16 @@
     "flowLowerExtreme": 30,
     "flowUpperExtreme": 70,
     "flowAtrScale": 2,
-    "compressionLookbackBars": 14
+    "compressionLookbackBars": 14,
+    "failedReclaim": {
+      "maxReclaimAgeBars": 6,
+      "minBreachAtr": 0.15,
+      "maxBreachAtr": 2.5,
+      "minDirectionalCloseLocation": 0.55,
+      "maxReclaimExtensionAtr": 1.5,
+      "rejectCounterHtfTrend": true,
+      "useSweepExtremeStop": true
+    }
   },
   "priceLevelsPolicy": {
     "formatVersion": 2,
