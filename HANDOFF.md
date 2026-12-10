@@ -1,3 +1,25 @@
+## Stage 2 — Preregistered Ablation Matrix (`H1–H9`) for `quality-replay` (`signal-retrospective-ablation-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage2-ablation-matrix` at `C:\Users\Администратор\TrendBot-wt\stage2-ablation-matrix` (branched cleanly from `feat/stage1-net-cost-model` and merged `main` `9757c75`). Public-only / research-only; no private orders or execution authority (`PromotionVerdict = "DESCRIPTIVE-ABLATION-ONLY-STAGE-3-REQUIRED"`, `execution=false`).
+- **Core (`src/TradingBot.Core/ResearchAblationMatrixContracts.cs`, `ResearchAblationGates.cs`, BCL-only):**
+  - Added `ResearchAblationHypothesis` and `ResearchAblationMatrixManifest` (`ablation-matrix-h1-h9-v1`) enforcing canonical `H1–H9` ordering, SHA-256 manifest lock (`ComputeManifestSha256()`, `VerifyDeclaredHash()`), explicit cumulative trial counter `M_total = PriorEvaluatedTrials + 9` (`432 + 9 = 441`), unified liquid symbol universe, fixed risk per trade, and hard rejection of excluded families/timeframes (`5m`, `donchian-30m`, `BoundaryRejection`, `CenterRetest`, `Flow-*`, `BreakoutRetestContinuation`).
+  - Added strictly causal, fail-closed `ResearchAblationGates`: `EvaluateUtcVwapGate` (current UTC-day cumulative `QuoteVolume / Volume`, zero-vol -> `Unknown`), `EvaluateFundingCrowdingGate` (verified prior `ResearchFundingRateObservation`, unverified -> `Unknown`), and `EvaluateLaneBCGate` (`Required` without historical Lane B/C capture -> fail-closed `Unknown`).
+- **App (`SignalRetrospectiveProtocol.cs`, `SignalRetrospectiveAblation.cs`, `SignalRetrospectiveCommand.cs`, `SignalRetrospectiveCommand.Frozen.cs`) & Frozen Manifest:**
+  - Wired additive `signal-retrospective-ablation-v1` mode into `quality-replay` (preserving `signal-retrospective-v1` and `signal-retrospective-v2` unchanged).
+  - Evaluates all 9 preregistered hypotheses (`H1` Control A `30m/1h`, `H2` + Lane B/C, `H3` `1h/4h`, `H4` structural sweep-extremum SL `+ 0.1 ATR`, `H5` causal UTC-VWAP gate, `H6` Control B `Donchian-flow 1h` SL13/TP89, `H7` trailing channel exit without TP89, `H8` + funding crowding filter `5 bps`, `H9` Compression/Expansion `1h/4h` trailing comparator) over `[1.0x, 1.5x, 2.0x]` net-cost stresses.
+  - Emits `ablation-manifest.json`, `ablation-report.json`, and `ablation-summary.md` with exact `M_total = 441` and verified SHA-256.
+  - Added frozen manifest example `signal-quality.ablation-h1-h9.example.json` (`declaredManifestSha256 = 4527df26547311461959ba963521c9497d797c76d3cc8ffe0d41f4d3e41b30a9`, 5 liquid symbols `BTCUSDT/ETHUSDT/SOLUSDT/BNBUSDT/XRPUSDT`, fixed `0.5%` risk, clean 2025 windows excluding the 7 previously viewed retrospective windows).
+- **Tests (`ResearchAblationMatrixContractsTests.cs`, `ResearchAblationGatesTests.cs`, `SignalRetrospectiveAblationTests.cs`):**
+  - Verified Core contract validation, SHA-256 tamper fail-closed exit before network calls, causal UTC-VWAP & funding crowding gates, `H1..H9` replay behavior, `FreezeStudy` 9-trial registration, and example manifest validation.
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 2 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --no-restore --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1845/1846 PASS (`Core.Tests`, `Exchange.Binance.Tests`, `Replay.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; single pre-existing unrelated regenerated-ZIP timestamp flake in `HistoryArchiveRangeTests.Monthly404FallsBackToDailyButDoesNotInventPreListingHistory`, already documented below).
+
 ## Stage 1 — Net-Cost & Execution Model for `quality-replay` (`signal-retrospective-v2`), 2026-12-10
 
 - **Branch / Worktree:** `feat/stage1-net-cost-model` at `C:\Users\Администратор\TrendBot-wt\stage1-net-cost-model` (branched from clean `HEAD d7d26dd`, leaving unrelated uncommitted Desktop edits in the main workspace untouched). Public-only / research-only; no private orders or execution authority (`AutomaticExecutionAllowed = false`, `StatisticalImprovementEstablished = false`).

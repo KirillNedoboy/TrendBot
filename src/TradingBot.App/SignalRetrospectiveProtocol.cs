@@ -16,7 +16,8 @@ public sealed record SignalResearchPeriod(string Name, DateTimeOffset Validation
 public sealed record SignalRetrospectiveRequest(string Version, string BaselineConfiguration, string QualityPolicy,
     string DonchianConfiguration, int WarmupDays, int EntryHours, int FollowupHours,
     int MaximumCells, int MaximumObservations, MarketRegimePolicy Regime, ImmutableValueList<SignalResearchPeriod> Periods,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignalRetrospectiveNetCostPolicy? NetCostPolicy = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignalRetrospectiveNetCostPolicy? NetCostPolicy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResearchAblationMatrixManifest? AblationMatrix = null);
 public sealed record SignalResearchTrial(string Version, SetupType Family, bool Baseline,
     RevisedSetupPolicy? Revised, DonchianResearchPolicy? Donchian);
 public sealed record SignalResearchObservation(string Period, string Split, string Instrument, string SetupTimeframe,

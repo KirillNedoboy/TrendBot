@@ -1,0 +1,252 @@
+{
+  "version": "signal-retrospective-ablation-v1",
+  "baselineConfiguration": "signal-only.flow-25.example.json",
+  "qualityPolicy": "signal-quality.shadow.example.json",
+  "donchianConfiguration": "signal-only.donchian-flow.example.json",
+  "warmupDays": 7,
+  "entryHours": 24,
+  "followupHours": 96,
+  "maximumCells": 525,
+  "maximumObservations": 100000,
+  "regime": {
+    "version": "unapproved-shadow-observation-14x2-v1",
+    "lookbackBars": 14,
+    "confirmationBars": 2
+  },
+  "periods": [
+    {
+      "name": "clean-2025-q1",
+      "validationStart": "2025-01-15T00:00:00+00:00",
+      "outOfSampleStart": "2025-01-21T00:00:00+00:00"
+    },
+    {
+      "name": "clean-2025-q2",
+      "validationStart": "2025-04-15T00:00:00+00:00",
+      "outOfSampleStart": "2025-04-21T00:00:00+00:00"
+    },
+    {
+      "name": "clean-2025-q3",
+      "validationStart": "2025-07-15T00:00:00+00:00",
+      "outOfSampleStart": "2025-07-21T00:00:00+00:00"
+    },
+    {
+      "name": "clean-2025-q4",
+      "validationStart": "2025-10-15T00:00:00+00:00",
+      "outOfSampleStart": "2025-10-21T00:00:00+00:00"
+    }
+  ],
+  "netCostPolicy": {
+    "costProfile": {
+      "version": "binance-usdm-vip0-conservative-taker-v1",
+      "makerFeeBps": 2,
+      "takerFeeBps": 5,
+      "halfSpreadBps": 1.5,
+      "slippage": {
+        "baseSlippageBps": 1.0,
+        "volatilityMultiplier": 0.05
+      },
+      "entryLiquidity": "taker",
+      "targetLiquidity": "taker",
+      "stopLiquidity": "taker",
+      "stressMultiplier": 1.0
+    },
+    "stressMultipliers": [
+      1.0,
+      1.5,
+      2.0
+    ],
+    "sizing": {
+      "initialEquityUsdt": 10000,
+      "perTradeRiskFraction": 0.005,
+      "maximumNotionalUsdt": 5000,
+      "currency": "USDT"
+    },
+    "intrabarCollision": "pessimisticStopFirst",
+    "symbolFilters": {
+      "BTCUSDT": {
+        "tickSize": 0.1,
+        "stepSize": 0.001,
+        "minQuantity": 0.001,
+        "minNotional": 100,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "ETHUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.001,
+        "minQuantity": 0.001,
+        "minNotional": 20,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "SOLUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.01,
+        "minQuantity": 0.01,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "BNBUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.01,
+        "minQuantity": 0.01,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "XRPUSDT": {
+        "tickSize": 0.0001,
+        "stepSize": 0.1,
+        "minQuantity": 0.1,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      }
+    }
+  },
+  "ablationMatrix": {
+    "version": "ablation-matrix-h1-h9-v1",
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "BNBUSDT",
+      "XRPUSDT"
+    ],
+    "sizing": {
+      "initialEquityUsdt": 10000,
+      "perTradeRiskFraction": 0.005,
+      "maximumNotionalUsdt": 5000,
+      "currency": "USDT"
+    },
+    "costProfile": {
+      "version": "binance-usdm-vip0-conservative-taker-v1",
+      "makerFeeBps": 2,
+      "takerFeeBps": 5,
+      "halfSpreadBps": 1.5,
+      "slippage": {
+        "baseSlippageBps": 1.0,
+        "volatilityMultiplier": 0.05
+      },
+      "entryLiquidity": "taker",
+      "targetLiquidity": "taker",
+      "stopLiquidity": "taker",
+      "stressMultiplier": 1.0
+    },
+    "stressMultipliers": [
+      1.0,
+      1.5,
+      2.0
+    ],
+    "priorEvaluatedTrials": 432,
+    "hypotheses": [
+      {
+        "hypothesisId": "H1",
+        "title": "Failed-Breakout Reclaim 30m/1h Lane A Control",
+        "family": "failedBreakoutReclaim",
+        "setupTimeframe": "30m",
+        "contextTimeframe": "1h",
+        "laneBCMode": "none",
+        "stopMode": "baselineAtr",
+        "exitMode": "fixedTarget",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H2",
+        "title": "H1 + Lane B/C OI/Trade-Window Ablation",
+        "family": "failedBreakoutReclaim",
+        "setupTimeframe": "30m",
+        "contextTimeframe": "1h",
+        "laneBCMode": "required",
+        "stopMode": "baselineAtr",
+        "exitMode": "fixedTarget",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H3",
+        "title": "H2 Timeframe Ablation on 1h/4h",
+        "family": "failedBreakoutReclaim",
+        "setupTimeframe": "1h",
+        "contextTimeframe": "4h",
+        "laneBCMode": "optionalWhenAvailable",
+        "stopMode": "baselineAtr",
+        "exitMode": "fixedTarget",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H4",
+        "title": "H2 Structural Sweep-Extremum Stop Ablation",
+        "family": "failedBreakoutReclaim",
+        "setupTimeframe": "30m",
+        "contextTimeframe": "1h",
+        "laneBCMode": "optionalWhenAvailable",
+        "stopMode": "structuralSweepExtremum",
+        "exitMode": "fixedTarget",
+        "contextGate": "none",
+        "regimeFilter": "none",
+        "structuralStopBufferAtr": 0.1
+      },
+      {
+        "hypothesisId": "H5",
+        "title": "H2 + Binary v6 Causal UTC-VWAP Context Gate",
+        "family": "failedBreakoutReclaim",
+        "setupTimeframe": "30m",
+        "contextTimeframe": "1h",
+        "laneBCMode": "optionalWhenAvailable",
+        "stopMode": "baselineAtr",
+        "exitMode": "fixedTarget",
+        "contextGate": "utcVwapDiscount",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H6",
+        "title": "Donchian-Flow 1h Lane A Control (SL13/TP89)",
+        "family": "donchianFlowBreakout",
+        "setupTimeframe": "1h",
+        "contextTimeframe": "4h",
+        "laneBCMode": "none",
+        "stopMode": "donchianChannel13",
+        "exitMode": "fixedTarget",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H7",
+        "title": "H6 Right-Tail Ablation (Trailing Channel Exit, No Fixed TP89)",
+        "family": "donchianFlowBreakout",
+        "setupTimeframe": "1h",
+        "contextTimeframe": "4h",
+        "laneBCMode": "none",
+        "stopMode": "donchianChannel13",
+        "exitMode": "trailing21",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      },
+      {
+        "hypothesisId": "H8",
+        "title": "H7 + Predeclared Funding Crowding Filter Ablation",
+        "family": "donchianFlowBreakout",
+        "setupTimeframe": "1h",
+        "contextTimeframe": "4h",
+        "laneBCMode": "optionalWhenAvailable",
+        "stopMode": "donchianChannel13",
+        "exitMode": "trailing21",
+        "contextGate": "none",
+        "regimeFilter": "fundingCrowding",
+        "maxAdverseFundingRateBps": 5.0
+      },
+      {
+        "hypothesisId": "H9",
+        "title": "Compression/Expansion 1h/4h Orthogonal Comparator",
+        "family": "volatilityCompressionExpansion",
+        "setupTimeframe": "1h",
+        "contextTimeframe": "4h",
+        "laneBCMode": "optionalWhenAvailable",
+        "stopMode": "baselineAtr",
+        "exitMode": "trailing21",
+        "contextGate": "none",
+        "regimeFilter": "none"
+      }
+    ],
+    "declaredManifestSha256": "4527df26547311461959ba963521c9497d797c76d3cc8ffe0d41f4d3e41b30a9"
+  }
+}
