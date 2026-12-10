@@ -1,3 +1,25 @@
+## Stage 4 — Shadow-to-Replay Parity (`shadow-replay-parity-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage4-shadow-replay-parity` at `C:\Users\Администратор\TrendBot-wt\stage4-shadow-replay-parity` (branched cleanly from `feat/stage3-portfolio-stats` `d774a01`). Public-only / research-only; `AutomaticExecutionAllowed = false`.
+- **Core (`src/TradingBot.Core/ResearchShadowParityContracts.cs`, BCL-only):**
+  - Added `ShadowParitySignalRecord`, `ShadowParityThresholds` (explicit mismatch fraction, price-level bps tolerance, Lane B/C veto mismatch fraction, timestamp tolerance, and non-empty interval guard), `ShadowParityMismatch`, `ShadowParityVerdict` (`Pass`, `FailDivergenceExceeded`, `FailEmptyInterval`), and `ShadowParityReport`.
+- **Backtesting (`src/TradingBot.Backtesting/ShadowReplayParityEvaluator.cs`):**
+  - Deterministic 1-to-1 comparator matching `(Symbol, SetupTimeframe, Family, Direction, BarCloseUtc)` over an exact UTC interval, checking signal presence, SL/TP divergence in bps, and Lane B/C veto parity with fail-closed gating (empty interval fails closed as `PARITY_FAILED_EMPTY_INTERVAL`; any threshold exceedance fails closed as `PARITY_FAILED_DIVERGENCE_EXCEEDED`).
+- **Infrastructure (`SqliteSignalJournalStore.cs`):**
+  - Added read-only `ListStreamIds()` to enumerate committed shadow journal streams without mutating live databases.
+- **App (`SignalShadowParityCommand.cs`, `SignalOnlyCommand.cs`):**
+  - Added CLI `signal-only shadow-parity --journal <signal-journal.sqlite> --replay-observations <observations.json> --start <utc> --end <utc> --output <dir>` projecting committed live signals and Lane B/C diagnostic vetoes from read-only SQLite, writing `shadow-parity-report.json` + `shadow-parity-summary.md`, and exiting `0` ONLY on `Pass` (`1` fail-closed on divergence or empty interval).
+- **Tests (`ShadowReplayParityTests.cs`, `SignalShadowParityTests.cs`):**
+  - Replay unit tests 5/5 (exact parity, empty interval fail-closed, missing signal, SL/TP bps divergence, Lane B/C veto disagreement); Integration SQLite + CLI end-to-end test 1/1 (PASS exit 0 + SL divergence fail-closed exit 1).
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 4 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1867/1868 PASS (`Core.Tests`, `Replay.Tests`, `Exchange.Binance.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; single pre-existing unrelated regenerated-ZIP timestamp flake in `HistoryArchiveRangeTests.Monthly404FallsBackToDailyButDoesNotInventPreListingHistory`, already documented below).
+
 ## Stage 3 — Portfolio Statistics & Overfitting Protection (`stage3-portfolio-stats-v1`), 2026-12-10
 
 - **Branch / Worktree:** `feat/stage3-portfolio-stats` at `C:\Users\Администратор\TrendBot-wt\stage3-portfolio-stats` (branched cleanly from `feat/stage2-ablation-matrix` `a767ce9`). Public-only / research-only; `AutomaticExecutionAllowed = false`; `NO QUALIFIED SCENARIO` treated as normal valid verdict.

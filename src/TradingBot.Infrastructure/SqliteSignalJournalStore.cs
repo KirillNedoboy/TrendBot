@@ -196,6 +196,21 @@ public sealed class SqliteSignalJournalStore : IDisposable
     }
 
     /// <summary>Reads only the durable cursor and scenario snapshot for restart.</summary>
+    /// <summary>Returns all committed stream identities in deterministic ordinal order.</summary>
+    public ImmutableValueList<string> ListStreamIds()
+    {
+        using SqliteConnection connection = OpenConnection();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT stream_id FROM signal_journal_checkpoints ORDER BY stream_id ASC;";
+        List<string> streams = [];
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            streams.Add(reader.GetString(0));
+        }
+        return new ImmutableValueList<string>(streams);
+    }
+
     public SignalJournalCurrentState ReadCurrentState(string streamId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(streamId);
