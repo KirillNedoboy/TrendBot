@@ -1,4 +1,4 @@
-using TradingBot.Core;
+﻿using TradingBot.Core;
 using TradingBot.Core.History;
 using TradingBot.Infrastructure.History;
 using Xunit;

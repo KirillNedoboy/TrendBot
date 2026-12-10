@@ -1,5 +1,5 @@
-﻿using System.Text.Json;
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
+using System.Text.Json;
 using TradingBot.Core;
 
 namespace TradingBot.Backtesting;

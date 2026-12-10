@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text.Json;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
@@ -87,11 +87,20 @@ public sealed class SavedStateReaderTests
     {
         string payload = JsonSerializer.Serialize(new
         {
-            formatVersion = 1, symbol = "BTCUSDT", kline = new
+            formatVersion = 1,
+            symbol = "BTCUSDT",
+            kline = new
             {
                 openTimeMilliseconds = closed.AddMinutes(-30).ToUnixTimeMilliseconds(),
-                closeTimeMilliseconds = closed.ToUnixTimeMilliseconds() - 1, open = 100m, high = 105m, low = 95m,
-                close = 101.25m, volume = 250m, quoteAssetVolume = 25000m, timeframe, isClosed = true
+                closeTimeMilliseconds = closed.ToUnixTimeMilliseconds() - 1,
+                open = 100m,
+                high = 105m,
+                low = 95m,
+                close = 101.25m,
+                volume = 250m,
+                quoteAssetVolume = 25000m,
+                timeframe,
+                isClosed = true
             },
             sourceMetadata = new { kind = "webSocket", availabilityTime = new { value = available } }
         });

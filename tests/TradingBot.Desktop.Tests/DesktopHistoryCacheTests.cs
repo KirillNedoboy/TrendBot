@@ -1,4 +1,4 @@
-using TradingBot.Infrastructure;
+﻿using TradingBot.Infrastructure;
 using Xunit;
 
 namespace TradingBot.Desktop.Tests;

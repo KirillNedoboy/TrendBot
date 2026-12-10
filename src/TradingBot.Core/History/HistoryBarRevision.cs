@@ -33,8 +33,14 @@ public sealed record HistoryBarValues
 
     internal object CanonicalValues() => new
     {
-        Open = Text(Open), High = Text(High), Low = Text(Low), Close = Text(Close), Volume = Text(Volume),
-        QuoteVolume = Text(QuoteVolume), TradeCount, TakerBuyBaseVolume = Text(TakerBuyBaseVolume),
+        Open = Text(Open),
+        High = Text(High),
+        Low = Text(Low),
+        Close = Text(Close),
+        Volume = Text(Volume),
+        QuoteVolume = Text(QuoteVolume),
+        TradeCount,
+        TakerBuyBaseVolume = Text(TakerBuyBaseVolume),
         TakerBuyQuoteVolume = Text(TakerBuyQuoteVolume)
     };
 

@@ -52,8 +52,11 @@ public sealed class HistoryArchiveImportTests
         using HistoryStoreFixture fixture = new(); HistoryArchiveKey key = Key();
         byte[] original = Zip(key, Row(key)), corrected = Zip(key, Row(key, close: "106"));
         byte[] current = original;
-        Handler handler = new(request => new(HttpStatusCode.OK) { Content = request.RequestUri!.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
-            ? new StringContent(Hash(current) + "  " + key.ArchiveName) : new ByteArrayContent(current) });
+        Handler handler = new(request => new(HttpStatusCode.OK)
+        {
+            Content = request.RequestUri!.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
+            ? new StringContent(Hash(current) + "  " + key.ArchiveName) : new ByteArrayContent(current)
+        });
         using SqliteHistoryStore writer = SqliteHistoryStore.OpenWriter(fixture.Options, Policy(key));
         using BinanceHistoryArchiveImporter importer = new(writer, Authorization(Policy(key)), Options, After(key), handler);
         HistoryArchiveImportResult first = await importer.ImportAsync(key, cancellationToken: TestContext.Current.CancellationToken);

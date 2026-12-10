@@ -1,6 +1,6 @@
-﻿using System.IO.Compression;
+﻿using System.Globalization;
+using System.IO.Compression;
 using System.Text;
-using System.Globalization;
 using System.Text.Json;
 using TradingBot.Core;
 

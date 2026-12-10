@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 using TradingBot.Desktop.Models;
 
@@ -36,8 +36,11 @@ public sealed class LauncherClient(string repositoryRoot) : IRuntimeControl
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows launcher controls require Windows.");
         ProcessStartInfo start = new("pwsh.exe")
         {
-            WorkingDirectory = repositoryRoot, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
+            WorkingDirectory = repositoryRoot,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
         };
         foreach (string value in new[] { "-NoProfile", "-NonInteractive", "-File",
             Path.Combine(repositoryRoot, "tools", "trendbot-desktop-runtime.ps1"),

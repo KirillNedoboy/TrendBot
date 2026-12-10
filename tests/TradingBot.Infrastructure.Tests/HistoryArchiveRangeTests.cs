@@ -23,8 +23,11 @@ public sealed class HistoryArchiveRangeTests
             bool isMonth = request.RequestUri!.AbsolutePath.Contains("/monthly/", StringComparison.Ordinal);
             HistoryArchiveKey key = isMonth ? month : day; byte[] payload = isMonth ? monthly : daily;
             Assert.Contains(key.ArchiveName, request.RequestUri.AbsolutePath, StringComparison.Ordinal);
-            return new(HttpStatusCode.OK) { Content = request.RequestUri.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
-                ? new StringContent(Hash(payload) + "  " + key.ArchiveName) : new ByteArrayContent(payload) };
+            return new(HttpStatusCode.OK)
+            {
+                Content = request.RequestUri.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
+                ? new StringContent(Hash(payload) + "  " + key.ArchiveName) : new ByteArrayContent(payload)
+            };
         });
         HistoryStorageOptions storage = fixture.Configuration("history", databaseBytes: 16 * 1024 * 1024, batch: 128, snapshot: 1024, snapshotBytes: 4 * 1024 * 1024);
         using SqliteHistoryStore writer = SqliteHistoryStore.OpenWriter(storage, Policy(month));
@@ -53,8 +56,11 @@ public sealed class HistoryArchiveRangeTests
             // First two days absent is archive evidence only, not exchange listing proof.
             if (date.Day < 3) return new(HttpStatusCode.NotFound);
             HistoryArchiveKey day = Key(interval: "1d", date: date); byte[] payload = Zip(day, Row(day));
-            return new(HttpStatusCode.OK) { Content = request.RequestUri.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
-                ? new StringContent(Hash(payload) + "  " + day.ArchiveName) : new ByteArrayContent(payload) };
+            return new(HttpStatusCode.OK)
+            {
+                Content = request.RequestUri.AbsolutePath.EndsWith(".CHECKSUM", StringComparison.Ordinal)
+                ? new StringContent(Hash(payload) + "  " + day.ArchiveName) : new ByteArrayContent(payload)
+            };
         });
         using SqliteHistoryStore writer = SqliteHistoryStore.OpenWriter(fixture.Options, Policy(month));
         using BinanceHistoryArchiveImporter importer = new(writer, Authorization(Policy(month)), Options, After(month), handler);

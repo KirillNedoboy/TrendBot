@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using TradingBot.Core;
 
 namespace TradingBot.App.History;

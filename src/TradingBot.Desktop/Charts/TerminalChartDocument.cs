@@ -1,4 +1,4 @@
-using ScottPlot;
+﻿using ScottPlot;
 using ScottPlot.MultiplotLayouts;
 using ScottPlot.Plottables;
 using TradingBot.Core;
@@ -177,8 +177,11 @@ public sealed partial class TerminalChartDocument : IDisposable
     {
         var bars = frame.Candles.Select((c, i) => new ScottPlot.Bar
         {
-            Position = _times[i], Value = (double)c.Volume, Size = frame.Selection.Interval.TotalDays * .8,
-            FillColor = c.Close >= c.Open ? Green.WithAlpha(.6) : Red.WithAlpha(.6), LineWidth = 0
+            Position = _times[i],
+            Value = (double)c.Volume,
+            Size = frame.Selection.Interval.TotalDays * .8,
+            FillColor = c.Close >= c.Open ? Green.WithAlpha(.6) : Red.WithAlpha(.6),
+            LineWidth = 0
         }).ToList();
         Plots[1].Add.Bars(bars);
         AddSeries(Plots[2], frame, p => p.ExitFeatures?.Obv, "OBV OHLC4", Blue);

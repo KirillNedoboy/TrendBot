@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -161,22 +161,35 @@ public sealed class HistoryCoordinator
             if (coverage != HistoryCoverageState.Complete && !(coverage is HistoryCoverageState.Partial or HistoryCoverageState.Unknown
                 && job.AllowReceiptedSourceGaps && Current.HasSourceGaps))
                 throw new InvalidDataException("History cutoff coverage remains incomplete.");
-            Save(Current with { State = coverage == HistoryCoverageState.Complete ? HistoryJobState.Completed
-                : HistoryJobState.CompletedWithGaps, Connection = HistoryConnectionState.Offline }, [], token);
+            Save(Current with
+            {
+                State = coverage == HistoryCoverageState.Complete ? HistoryJobState.Completed
+                : HistoryJobState.CompletedWithGaps,
+                Connection = HistoryConnectionState.Offline
+            }, [], token);
         }
         catch (OperationCanceledException)
         {
             HistoryJobState state = Volatile.Read(ref stopMode) == 1 ? HistoryJobState.Paused
                 : cancellationToken.IsCancellationRequested || Volatile.Read(ref stopMode) == 2 ? HistoryJobState.Cancelled : HistoryJobState.Failed;
-            Save(Current with { State = state, Connection = HistoryConnectionState.Offline,
-                FailureCode = state == HistoryJobState.Failed ? "history-duration-budget" : null }, [], CancellationToken.None);
+            Save(Current with
+            {
+                State = state,
+                Connection = HistoryConnectionState.Offline,
+                FailureCode = state == HistoryJobState.Failed ? "history-duration-budget" : null
+            }, [], CancellationToken.None);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or WebSocketException)
         {
             HistorySourceException? refusal = exception as HistorySourceException;
-            Save(Current with { State = HistoryJobState.Failed, Connection = HistoryConnectionState.Failed,
-                RetryAt = refusal?.RetryAt, FailureCode = refusal?.HttpStatus is { } status
-                    ? "source-http-" + status.ToString(CultureInfo.InvariantCulture) : exception.GetType().Name }, [], CancellationToken.None);
+            Save(Current with
+            {
+                State = HistoryJobState.Failed,
+                Connection = HistoryConnectionState.Failed,
+                RetryAt = refusal?.RetryAt,
+                FailureCode = refusal?.HttpStatus is { } status
+                    ? "source-http-" + status.ToString(CultureInfo.InvariantCulture) : exception.GetType().Name
+            }, [], CancellationToken.None);
         }
         finally
         {
@@ -261,9 +274,13 @@ public sealed class HistoryCoordinator
                     }
                     bool mayAdvance = contiguous || job.AllowReceiptedSourceGaps && exhaustive;
                     DateTimeOffset next = mayAdvance && pageEnd > Current.NextOpenUtc ? pageEnd : Current.NextOpenUtc;
-                    Save(Current with { NextOpenUtc = next, HasSourceGaps = Current.HasSourceGaps || absent.Count != 0,
+                    Save(Current with
+                    {
+                        NextOpenUtc = next,
+                        HasSourceGaps = Current.HasSourceGaps || absent.Count != 0,
                         ReservedNetworkBytes = Current.ReservedNetworkBytes - transport.MaximumResponseBytes
-                            + (page.PayloadBytes ?? transport.MaximumResponseBytes) }, bars, token);
+                            + (page.PayloadBytes ?? transport.MaximumResponseBytes)
+                    }, bars, token);
                     if (!mayAdvance) throw new HistorySourceException(null, null, true);
                     break;
                 }
@@ -290,8 +307,12 @@ public sealed class HistoryCoordinator
         if ((!message && Current.Requests >= limits.MaximumRequests) || (message && Current.Messages >= limits.MaximumMessages)
             || Current.ReservedNetworkBytes > limits.MaximumNetworkBytes - bytes)
             throw new IOException("history-network-budget");
-        Save(Current with { Requests = Current.Requests + (message ? 0 : 1), Messages = Current.Messages + (message ? 1 : 0),
-            ReservedNetworkBytes = Current.ReservedNetworkBytes + bytes }, [], token);
+        Save(Current with
+        {
+            Requests = Current.Requests + (message ? 0 : 1),
+            Messages = Current.Messages + (message ? 1 : 0),
+            ReservedNetworkBytes = Current.ReservedNetworkBytes + bytes
+        }, [], token);
     }
 
     private Task DelayAsync(int attempt, CancellationToken token)

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Infrastructure;
@@ -32,7 +32,8 @@ public static class TerminalPresentation
             return new SignalRow(signal.SignalId, Utc(signal.DecisionAt), Family(signal.Family), signal.Direction,
                 DisplayText.Number(signal.ReferencePrice.Price), DisplayText.Number(stop), DisplayText.Number(target), state)
             {
-                Symbol = signal.Instrument, Timeframe = signal.SetupTimeframe,
+                Symbol = signal.Instrument,
+                Timeframe = signal.SetupTimeframe,
                 DecisionAt = DateTimeOffset.Parse(signal.DecisionAt, CultureInfo.InvariantCulture),
                 StatusKey = alternatives.Any(e => e.State == SignalExitScenarioState.Active) || alternatives.Length == 0 && signal.Scenario?.State == "Active"
                     ? "Active" : alternatives.Length != 0 && alternatives.All(e => e.State is SignalExitScenarioState.Closed or SignalExitScenarioState.Expired or SignalExitScenarioState.Rejected)
@@ -96,7 +97,9 @@ public static class TerminalPresentation
 
     public static string Family(string family) => family switch
     {
-        "DonchianFlowBreakout" => "Donchian", "FailedBreakoutReclaim" => "Failed Breakout Reclaim", _ => family
+        "DonchianFlowBreakout" => "Donchian",
+        "FailedBreakoutReclaim" => "Failed Breakout Reclaim",
+        _ => family
     };
 
     private static string Utc(string text) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture,

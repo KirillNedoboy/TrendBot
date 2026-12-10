@@ -85,7 +85,7 @@ public sealed class HistorySliceTests
         Assert.Equal(HistoryCoverageState.Conflict, HistoryCoverage.Calculate(series, range, [bar, conflict]).State);
         Assert.Equal(HistoryCoverageState.Corrupt, HistoryCoverage.Calculate(series, range, [bar], knownIssues: [new(range, HistoryCoverageIssueKind.Corrupt, "bad-source")]).State);
         Assert.Throws<ArgumentException>(() => HistoryCoverage.Calculate(series, range, [HistoryFixtures.Bar(series, range.StartUtc)], listing));
-        Assert.Throws<ArgumentException>(() => HistoryCoverage.Calculate(series, range, [], knownIssues: [new(range, HistoryCoverageIssueKind.NotApplicable, "404-is-not-listing") ]));
+        Assert.Throws<ArgumentException>(() => HistoryCoverage.Calculate(series, range, [], knownIssues: [new(range, HistoryCoverageIssueKind.NotApplicable, "404-is-not-listing")]));
     }
 
     [Fact]

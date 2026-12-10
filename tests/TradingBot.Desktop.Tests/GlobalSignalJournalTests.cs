@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using TradingBot.Infrastructure;

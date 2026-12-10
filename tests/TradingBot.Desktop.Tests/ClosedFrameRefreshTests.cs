@@ -1,4 +1,4 @@
-using TradingBot.Core;
+﻿using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using Xunit;
@@ -18,7 +18,8 @@ public sealed class ClosedFrameRefreshTests
             6m, 9m, 4m, null, null, 2.25m, 1.5m, null, null, null, null, null, null, null);
         DesktopFrame next = first with
         {
-            CommitHash = new string('e', 64), Candles = first.Candles.Append(candle).ToArray(),
+            CommitHash = new string('e', 64),
+            Candles = first.Candles.Append(candle).ToArray(),
             Overlays = first.Overlays.Append(new(candle.EventId, closed, feature, null, [])).ToArray()
         };
         DesktopFrame selected = first;

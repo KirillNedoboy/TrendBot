@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -48,9 +48,12 @@ public sealed class TerminalChartControl : UserControl, IDisposable
         _empty = new TextBlock
         {
             Text = "Нет сохранённых свечей для выбранного потока\nUnknown — фиктивные данные не используются",
-            Foreground = Brush.Parse("#97A2B1"), FontSize = 15, TextAlignment = TextAlignment.Center,
+            Foreground = Brush.Parse("#97A2B1"),
+            FontSize = 15,
+            TextAlignment = TextAlignment.Center,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, IsHitTestVisible = false
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            IsHitTestVisible = false
         };
         Grid grid = new();
         grid.Children.Add(_plot);

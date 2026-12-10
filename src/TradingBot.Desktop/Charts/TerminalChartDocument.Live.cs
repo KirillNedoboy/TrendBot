@@ -1,4 +1,4 @@
-using ScottPlot;
+﻿using ScottPlot;
 using ScottPlot.Plottables;
 using TradingBot.Desktop.Models;
 
@@ -35,8 +35,11 @@ public sealed partial class TerminalChartDocument
         _livePlottables.Add(candles);
         var volumes = _liveCandles.Select(c => new ScottPlot.Bar
         {
-            Position = c.ClosedAt.UtcDateTime.ToOADate(), Value = (double)c.Volume,
-            Size = live.Interval.TotalDays * .8, FillColor = color.WithAlpha(.55), LineWidth = 0
+            Position = c.ClosedAt.UtcDateTime.ToOADate(),
+            Value = (double)c.Volume,
+            Size = live.Interval.TotalDays * .8,
+            FillColor = color.WithAlpha(.55),
+            LineWidth = 0
         }).ToList();
         _livePlottables.Add(Plots[1].Add.Bars(volumes));
         if (followLatest || changedStream && _times.Length == 0)

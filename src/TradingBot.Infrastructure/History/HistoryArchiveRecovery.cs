@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using TradingBot.Core;
 using TradingBot.Core.History;
 
