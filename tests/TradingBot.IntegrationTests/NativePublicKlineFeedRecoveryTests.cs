@@ -81,8 +81,8 @@ public sealed partial class NativePublicKlineFeedTests
         using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("30m", 30, false,
             composite: true, laneMode: "confirmed", reclaimSeed: true);
         await fixture.AcceptAsync(145, 100m, 102m, 98m, 101m, 10m);
-        await fixture.AcceptAsync(146, 100m, 101m, 94m, 95m, 10m);
-        await fixture.AcceptAsync(147, 95m, 99m, 94.5m, 97m, 10m);
+        await fixture.AcceptAsync(146, 100m, 101m, 94m, 95m, 15m);
+        await fixture.AcceptAsync(147, 95m, 99m, 94.5m, 97m, 12m);
         SignalJournalSnapshot snapshot = fixture.Journal.Read(fixture.StreamId);
         SignalEntryEvaluation attempt = snapshot.Diagnostics.Last(item => item.Code == "entry-evaluation").EntryEvaluations!
             .Single(item => item.Family == SetupType.FailedBreakoutReclaim && item.Direction == Direction.Long);

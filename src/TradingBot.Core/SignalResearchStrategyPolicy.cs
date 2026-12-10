@@ -12,18 +12,33 @@ public sealed record FailedReclaimProfile
     public decimal MaxReclaimExtensionAtr { get; }
     public bool RejectCounterHtfTrend { get; }
     public bool UseSweepExtremeStop { get; }
+    public bool IncludePreviousUtcDayExtremes { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MinSweepVolumeRatio { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MaxWhipsawRangeAtr { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MaxWhipsawBodyRatio { get; }
 
     [JsonConstructor]
     public FailedReclaimProfile(int maxReclaimAgeBars, decimal minBreachAtr, decimal maxBreachAtr,
         decimal minDirectionalCloseLocation, decimal maxReclaimExtensionAtr,
-        bool rejectCounterHtfTrend, bool useSweepExtremeStop)
+        bool rejectCounterHtfTrend, bool useSweepExtremeStop,
+        bool includePreviousUtcDayExtremes = false,
+        decimal? minSweepVolumeRatio = null,
+        decimal? maxWhipsawRangeAtr = null,
+        decimal? maxWhipsawBodyRatio = null)
     {
         if (maxReclaimAgeBars <= 0
             || minBreachAtr < 0m
             || maxBreachAtr <= 0m
             || minBreachAtr > maxBreachAtr
             || minDirectionalCloseLocation < 0m || minDirectionalCloseLocation > 1m
-            || maxReclaimExtensionAtr <= 0m)
+            || maxReclaimExtensionAtr <= 0m
+            || minSweepVolumeRatio is <= 0m
+            || (maxWhipsawRangeAtr is null != maxWhipsawBodyRatio is null)
+            || maxWhipsawRangeAtr is <= 0m
+            || maxWhipsawBodyRatio is <= 0m or > 1m)
         {
             throw new ArgumentOutOfRangeException(nameof(maxReclaimAgeBars),
                 "Failed-reclaim profile parameters must be explicit and valid.");
@@ -35,6 +50,10 @@ public sealed record FailedReclaimProfile
         MaxReclaimExtensionAtr = maxReclaimExtensionAtr;
         RejectCounterHtfTrend = rejectCounterHtfTrend;
         UseSweepExtremeStop = useSweepExtremeStop;
+        IncludePreviousUtcDayExtremes = includePreviousUtcDayExtremes;
+        MinSweepVolumeRatio = minSweepVolumeRatio;
+        MaxWhipsawRangeAtr = maxWhipsawRangeAtr;
+        MaxWhipsawBodyRatio = maxWhipsawBodyRatio;
     }
 }
 

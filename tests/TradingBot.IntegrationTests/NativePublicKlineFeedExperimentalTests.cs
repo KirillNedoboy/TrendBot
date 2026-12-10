@@ -229,6 +229,10 @@ public sealed partial class NativePublicKlineFeedTests
         Assert.Equal(6, experimental.ResearchStrategies.FailedReclaim.MaxReclaimAgeBars);
         Assert.True(experimental.ResearchStrategies.FailedReclaim.RejectCounterHtfTrend);
         Assert.True(experimental.ResearchStrategies.FailedReclaim.UseSweepExtremeStop);
+        Assert.True(experimental.ResearchStrategies.FailedReclaim.IncludePreviousUtcDayExtremes);
+        Assert.Equal(1.2m, experimental.ResearchStrategies.FailedReclaim.MinSweepVolumeRatio);
+        Assert.NotNull(experimental.DonchianFlowPolicy!.VolatilityGuard);
+        Assert.Equal(1.25m, experimental.DonchianFlowPolicy.VolatilityGuard.MaxDailyRangeMultiple);
         Assert.Empty(experimental.ResearchStrategies.FlowAtrTimeframes);
         Assert.Equal(13, experimental.DonchianFlowPolicy!.StopChannelBars);
         Assert.Equal(89, experimental.DonchianFlowPolicy.TargetChannelBars);

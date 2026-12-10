@@ -1,8 +1,40 @@
-﻿namespace TradingBot.Core;
+﻿using System.Text.Json.Serialization;
+
+namespace TradingBot.Core;
+
+/// <summary>Optional causal volatility-exhaustion and whipsaw guard for Donchian-flow breakouts.</summary>
+public sealed record DonchianVolatilityGuard
+{
+    public int AtrPeriodBars { get; }
+    public decimal MaxDailyRangeMultiple { get; }
+    public decimal MaxWhipsawRangeAtr { get; }
+    public decimal MaxWhipsawBodyRatio { get; }
+
+    [JsonConstructor]
+    public DonchianVolatilityGuard(int atrPeriodBars, decimal maxDailyRangeMultiple,
+        decimal maxWhipsawRangeAtr, decimal maxWhipsawBodyRatio)
+    {
+        if (atrPeriodBars <= 0
+            || maxDailyRangeMultiple <= 0m
+            || maxWhipsawRangeAtr <= 0m
+            || maxWhipsawBodyRatio <= 0m || maxWhipsawBodyRatio > 1m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(atrPeriodBars),
+                "Donchian volatility-guard parameters must be positive and valid.");
+        }
+        AtrPeriodBars = atrPeriodBars;
+        MaxDailyRangeMultiple = maxDailyRangeMultiple;
+        MaxWhipsawRangeAtr = maxWhipsawRangeAtr;
+        MaxWhipsawBodyRatio = maxWhipsawBodyRatio;
+    }
+}
 
 /// <summary>Explicit research settings for the Donchian-flow hypothesis.</summary>
 public sealed record DonchianFlowSignalPolicy(
-    decimal BodyFloor, int? StopChannelBars = null, int? TargetChannelBars = null)
+    decimal BodyFloor,
+    int? StopChannelBars = null,
+    int? TargetChannelBars = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DonchianVolatilityGuard? VolatilityGuard = null)
 {
     public const string AlgorithmVersion = "donchian-flow-55-v1";
 }
@@ -142,7 +174,7 @@ public static partial class DonchianFlowSignalEvaluator
 
         try
         {
-            return Calculate(bars, end, policy.BodyFloor, cursor, trendModel, trigger);
+            return Calculate(bars, end, policy.BodyFloor, cursor, trendModel, trigger, policy.VolatilityGuard, duration);
         }
         catch (OverflowException)
         {
@@ -156,7 +188,9 @@ public static partial class DonchianFlowSignalEvaluator
     private static DonchianFlowSignalResult Calculate(IReadOnlyList<ScreenerBar> bars,
         int end, decimal bodyFloor, CausalEventCursor cursor,
         DonchianTrendModel trendModel = DonchianTrendModel.LiquidityFlow,
-        DonchianEntryTrigger trigger = DonchianEntryTrigger.WickBreak)
+        DonchianEntryTrigger trigger = DonchianEntryTrigger.WickBreak,
+        DonchianVolatilityGuard? volatilityGuard = null,
+        TimeSpan duration = default)
     {
         ScreenerBar upper = bars[end - ChannelBars];
         ScreenerBar lower = upper;
@@ -233,6 +267,48 @@ public static partial class DonchianFlowSignalEvaluator
         Direction? direction = brokeUpper && brokeLower ? null
             : confirmedVolume && fast > slow && brokeUpper ? Direction.Long
             : confirmedVolume && fast < slow && brokeLower ? Direction.Short : null;
+        string? suppressionReason = brokeUpper && brokeLower ? "simultaneous-opposite-breakouts" : null;
+        if (direction is { } candidateDirection && volatilityGuard is not null)
+        {
+            if (!TryCalculatePreBarAtr(bars, end, volatilityGuard.AtrPeriodBars, out decimal priorAtr) || priorAtr <= 0m)
+            {
+                return Unknown(DonchianFlowSignalState.UnknownWarmup, "donchian-volatility-guard-atr-unavailable");
+            }
+            decimal prevClose = bars[end - 1].Close.Value;
+            decimal barRange = checked(signal.Bar.High.Value - signal.Bar.Low.Value);
+            decimal trueRange = Math.Max(barRange,
+                Math.Max(Math.Abs(checked(signal.Bar.High.Value - prevClose)),
+                    Math.Abs(checked(signal.Bar.Low.Value - prevClose))));
+            decimal bodyRatio = barRange > 0m
+                ? Math.Abs(checked(signal.Close.Value - signal.Bar.Open.Value)) / barRange
+                : 0m;
+            if (barRange > 0m
+                && trueRange >= checked(volatilityGuard.MaxWhipsawRangeAtr * priorAtr)
+                && bodyRatio <= volatilityGuard.MaxWhipsawBodyRatio)
+            {
+                direction = null;
+                suppressionReason = "donchian-whipsaw-candle";
+            }
+            else
+            {
+                DateTime utcDay = signal.Bar.OpenTime.Value.UtcDateTime.Date;
+                decimal dayOpen = signal.Bar.Open.Value;
+                for (int idx = end; idx >= 0 && bars[idx].Bar.OpenTime.Value.UtcDateTime.Date == utcDay; idx--)
+                {
+                    dayOpen = bars[idx].Bar.Open.Value;
+                }
+                decimal scale = duration == TimeSpan.FromMinutes(30) ? 6.928203m : 4.898979m;
+                decimal dailyRangeProxy = checked(priorAtr * scale);
+                decimal excursion = candidateDirection == Direction.Long
+                    ? checked(signal.Close.Value - dayOpen)
+                    : checked(dayOpen - signal.Close.Value);
+                if (excursion > checked(volatilityGuard.MaxDailyRangeMultiple * dailyRangeProxy))
+                {
+                    direction = null;
+                    suppressionReason = "donchian-daily-atr-exhausted";
+                }
+            }
+        }
         (decimal? lower13, decimal? upper13) = PriorChannel(bars, end, 13, cursor);
         (decimal? lower21, decimal? upper21) = PriorChannel(bars, end, 21, cursor);
         (decimal? lower89, decimal? upper89) = PriorChannel(bars, end, 89, cursor);
@@ -240,8 +316,51 @@ public static partial class DonchianFlowSignalEvaluator
         return new DonchianFlowSignalResult(DonchianFlowSignalState.Ready, direction,
             signal, upper, lower, upper.Bar.High.Value, lower.Bar.Low.Value,
             fast, slow, volumeMean, lower13, upper13, lower21, upper21,
-            lower89, upper89, lower144, upper144,
-            brokeUpper && brokeLower ? "simultaneous-opposite-breakouts" : null);
+            lower89, upper89, lower144, upper144, suppressionReason);
+    }
+
+    private static bool TryCalculatePreBarAtr(IReadOnlyList<ScreenerBar> bars, int end, int period, out decimal atr)
+    {
+        atr = 0m;
+        if (period <= 0 || end < period)
+        {
+            return false;
+        }
+        int start = Math.Max(0, end - ChannelBars);
+        if (end - start < period)
+        {
+            return false;
+        }
+        decimal sum = 0m;
+        int count = 0;
+        decimal value = 0m;
+        for (int index = start; index < end; index++)
+        {
+            ScreenerBar bar = bars[index];
+            decimal previous = index == start ? bar.Close.Value : bars[index - 1].Close.Value;
+            decimal tr = Math.Max(checked(bar.Bar.High.Value - bar.Bar.Low.Value),
+                Math.Max(Math.Abs(checked(bar.Bar.High.Value - previous)),
+                    Math.Abs(checked(bar.Bar.Low.Value - previous))));
+            if (count < period)
+            {
+                sum = checked(sum + tr);
+                count++;
+                if (count == period)
+                {
+                    value = sum / period;
+                }
+            }
+            else
+            {
+                value = checked(value + ((tr - value) / period));
+            }
+        }
+        if (count < period)
+        {
+            return false;
+        }
+        atr = value;
+        return true;
     }
 
 

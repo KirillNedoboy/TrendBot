@@ -149,7 +149,11 @@
       "minDirectionalCloseLocation": 0.55,
       "maxReclaimExtensionAtr": 1.5,
       "rejectCounterHtfTrend": true,
-      "useSweepExtremeStop": true
+      "useSweepExtremeStop": true,
+      "includePreviousUtcDayExtremes": true,
+      "minSweepVolumeRatio": 1.2,
+      "maxWhipsawRangeAtr": 2.0,
+      "maxWhipsawBodyRatio": 0.25
     }
   },
   "priceLevelsPolicy": {
@@ -227,7 +231,13 @@
   "donchianFlowPolicy": {
     "bodyFloor": 0.000001,
     "stopChannelBars": 13,
-    "targetChannelBars": 89
+    "targetChannelBars": 89,
+    "volatilityGuard": {
+      "atrPeriodBars": 14,
+      "maxDailyRangeMultiple": 1.25,
+      "maxWhipsawRangeAtr": 2.0,
+      "maxWhipsawBodyRatio": 0.25
+    }
   },
   "additionalProfiles": [
     {
