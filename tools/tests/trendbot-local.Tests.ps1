@@ -230,13 +230,19 @@ return File.Exists(options["--stop-file"]) ? 0 : 4;
     Assert-Launcher (-not (Test-Path -LiteralPath (Join-Path $fixtureRoot 'artifacts/trendbot-desktop-local'))) 'A read-only status check created a workspace.'
     $desktopStarted = Invoke-DesktopFixtureAction 'Start'
     Assert-Launcher ($desktopStarted.State -eq 'Running') 'Isolated Desktop bridge failed to start.'
+    Assert-Launcher ($null -eq $desktopStarted.DeadlineUtc) 'Continuous local Desktop session unexpectedly carried an experiment deadline.'
     $desktopAgain = Invoke-DesktopFixtureAction 'Start'
     Assert-Launcher ($desktopAgain.Pid -eq $desktopStarted.Pid) 'Desktop bridge started a second local instance.'
     $desktopStopped = Invoke-DesktopFixtureAction 'Stop'
     Assert-Launcher ($desktopStopped.State -in @('Stopping', 'StoppedByRequest')) 'Desktop bridge did not request a graceful stop.'
     Wait-FixtureExit $desktopStarted.Pid
+    $desktopResumed = Invoke-DesktopFixtureAction 'Start'
+    Assert-Launcher ($desktopResumed.State -eq 'Running' -and $null -eq $desktopResumed.DeadlineUtc) 'Continuous local Desktop session failed to resume.'
+    $desktopStoppedAgain = Invoke-DesktopFixtureAction 'Stop'
+    Assert-Launcher ($desktopStoppedAgain.State -in @('Stopping', 'StoppedByRequest')) 'Resumed continuous Desktop bridge did not stop gracefully.'
+    Wait-FixtureExit $desktopResumed.Pid
     Assert-Launcher (-not (Test-Path -LiteralPath $credentialPath)) 'Public Desktop workspace required or copied Telegram credentials.'
-    Pass-Fixture 'isolated Desktop bridge handles absent state, start, duplicate prevention and graceful stop without Telegram'
+    Pass-Fixture 'isolated continuous Desktop bridge handles absent state, start, duplicate prevention, resume and graceful stop without Telegram'
 
     $desktop = Join-Path $fixtureRoot 'desktop'
     [IO.Directory]::CreateDirectory($desktop) | Out-Null

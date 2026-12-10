@@ -37,7 +37,13 @@ function New-DesktopRuntimeWorkspace {
     foreach ($name in @('trendbot-local.ps1', 'run-research-profile.ps1')) {
         Copy-Item -LiteralPath (Join-Path $Repository "tools/$name") -Destination $tools
     }
-    foreach ($file in @(Get-ChildItem -LiteralPath (Split-Path -Parent $source.App) -Force)) {
+    $releaseApp = Join-Path $Repository 'src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll'
+    $sourceRuntimeDir = if (Test-Path -LiteralPath $releaseApp -PathType Leaf) {
+        Split-Path -Parent $releaseApp
+    } else {
+        Split-Path -Parent $source.App
+    }
+    foreach ($file in @(Get-ChildItem -LiteralPath $sourceRuntimeDir -Force)) {
         Copy-Item -LiteralPath $file.FullName -Destination $runtime -Recurse -Force
     }
     $receiptPath = Join-Path $directory 'launch.json'
@@ -45,14 +51,14 @@ function New-DesktopRuntimeWorkspace {
         Copy-Item -LiteralPath $receiptPath -Destination (Join-Path $directory ('previous-launch-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '.json'))
     }
     $now = [DateTimeOffset]::UtcNow
-    $until = $now.AddHours(48).ToString('o')
     $app = Join-Path $runtime 'TradingBot.App.dll'
     $receipt = @{
-        kind = 'desktop-isolated-public-signal-only-launch'; execution = 'none'; telegram = $false
-        pid = 0; startUtc = $now.ToString('o'); deadlineUtc = $until
+        kind = 'desktop-isolated-public-signal-only-launch'; lifecycle = 'continuous'
+        execution = 'none'; telegram = $false
+        pid = 0; startUtc = $now.ToString('o'); deadlineUtc = $null
         executable = $source.Dotnet; workingDirectory = $Workspace; stopFile = Join-Path $directory 'stop.request'
         args = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json',
-            '--until', $until, '--stop-file', "$relative/stop.request")
+            '--lifecycle', 'continuous', '--stop-file', "$relative/stop.request")
     }
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
 }
@@ -82,7 +88,10 @@ try {
     $guard = [IO.File]::Open($guardPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     try {
         $existing = if (Test-Path -LiteralPath $receipt) { Get-TrendBotState (Get-TrendBotContext -Root $workspace) } else { $null }
-        if ($null -eq $existing -or $existing.State -eq 'Expired') { New-DesktopRuntimeWorkspace $workspace }
+        if ($null -eq $existing -or $existing.State -eq 'Expired' -or
+            ($existing.State -in @('Stopped', 'StoppedByRequest') -and $null -ne $existing.DeadlineUtc)) {
+            New-DesktopRuntimeWorkspace $workspace
+        }
         Start-TrendBotLocal (Get-TrendBotContext -Root $workspace) -Resume | ConvertTo-Json -Depth 4 -Compress
     }
     finally { $guard.Dispose() }

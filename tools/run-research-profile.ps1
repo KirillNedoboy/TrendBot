@@ -6,7 +6,8 @@ param(
     [switch]$EnableTelegram,
     [string]$DotnetPath = 'dotnet',
     [string]$AppPath,
-    [string]$Until
+    [string]$Until,
+    [switch]$Continuous
 )
 
 Set-StrictMode -Version Latest
@@ -30,11 +31,22 @@ $settings = switch ($Profile) {
 if ($Profile -eq 'experimental') {
     . (Join-Path $PSScriptRoot 'trendbot-local.ps1')
     $experiment = Get-TrendBotContext
-    if (-not [string]::IsNullOrWhiteSpace($Until) -and $Until -cne $experiment.Receipt.deadlineUtc) {
-        throw 'The experimental launcher must reuse the original absolute deadline.'
+    if ($experiment.Continuous) {
+        if (-not [string]::IsNullOrWhiteSpace($Until)) {
+            throw 'A continuous local profile does not accept an experiment deadline.'
+        }
+        $Continuous = $true
     }
-    $Until = $experiment.Receipt.deadlineUtc
-    if ([DateTimeOffset]::UtcNow -ge $experiment.Until) { exit 0 }
+    else {
+        if ($Continuous) {
+            throw 'A bounded experimental receipt cannot be promoted to continuous without a dedicated local workspace.'
+        }
+        if (-not [string]::IsNullOrWhiteSpace($Until) -and $Until -cne $experiment.Receipt.deadlineUtc) {
+            throw 'The experimental launcher must reuse the original absolute deadline.'
+        }
+        $Until = $experiment.Receipt.deadlineUtc
+        if ([DateTimeOffset]::UtcNow -ge $experiment.Until) { exit 0 }
+    }
     $current = Get-TrendBotState $experiment
     if ($current.State -notin @('Stopped', 'StoppedByRequest')) {
         [Console]::Error.WriteLine('The experiment is running or its identity/lock is unresolved; no second instance was started.')
@@ -50,8 +62,8 @@ if ($Profile -eq 'experimental') {
         throw 'Use the existing pinned experimental runtime.'
     }
 }
-elseif (-not [string]::IsNullOrWhiteSpace($Until)) {
-    throw 'An experiment deadline is only valid for the experimental profile.'
+elseif (-not [string]::IsNullOrWhiteSpace($Until) -or $Continuous) {
+    throw 'An experiment deadline or continuous override is only valid for the experimental profile.'
 }
 
 if ([string]::IsNullOrWhiteSpace($AppPath)) {
@@ -89,7 +101,12 @@ try {
         $commandArgs += @('--telegram-state', $delivery)
     }
     if ($Profile -eq 'experimental') {
-        $commandArgs += @('--until', $Until, '--stop-file', ($settings.State + '/stop.request'))
+        if ($Continuous) {
+            $commandArgs += @('--lifecycle', 'continuous', '--stop-file', ($settings.State + '/stop.request'))
+        }
+        else {
+            $commandArgs += @('--until', $Until, '--stop-file', ($settings.State + '/stop.request'))
+        }
     }
     & $DotnetPath @commandArgs
     $result = $LASTEXITCODE

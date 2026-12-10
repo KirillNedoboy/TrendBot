@@ -242,6 +242,7 @@ public sealed partial class NativePublicKlineFeedTests
     [InlineData("--duration", "00:00:00")]
     [InlineData("--duration", "2.01:00:00")]
     [InlineData("--until", "not-a-date")]
+    [InlineData("--lifecycle", "forever")]
     [InlineData("--symbols", "DOGEUSDT")]
     public async Task ExperimentalCliRejectsUnboundedOrUnconfiguredInputsBeforeNetwork(string option, string value)
     {
@@ -252,6 +253,36 @@ public sealed partial class NativePublicKlineFeedTests
             Path.Combine(root, "signal-only.experimental-local.example.json"), option, value],
             output, error, TestContext.Current.CancellationToken));
         Assert.NotEmpty(error.ToString());
+    }
+
+    [Theory]
+    [InlineData("--duration", "00:00:10")]
+    [InlineData("--until", "2099-01-01T00:00:00+00:00")]
+    public async Task ContinuousLifecycleRejectsConflictingDeadlineOptionsBeforeNetwork(string option, string value)
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        using StringWriter output = new();
+        using StringWriter error = new();
+        Assert.Equal(2, await SignalOnlyCommand.RunAsync(["signal-only", "--config",
+            Path.Combine(root, "signal-only.experimental-local.example.json"), "--lifecycle", "continuous", option, value],
+            output, error, TestContext.Current.CancellationToken));
+        Assert.NotEmpty(error.ToString());
+    }
+
+    [Fact]
+    public async Task ContinuousLifecycleAllowsExperimentalProfileWithoutDeadlineAndHonorsStopFile()
+    {
+        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string path = Path.Combine(root, "signal-only.experimental-local.example.json");
+        using StringWriter output = new();
+        using StringWriter error = new();
+        using TemporaryLedger stop = new();
+        File.WriteAllText(stop.Path, "synthetic-stop-file");
+        Assert.Equal(0, await SignalOnlyCommand.RunAsync(["signal-only", "--config", path,
+            "--lifecycle", "continuous", "--stop-file", stop.Path], output, error,
+            TestContext.Current.CancellationToken));
+        Assert.Contains("open scenarios retained", output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(error.ToString());
     }
 
     [Fact]

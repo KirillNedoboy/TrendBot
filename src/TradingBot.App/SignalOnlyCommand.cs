@@ -109,16 +109,21 @@ public static class SignalOnlyCommand
             && StringComparer.Ordinal.Equals(args[1], "--config")
             && !string.IsNullOrWhiteSpace(args[2]);
         for (int index = 3; validOptions && index < args.Length; index += 2)
-            validOptions = args[index] is "--telegram-state" or "--duration" or "--until" or "--stop-file" or "--symbols"
+            validOptions = args[index] is "--telegram-state" or "--duration" or "--until" or "--lifecycle" or "--stop-file" or "--symbols"
                 && !string.IsNullOrWhiteSpace(args[index + 1])
                 && options.TryAdd(args[index], args[index + 1]);
-        if (!validOptions || options.ContainsKey("--duration") && options.ContainsKey("--until"))
+        bool hasLifecycle = options.TryGetValue("--lifecycle", out string? lifecycleText);
+        if (!validOptions
+            || options.ContainsKey("--duration") && options.ContainsKey("--until")
+            || hasLifecycle && (options.ContainsKey("--duration") || options.ContainsKey("--until")
+                || !StringComparer.Ordinal.Equals(lifecycleText, "continuous")))
         {
             await error.WriteLineAsync(
-                "Usage: signal-only --config <file> [--telegram-state <file>] [--duration <d.hh:mm:ss> | --until <UTC timestamp>] [--stop-file <file>] [--symbols <comma-separated configured symbols>]")
+                "Usage: signal-only --config <file> [--telegram-state <file>] [--duration <d.hh:mm:ss> | --until <UTC timestamp> | --lifecycle continuous] [--stop-file <file>] [--symbols <comma-separated configured symbols>]")
                 .ConfigureAwait(false);
             return 2;
         }
+        bool continuousLifecycle = hasLifecycle;
 
         SignalOnlyConfiguration configuration;
         try
@@ -218,9 +223,9 @@ public static class SignalOnlyCommand
             }
             duration = until - now;
         }
-        if (configuration.ExperimentalExitSetVersion is not null && duration is null)
+        if (configuration.ExperimentalExitSetVersion is not null && duration is null && !continuousLifecycle)
         {
-            await error.WriteLineAsync("signal-only: experimental runtime requires a bounded duration or UTC deadline");
+            await error.WriteLineAsync("signal-only: experimental runtime requires a bounded duration, UTC deadline, or --lifecycle continuous");
             return 2;
         }
         string? stopFile = options.TryGetValue("--stop-file", out string? configuredStopFile)
@@ -253,7 +258,10 @@ public static class SignalOnlyCommand
             {
                 kind = "signal-only-starting",
                 experimental = configuration.ExperimentalExitSetVersion,
-                label = configuration.ExperimentalExitSetVersion is null ? "RESEARCH" : "EXPERIMENTAL — EDGE NOT CONFIRMED",
+                lifecycle = continuousLifecycle ? "continuous" : "bounded",
+                label = configuration.ExperimentalExitSetVersion is null
+                    ? "RESEARCH"
+                    : continuousLifecycle ? "SIGNAL-ONLY CONTINUOUS" : "EXPERIMENTAL — EDGE NOT CONFIRMED",
                 symbols = selectedSymbols,
                 deadlineUtc = duration is { } remaining ? now + remaining : (DateTimeOffset?)null,
                 execution = "none"
