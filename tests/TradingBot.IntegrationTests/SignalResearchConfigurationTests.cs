@@ -190,7 +190,7 @@ public sealed class SignalResearchConfigurationTests
         string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
         JsonObject configuration = JsonNode.Parse(ReadProfile())!.AsObject();
         JsonObject donchian = JsonNode.Parse(File.ReadAllText(Path.Combine(root,
-            "artifacts/signal-quality-retrospective-compute-v3/donchian-configuration.json")))!
+            "signal-only.donchian-flow.example.json")))!
             .AsObject();
         configuration["profile"] = donchian["profile"]!.DeepClone();
         configuration["profile"]!["universe"]!["minimumSymbols"] = 12;

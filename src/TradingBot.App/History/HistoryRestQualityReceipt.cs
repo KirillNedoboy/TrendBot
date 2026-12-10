@@ -1,4 +1,4 @@
-using TradingBot.Core.History;
+﻿using TradingBot.Core.History;
 using TradingBot.Exchange.Binance.History;
 
 namespace TradingBot.App.History;

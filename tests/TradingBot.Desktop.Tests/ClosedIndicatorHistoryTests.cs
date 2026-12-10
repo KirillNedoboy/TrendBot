@@ -1,4 +1,4 @@
-using TradingBot.Core;
+﻿using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Desktop.Services;
 using TradingBot.Infrastructure;

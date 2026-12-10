@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using TradingBot.Core;
@@ -56,7 +56,8 @@ public sealed class HistoryCampaign
         }
         this.config = config; this.archiveHandlers = archiveHandlers; suppliedRest = rest;
         this.amendment = amendment;
-        series = (from source in config.Sources from interval in NativeIntervals
+        series = (from source in config.Sources
+                  from interval in NativeIntervals
                   select new MarketSeriesKey("BINANCE", source.Product, config.Instrument, new(interval), HistorySeriesKind.Native, BarInterval.CalendarVersion)).ToArray();
         DateTimeOffset accessEnd = new(config.CutoffUtc.UtcDateTime.Date.AddDays(1), TimeSpan.Zero);
         if (amendment?.AccessEndUtc is { } extendedEnd)
@@ -288,8 +289,11 @@ public sealed class HistoryCampaign
                 throw new InvalidDataException("Campaign REST repair failed: " + repaired.FailureCode);
             LoadGaps();
             int used = repaired.Requests - already;
-            Save(progress with { ReservedRequests = beforeRequests + used,
-                ReservedNetworkBytes = beforeBytes + repaired.ReservedNetworkBytes - alreadyBytes });
+            Save(progress with
+            {
+                ReservedRequests = beforeRequests + used,
+                ReservedNetworkBytes = beforeBytes + repaired.ReservedNetworkBytes - alreadyBytes
+            });
         }
         async Task RepairHolesAsync(MarketSeriesKey item, HistoryTimeRange range)
         {

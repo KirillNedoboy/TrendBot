@@ -1,4 +1,4 @@
-using TradingBot.Desktop.Charts;
+﻿using TradingBot.Desktop.Charts;
 using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using Xunit;
@@ -97,8 +97,11 @@ public sealed class LivePresentationTests
         LiveCandle candle = Assert.Single(view.Candles);
         DesktopCandle committed = new("committed", candle.OpenAt, candle.ClosedAt, candle.Open, candle.High,
             candle.Low, candle.Close, candle.Volume, candle.ClosedAt, 21);
-        DesktopFrame next = frame with { Candles = frame.Candles.Append(committed).ToArray(),
-            Overlays = frame.Overlays.Append(new("committed", candle.ClosedAt, null, null, [])).ToArray() };
+        DesktopFrame next = frame with
+        {
+            Candles = frame.Candles.Append(committed).ToArray(),
+            Overlays = frame.Overlays.Append(new("committed", candle.ClosedAt, null, null, [])).ToArray()
+        };
         chart.Update(next, new HashSet<string>(), null, resetView: false);
         chart.UpdateLive(view, followLatest: false);
         Assert.Equal(0, chart.LiveCandleCount);

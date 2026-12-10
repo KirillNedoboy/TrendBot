@@ -1,4 +1,4 @@
-using System.Net.WebSockets;
+﻿using System.Net.WebSockets;
 using TradingBot.Desktop.Models;
 using TradingBot.Exchange.Binance;
 
@@ -36,7 +36,9 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
         _clock = clock ?? TimeProvider.System;
         _createClient = createClient ?? (() => new(new ClientWebSocketTransportFactory(), new BinanceWebSocketOptions
         {
-            AutoReconnect = false, ReceiveTimeout = TimeSpan.FromSeconds(10), StaleAfter = StaleAfter,
+            AutoReconnect = false,
+            ReceiveTimeout = TimeSpan.FromSeconds(10),
+            StaleAfter = StaleAfter,
             DeduplicationCapacity = 256
         }, _clock));
     }
@@ -169,6 +171,7 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
                 _reason = "receive-timeout-or-old-event";
                 _stateRevision = ++_revision;
             }
+        }
     }
 
     public LiveMarketView Read(string symbol, string timeframe, DateTimeOffset now)

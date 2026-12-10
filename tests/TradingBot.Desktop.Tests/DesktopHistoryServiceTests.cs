@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using TradingBot.Desktop.Models;
 using TradingBot.Infrastructure;
 using Xunit;

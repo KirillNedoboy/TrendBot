@@ -1,4 +1,4 @@
-using TradingBot.App;
+﻿using TradingBot.App;
 using Xunit;
 
 namespace TradingBot.IntegrationTests;

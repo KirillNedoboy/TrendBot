@@ -87,7 +87,10 @@ public sealed partial class HistoryProcessTests
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Test process executable is absent.");
         ProcessStartInfo start = new(executable)
         {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
         };
         if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(typeof(HistoryProcessTests).Assembly.Location);

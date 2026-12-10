@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using TradingBot.App;
-using TradingBot.Core;
 using TradingBot.Backtesting;
+using TradingBot.Core;
 using TradingBot.Infrastructure;
 using Xunit;
 

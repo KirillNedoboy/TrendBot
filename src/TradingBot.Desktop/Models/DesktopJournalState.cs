@@ -1,4 +1,4 @@
-using TradingBot.Infrastructure;
+﻿using TradingBot.Infrastructure;
 
 namespace TradingBot.Desktop.Models;
 

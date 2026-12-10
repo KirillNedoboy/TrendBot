@@ -1,4 +1,4 @@
-using TradingBot.Desktop.Models;
+﻿using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using Xunit;
 
@@ -12,11 +12,14 @@ public sealed class ActiveScenarioViewTests
         TestReader reader = new((selection, _) =>
         {
             DesktopFrame frame = DesktopFixtures.Frame(selection);
-            return Task.FromResult(frame with { View = frame.View with
+            return Task.FromResult(frame with
             {
-                ExitScenarios = [new("Closed", DesktopFixtures.Scenario("fixed-target", closed: true)),
+                View = frame.View with
+                {
+                    ExitScenarios = [new("Closed", DesktopFixtures.Scenario("fixed-target", closed: true)),
                     new("Active", DesktopFixtures.Scenario("trailing21", closed: false))]
-            } });
+                }
+            });
         });
         await using TerminalViewModel model = new(reader, new TestRuntime(), action => { action(); return Task.CompletedTask; }, TimeProvider.System, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);

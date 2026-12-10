@@ -1,4 +1,4 @@
-using TradingBot.Desktop.Charts;
+﻿using TradingBot.Desktop.Charts;
 using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using TradingBot.Infrastructure;
@@ -12,11 +12,14 @@ public sealed class TerminalPresentationTests
     public void SharedEntryAlternativesKeepTheirOwnStateProtectionAndModeledOutcome()
     {
         DesktopFrame frame = DesktopFixtures.Frame();
-        frame = frame with { View = frame.View with
+        frame = frame with
         {
-            ExitScenarios = [new("Closed", DesktopFixtures.Scenario("fixed-target", closed: true)),
+            View = frame.View with
+            {
+                ExitScenarios = [new("Closed", DesktopFixtures.Scenario("fixed-target", closed: true)),
                 new("Active", DesktopFixtures.Scenario("trailing21", closed: false))]
-        } };
+            }
+        };
         IReadOnlyList<ExitRow> rows = TerminalPresentation.Exits(frame);
         Assert.Equal(2, rows.Count);
         Assert.Equal(rows[0].SignalId, rows[1].SignalId);
@@ -34,8 +37,14 @@ public sealed class TerminalPresentationTests
         DesktopFrame frame = DesktopFixtures.Frame();
         SignalOnlyExitStatistics fixedTarget = new("DonchianFlowBreakout", "30m", "fixed-target", "frozen-v1",
             1, 1, new Dictionary<string, int>(), 0, 1, 1, 0, 0, 0, 0, 0, 0, 2m, 1.8m, 1.7m, 1.5m);
-        frame = frame with { View = frame.View with { ExitStatistics = [fixedTarget,
-            fixedTarget with { PolicyKey = "trailing21", MeanGrossPercent = -1m, MeanNetBasePercent = -1.2m, Profitable = 0, Losing = 1 }] } };
+        frame = frame with
+        {
+            View = frame.View with
+            {
+                ExitStatistics = [fixedTarget,
+            fixedTarget with { PolicyKey = "trailing21", MeanGrossPercent = -1m, MeanNetBasePercent = -1.2m, Profitable = 0, Losing = 1 }]
+            }
+        };
         IReadOnlyList<StatisticRow> rows = TerminalPresentation.Statistics(frame);
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.Equal(1, row.Opportunities));
@@ -73,8 +82,10 @@ public sealed class TerminalPresentationTests
         chart.Plots[0].Axes.SetLimitsX(left, right);
         DesktopCandle[] older = frame.Candles.Take(5).Select((c, i) => c with
         {
-            EventId = "older:" + i, OpenAt = c.OpenAt - TimeSpan.FromDays(1),
-            ClosedAt = c.ClosedAt - TimeSpan.FromDays(1), AvailableAt = c.AvailableAt - TimeSpan.FromDays(1)
+            EventId = "older:" + i,
+            OpenAt = c.OpenAt - TimeSpan.FromDays(1),
+            ClosedAt = c.ClosedAt - TimeSpan.FromDays(1),
+            AvailableAt = c.AvailableAt - TimeSpan.FromDays(1)
         }).ToArray();
         DesktopFrame extended = frame with
         {

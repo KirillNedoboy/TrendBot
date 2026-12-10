@@ -75,8 +75,14 @@ public sealed class HistorySlice
         Coverage = HistoryCoverage.Calculate(series, range, Bars.Select(static b => b.Revision), listing, knownIssues);
         Identity = SignalContractHash.Compute(new
         {
-            Version = "history-slice-v1", DatasetId, Series = series.Identity, Range, Cut, AvailabilityMode,
-            AccessPolicy = accessPolicy.Identity, Listing,
+            Version = "history-slice-v1",
+            DatasetId,
+            Series = series.Identity,
+            Range,
+            Cut,
+            AvailabilityMode,
+            AccessPolicy = accessPolicy.Identity,
+            Listing,
             Bars = Bars.Select(b => new { b.Revision.RevisionHash, b.StableSequence, AvailableAt = b.Revision.AvailableAt(availabilityMode), Sources = b.Revision.Sources.Select(static s => s.Identity) }),
             Coverage.Issues
         });

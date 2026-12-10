@@ -9,6 +9,8 @@ TestResults/
 # Local tooling and caches
 graft/
 .cache/
+__pycache__/
+*.pyc
 *.user
 *.suo
 *.tmp

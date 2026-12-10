@@ -97,8 +97,11 @@ public sealed partial class BinanceHistoryArchiveImporter : IDisposable
         {
             HistoryArchiveReceipt checkedAgain = original with
             {
-                CheckedAt = clock.GetUtcNow(), Checksum = checksum, ApprovalId = authorization.ApprovalId,
-                TermsVersion = authorization.TermsVersion, AccessPolicyId = authorization.AccessPolicy.Identity
+                CheckedAt = clock.GetUtcNow(),
+                Checksum = checksum,
+                ApprovalId = authorization.ApprovalId,
+                TermsVersion = authorization.TermsVersion,
+                AccessPolicyId = authorization.AccessPolicy.Identity
             };
             // Validate cached bytes before claiming a successful recheck; do not silently heal missing/corrupt evidence.
             HistoryArchiveParsed cached = await ReadCachedAsync(checkedAgain, token).ConfigureAwait(false);

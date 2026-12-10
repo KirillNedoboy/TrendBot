@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using TradingBot.Desktop.Models;
 using TradingBot.Infrastructure;
@@ -53,7 +53,8 @@ public sealed class DesktopJournalReader(string repositoryRoot, TimeProvider clo
                     {
                         NativeThrough = native?.ReadCheckpoint(selection.StreamId).LastTriggerEventTime?.Value,
                         FaultStage = faults.TryGetValue(symbol, out var fault) && current.Checkpoint.AvailabilityTime.Value <= fault.At
-                            ? fault.Stage : null, ReadError = null
+                            ? fault.Stage : null,
+                        ReadError = null
                     };
                     _cache[selection] = read;
                     streams.Add(read);

@@ -1,6 +1,6 @@
 ﻿using System.Data;
-using TradingBot.Core;
 using Microsoft.Data.Sqlite;
+using TradingBot.Core;
 
 namespace TradingBot.Infrastructure;
 
