@@ -11,7 +11,7 @@ $Repository = [IO.Path]::GetFullPath($Repository)
 . (Join-Path $Repository 'tools/trendbot-local.ps1') -Action $Action
 
 function New-DesktopRuntimeWorkspace {
-    param([string]$Workspace)
+    param([string]$Workspace, [switch]$RotateState)
     $source = Get-TrendBotContext -Root $Repository
     $config = Get-Content -LiteralPath (Join-Path $Repository 'signal-only.experimental-local.example.json') -Raw | ConvertFrom-Json
     $relative = 'artifacts/trendbot-bober-experimental-local'
@@ -49,6 +49,17 @@ function New-DesktopRuntimeWorkspace {
     $receiptPath = Join-Path $directory 'launch.json'
     if (Test-Path -LiteralPath $receiptPath) {
         Copy-Item -LiteralPath $receiptPath -Destination (Join-Path $directory ('previous-launch-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '.json'))
+    }
+    if ($RotateState) {
+        $archive = Join-Path $directory ('previous-state-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ'))
+        foreach ($name in @('signal-journal.sqlite', 'signal-journal.sqlite-wal', 'signal-journal.sqlite-shm',
+            'native-bars.sqlite', 'native-bars.sqlite-wal', 'native-bars.sqlite-shm', 'signal-journal.sqlite.charts')) {
+            $itemPath = Join-Path $directory $name
+            if (Test-Path -LiteralPath $itemPath) {
+                [IO.Directory]::CreateDirectory($archive) | Out-Null
+                Move-Item -LiteralPath $itemPath -Destination $archive -Force
+            }
+        }
     }
     $now = [DateTimeOffset]::UtcNow
     $app = Join-Path $runtime 'TradingBot.App.dll'
@@ -90,12 +101,14 @@ try {
         $existing = if (Test-Path -LiteralPath $receipt) { Get-TrendBotState (Get-TrendBotContext -Root $workspace) } else { $null }
         $needsRefresh = $null -eq $existing -or $existing.State -eq 'Expired' -or
             ($existing.State -in @('Stopped', 'StoppedByRequest') -and $null -ne $existing.DeadlineUtc)
-        if (-not $needsRefresh -and $existing.State -in @('Stopped', 'StoppedByRequest')) {
+        $configChanged = $false
+        if ($existing -and $existing.State -in @('Stopped', 'StoppedByRequest', 'Expired')) {
             $repoConfig = Join-Path $Repository 'signal-only.experimental-local.example.json'
             $localConfig = Join-Path $workspace 'signal-only.experimental-local.example.json'
             if (-not (Test-Path -LiteralPath $localConfig -PathType Leaf) -or
                 (Get-FileHash -LiteralPath $repoConfig).Hash -ne (Get-FileHash -LiteralPath $localConfig).Hash) {
                 $needsRefresh = $true
+                $configChanged = $true
             }
             $releaseApp = Join-Path $Repository 'src/TradingBot.App/bin/Release/net10.0/TradingBot.App.dll'
             $localApp = Join-Path $workspace 'artifacts/trendbot-bober-experimental-local/runtime/TradingBot.App.dll'
@@ -106,7 +119,7 @@ try {
             }
         }
         if ($needsRefresh) {
-            New-DesktopRuntimeWorkspace $workspace
+            New-DesktopRuntimeWorkspace $workspace -RotateState:$configChanged
         }
         Start-TrendBotLocal (Get-TrendBotContext -Root $workspace) -Resume | ConvertTo-Json -Depth 4 -Compress
     }
