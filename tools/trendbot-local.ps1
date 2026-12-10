@@ -17,6 +17,11 @@ function Get-TrendBotContext {
     $app = Join-Path $directory 'runtime/TradingBot.App.dll'
     $lifecycleProp = $receipt.PSObject.Properties['lifecycle']
     $continuous = ($null -ne $lifecycleProp) -and ($lifecycleProp.Value -ceq 'continuous')
+    $marketDataProp = $receipt.PSObject.Properties['marketData']
+    $marketData = if ($null -ne $marketDataProp -and -not [string]::IsNullOrWhiteSpace($marketDataProp.Value)) { [string]$marketDataProp.Value } else { 'binance' }
+    if ($marketData -notin @('binance', 'okx')) {
+        throw 'Unsupported market data venue in local launch receipt.'
+    }
     $until = $null
     $arguments = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json')
     if ($receipt.telegram -eq $true) {
@@ -26,15 +31,19 @@ function Get-TrendBotContext {
         if ($null -ne $receipt.deadlineUtc) {
             throw 'A continuous local signal-only receipt must not carry an experiment deadline.'
         }
-        $arguments += @('--lifecycle', 'continuous', '--stop-file', "$relative/stop.request")
+        $arguments += @('--lifecycle', 'continuous')
     }
     else {
         $until = [DateTimeOffset]::Parse($receipt.deadlineUtc, [Globalization.CultureInfo]::InvariantCulture)
         if ($until.Offset -ne [TimeSpan]::Zero) {
             throw 'The launch receipt does not identify this frozen local Signal-only experiment.'
         }
-        $arguments += @('--until', $receipt.deadlineUtc, '--stop-file', "$relative/stop.request")
+        $arguments += @('--until', $receipt.deadlineUtc)
     }
+    if ($marketData -ceq 'okx') {
+        $arguments += @('--market-data', 'okx')
+    }
+    $arguments += @('--stop-file', "$relative/stop.request")
     if ($receipt.execution -ne 'none' -or $receipt.telegram -isnot [bool] -or
         [IO.Path]::GetFullPath($receipt.workingDirectory) -ine $rootPath -or
         [string]::Join([char]0, $receipt.args) -cne [string]::Join([char]0, $arguments) -or
@@ -48,7 +57,7 @@ function Get-TrendBotContext {
         [Text.Encoding]::UTF8.GetBytes($rootPath.ToLowerInvariant()))).ToLowerInvariant()
     [pscustomobject]@{
         Root = $rootPath; Directory = $directory; App = $app; Arguments = $arguments
-        Dotnet = [IO.Path]::GetFullPath($receipt.executable); Until = $until; Continuous = $continuous; Receipt = $receipt
+        Dotnet = [IO.Path]::GetFullPath($receipt.executable); Until = $until; Continuous = $continuous; MarketData = $marketData; Receipt = $receipt
         StopFile = Join-Path $directory 'stop.request'
         Journal = Join-Path $directory 'signal-journal.sqlite'
         PrivateDirectory = Join-Path $env:LOCALAPPDATA "TrendBot/LocalLauncher/$hash"
@@ -243,6 +252,9 @@ function Start-TrendBotLocal {
             }
             else {
                 $workerArgs += @('-Until', $Context.Receipt.deadlineUtc)
+            }
+            if ($Context.MarketData -ceq 'okx') {
+                $workerArgs += @('-MarketData', 'okx')
             }
             if ($Context.Receipt.telegram) { $workerArgs += '-EnableTelegram' }
             if ($state.StopRequested) { Remove-Item -LiteralPath $Context.StopFile }

@@ -7,7 +7,8 @@ param(
     [string]$DotnetPath = 'dotnet',
     [string]$AppPath,
     [string]$Until,
-    [switch]$Continuous
+    [switch]$Continuous,
+    [ValidateSet('binance', 'okx')][string]$MarketData = 'binance'
 )
 
 Set-StrictMode -Version Latest
@@ -102,11 +103,15 @@ try {
     }
     if ($Profile -eq 'experimental') {
         if ($Continuous) {
-            $commandArgs += @('--lifecycle', 'continuous', '--stop-file', ($settings.State + '/stop.request'))
+            $commandArgs += @('--lifecycle', 'continuous')
         }
         else {
-            $commandArgs += @('--until', $Until, '--stop-file', ($settings.State + '/stop.request'))
+            $commandArgs += @('--until', $Until)
         }
+        if ($MarketData -ceq 'okx') {
+            $commandArgs += @('--market-data', 'okx')
+        }
+        $commandArgs += @('--stop-file', ($settings.State + '/stop.request'))
     }
     & $DotnetPath @commandArgs
     $result = $LASTEXITCODE

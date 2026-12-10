@@ -106,6 +106,42 @@ internal sealed class SignalMultiLaneMarketData : ISignalMultiLaneSource, ISigna
         }
     }
 
+    public async Task RunOkxAsync(OkxPublicWebSocketClient stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task publicStream = stream.ReadPublicMultiLaneAsync(_symbol, AcceptMarket, AcceptBookSnapshot, linked.Token);
+        Task openInterest = PumpOpenInterestAsync(linked.Token);
+        try
+        {
+            Task first = await Task.WhenAny(publicStream, openInterest).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                throw new IOException("A required OKX public multi-lane feed ended unexpectedly.");
+            }
+        }
+        finally
+        {
+            linked.Cancel();
+            try
+            {
+                await Task.WhenAll(publicStream, openInterest).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (linked.IsCancellationRequested)
+            {
+            }
+        }
+    }
+
+    internal void AcceptBookSnapshot(BinanceOrderBookState state)
+    {
+        lock (_sync)
+        {
+            AcceptBookCore(state);
+        }
+    }
+
     public SignalMultiLaneInput Capture(Direction direction, UtcTimestamp earliestDecisionAt)
     {
         ArgumentNullException.ThrowIfNull(earliestDecisionAt);

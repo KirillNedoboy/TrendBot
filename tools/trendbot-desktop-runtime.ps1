@@ -64,12 +64,12 @@ function New-DesktopRuntimeWorkspace {
     $now = [DateTimeOffset]::UtcNow
     $app = Join-Path $runtime 'TradingBot.App.dll'
     $receipt = @{
-        kind = 'desktop-isolated-public-signal-only-launch'; lifecycle = 'continuous'
+        kind = 'desktop-isolated-public-signal-only-launch'; lifecycle = 'continuous'; marketData = 'okx'
         execution = 'none'; telegram = $false
         pid = 0; startUtc = $now.ToString('o'); deadlineUtc = $null
         executable = $source.Dotnet; workingDirectory = $Workspace; stopFile = Join-Path $directory 'stop.request'
         args = @($app, 'signal-only', '--config', 'signal-only.experimental-local.example.json',
-            '--lifecycle', 'continuous', '--stop-file', "$relative/stop.request")
+            '--lifecycle', 'continuous', '--market-data', 'okx', '--stop-file', "$relative/stop.request")
     }
     [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
 }
@@ -98,10 +98,11 @@ try {
     $guardPath = Join-Path $Repository 'artifacts/desktop-workspace-control.lock'
     $guard = [IO.File]::Open($guardPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
     try {
-        $existing = if (Test-Path -LiteralPath $receipt) { Get-TrendBotState (Get-TrendBotContext -Root $workspace) } else { $null }
+        $existingContext = if (Test-Path -LiteralPath $receipt) { Get-TrendBotContext -Root $workspace } else { $null }
+        $existing = if ($null -ne $existingContext) { Get-TrendBotState $existingContext } else { $null }
         $needsRefresh = $null -eq $existing -or $existing.State -eq 'Expired' -or
-            ($existing.State -in @('Stopped', 'StoppedByRequest') -and $null -ne $existing.DeadlineUtc)
-        $configChanged = $false
+            ($existing.State -in @('Stopped', 'StoppedByRequest') -and ($null -ne $existing.DeadlineUtc -or $existingContext.MarketData -cne 'okx'))
+        $configChanged = ($null -ne $existingContext -and $existingContext.MarketData -cne 'okx')
         if ($existing -and $existing.State -in @('Stopped', 'StoppedByRequest', 'Expired')) {
             $repoConfig = Join-Path $Repository 'signal-only.experimental-local.example.json'
             $localConfig = Join-Path $workspace 'signal-only.experimental-local.example.json'
