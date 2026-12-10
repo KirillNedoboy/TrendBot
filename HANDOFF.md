@@ -1,3 +1,28 @@
+## Stage 3 — Portfolio Statistics & Overfitting Protection (`stage3-portfolio-stats-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage3-portfolio-stats` at `C:\Users\Администратор\TrendBot-wt\stage3-portfolio-stats` (branched cleanly from `feat/stage2-ablation-matrix` `a767ce9`). Public-only / research-only; `AutomaticExecutionAllowed = false`; `NO QUALIFIED SCENARIO` treated as normal valid verdict.
+- **Core (`src/TradingBot.Core/ResearchPortfolioStatisticsContracts.cs`, BCL-only):**
+  - Added `ResearchPortfolioTradeRecord`, `ResearchPortfolioAggregationPolicy` (position/per-symbol/exposure caps & UTC bucket grid), `ResearchBootstrapPolicy`, `ResearchMultipleTestingPolicy`, `ResearchWalkForwardFoldSpec`, `ResearchBlindHoldoutSpec`, `ResearchStage3Policy`, and `ResearchHistoricalLeakageGuard`.
+  - Hard-blocks any OOS fold, Blind Holdout, or OOS trade overlapping the 7 previously viewed retrospective windows (`high-volatility`, `wide-range`, `strong-fall`, `narrow-range`, `compression`, `transition`, `strong-rise`), enforces `EmbargoHours >= MaxHoldingHorizonHours`, and purges training trades overlapping `[OosStart - Embargo, OosEnd + Embargo]`.
+- **Backtesting (`ResearchPortfolioSeriesAggregator.cs`, `ResearchOverfittingProtection.cs`):**
+  - Timestamp-aligned cross-symbol portfolio aggregation (caps simultaneous open positions, per-symbol positions, and gross exposure; retains quiet UTC buckets as `0.0` so Sharpe is never inflated).
+  - Deterministic Politis–Romano stationary block bootstrap (`SplitMix64` PRNG, seeded, 95% CIs for mean return and annualized Sharpe, finite-sample continuity-corrected one-sided p-values, fail-closed on insufficient sample).
+  - High-precision BCL-only `ResearchNormalDistribution` (Abramowitz & Stegun `Cdf`, Acklam `InverseCdf`), Holm–Bonferroni step-down, Benjamini–Hochberg FDR, and Bailey & López de Prado (2014) Deflated Sharpe Ratio (DSR) explicitly penalized by `M_total` (`441`).
+  - Leave-One-Symbol-Out (LOSO), Leave-One-Window-Out (LOWO), and persistent single-use `ResearchBlindHoldoutJournal`.
+- **App (`SignalStage3PortfolioCommand.cs`, `SignalOnlyCommand.cs`) & Example Policy:**
+  - Added CLI `signal-only stage3-evaluate --observations <observations.json> --manifest <ablation-manifest.json> --policy <stage3-policy.json> --output <new-isolated-directory>` emitting `stage3-portfolio-report.json` and `stage3-portfolio-summary.md`.
+  - Added `signal-quality.stage3-portfolio.example.json` (clean 2025 Walk-Forward folds with 96h embargo + single-use Q4 2025 Blind Holdout).
+- **Tests (`ResearchPortfolioStatisticsContractsTests.cs`, `ResearchPortfolioStatisticsTests.cs`, `SignalStage3PortfolioTests.cs`):**
+  - Core contracts/leakage tests 5/5 (+ `CoreBoundaryTests` 2/2), Replay portfolio/bootstrap/DSR/LOSO/LOWO/BlindHoldout tests 6/6, Integration Stage 3 tests 5/5.
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 3 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --no-restore --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1860/1862 PASS (`Core.Tests`, `Replay.Tests`, `Exchange.Binance.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; 2 pre-existing unrelated Infrastructure History flakes under parallel multi-assembly execution).
+
 ## Stage 2 — Preregistered Ablation Matrix (`H1–H9`) for `quality-replay` (`signal-retrospective-ablation-v1`), 2026-12-10
 
 - **Branch / Worktree:** `feat/stage2-ablation-matrix` at `C:\Users\Администратор\TrendBot-wt\stage2-ablation-matrix` (branched cleanly from `feat/stage1-net-cost-model` and merged `main` `9757c75`). Public-only / research-only; no private orders or execution authority (`PromotionVerdict = "DESCRIPTIVE-ABLATION-ONLY-STAGE-3-REQUIRED"`, `execution=false`).

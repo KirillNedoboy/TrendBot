@@ -1,0 +1,61 @@
+{
+  "version": "stage3-portfolio-stats-v1",
+  "maxHoldingHorizonHours": 96,
+  "aggregation": {
+    "initialEquityUsdt": 10000,
+    "maxOpenPositions": 3,
+    "maxPerSymbolPositions": 1,
+    "maxGrossExposureFraction": 1.5,
+    "bucketHours": 24
+  },
+  "bootstrap": {
+    "iterations": 2000,
+    "meanBlockLength": 5.0,
+    "seed": 20261210,
+    "confidenceLevel": 0.95,
+    "minBuckets": 10,
+    "minAdmittedTrades": 5
+  },
+  "multipleTesting": {
+    "alpha": 0.05,
+    "minDeflatedSharpeProbability": 0.95,
+    "requireHolmBonferroni": true,
+    "requireBhFdr": true,
+    "requirePositive15xBootstrapLowerBound": true,
+    "requireNonNegative20xNetPnl": true,
+    "requireAllLosoPositive": true,
+    "requireAllLowoPositive": true
+  },
+  "walkForwardFolds": [
+    {
+      "foldId": "wf-2025-q1",
+      "trainStartUtc": "2024-12-01T00:00:00+00:00",
+      "trainEndUtc": "2025-01-10T00:00:00+00:00",
+      "oosStartUtc": "2025-01-15T00:00:00+00:00",
+      "oosEndUtc": "2025-01-26T00:00:00+00:00",
+      "embargoHours": 96
+    },
+    {
+      "foldId": "wf-2025-q2",
+      "trainStartUtc": "2025-03-01T00:00:00+00:00",
+      "trainEndUtc": "2025-04-10T00:00:00+00:00",
+      "oosStartUtc": "2025-04-15T00:00:00+00:00",
+      "oosEndUtc": "2025-04-26T00:00:00+00:00",
+      "embargoHours": 96
+    },
+    {
+      "foldId": "wf-2025-q3",
+      "trainStartUtc": "2025-06-01T00:00:00+00:00",
+      "trainEndUtc": "2025-07-10T00:00:00+00:00",
+      "oosStartUtc": "2025-07-15T00:00:00+00:00",
+      "oosEndUtc": "2025-07-26T00:00:00+00:00",
+      "embargoHours": 96
+    }
+  ],
+  "blindHoldout": {
+    "holdoutId": "blind-holdout-2025-q4",
+    "startUtc": "2025-10-15T00:00:00+00:00",
+    "endUtc": "2025-11-15T00:00:00+00:00",
+    "datasetSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}
