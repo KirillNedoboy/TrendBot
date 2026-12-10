@@ -1,3 +1,28 @@
+## Stage 1 — Net-Cost & Execution Model for `quality-replay` (`signal-retrospective-v2`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage1-net-cost-model` at `C:\Users\Администратор\TrendBot-wt\stage1-net-cost-model` (branched from clean `HEAD d7d26dd`, leaving unrelated uncommitted Desktop edits in the main workspace untouched). Public-only / research-only; no private orders or execution authority (`AutomaticExecutionAllowed = false`, `StatisticalImprovementEstablished = false`).
+- **Core (`src/TradingBot.Core/ResearchExecutionCostContracts.cs`, BCL-only):**
+  - Added `ResearchSymbolFilters` (`tickSize`, `stepSize`, `minQuantity`, `minNotional`, `sourceBasis = "declared-snapshot-not-pit"`) with single-source-of-truth conservative quantization (`ConservativePrice`, `FloorQuantity`, `MeetsMinimums`), shared by `EconomicQuantizer` in `TradingBot.Backtesting`.
+  - Added `ResearchVolatilitySlippageModel` (`baseSlippageBps + k_vol * (ATR_14 / Price) * 10000`, fail-closed `null` when causal ATR unavailable), `ResearchExecutionCostProfile` (explicit `EntryLiquidity / TargetLiquidity / StopLiquidity`, `Maker`/`Taker` fees at `1.0x`, stress scaling of variable `halfSpread + volSlippage` only), `ResearchSizingPolicy`, `IntrabarCollisionPolicy` (`AmbiguousUnknown`, `PessimisticStopFirst`), `ResearchFundingRateObservation` (preserves raw `calc_time` ms and normalizes ±5s UTC hour jitter), and `ResearchFundingSeries` (verified monthly coverage, `AccrualBasis = "close-proxy-not-mark-price"`).
+- **Infrastructure (`src/TradingBot.Infrastructure/BinanceArchiveFundingRates.cs`):**
+  - Added official `data.binance.vision/data/futures/um/monthly/fundingRate/` loader/parser with SHA-256 `.CHECKSUM` verification, variable interval support (1h/4h/8h), immutable `.receipt.json` cache (including `Missing404`), and zero-network offline replay.
+- **Backtesting (`src/TradingBot.Backtesting/SignalNetHoldingEvaluator.cs`, `ResearchCostStressEvaluator.cs`):**
+  - Causal entry ATR (decision bar) and causal exit ATR (last bar closed strictly before exit trigger; no entry-ATR reuse and no lookahead).
+  - Separate fees on actual entry and exit notionals; `Maker` strict-through limit target (`high > tp` / `low < tp`) with 0 spread and 0 slippage; pessimistic SL/TP intrabar collision resolution (`PessimisticStopFirst`); historical funding accrued on `qty * closeAtFundingBar` over `enteredAt < settlementTime <= exitedAt` with fail-closed `Unknown` (`funding-coverage-unknown`) on missing months.
+  - Stage-3-ready closed outcome schema: `EnteredAtUtc`, `ExitedAtUtc`, `EntryNotional`, `NetQuotePnl`, `NetReturnOnNotional`, `NetRMultiple`, and `Costs (Fees, Spread, Slippage, Funding)`.
+  - Mandatory `1.0x / 1.5x / 2.0x` stress suite and monotonic degradation verification (`ResearchCostStressEvaluator`).
+- **App (`SignalRetrospectiveProtocol.cs`, `SignalRetrospectiveCommand*.cs`, `SignalRetrospectiveReport.cs`) & Example Config:**
+  - `signal-retrospective-v1` preserved unchanged; additive `signal-retrospective-v2` closes `UNKNOWN` in `quality-replay` when full cost/filter/funding inputs are supplied.
+  - Added `signal-quality.net-cost.example.json` (VIP0 Binance USD-M `5 bps / 2 bps`, `Taker / Taker / Taker`, `halfSpread = 1.5 bps`, `baseSlippage = 1.0 bps`, `k_vol = 0.05`, `1.0x / 1.5x / 2.0x`, `pessimisticStopFirst`, declared filters for BTC/ETH/SOL/BNB/XRP).
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - Scoped `dotnet format --verify-no-changes` on all 15 Stage 1 files: PASS (0 errors); full-solution `dotnet format` hits pre-existing whitespace errors outside Stage 1 (`HistoryCampaign.cs`, etc., already noted below).
+  - Release `--warnaserror` build: 0 warnings / 0 errors across `Core`, `Exchange.Binance`, `Infrastructure`, `Backtesting`, `App`, `DataTool`, `T008Capture`, and all 5 non-Desktop test projects; pre-existing `HEAD d7d26dd` error in `src/TradingBot.Desktop/Services/LiveMarketFeed.cs(172,6)` (unrelated to Stage 1).
+  - Tests with `DOTNET_ROOT` configured: `TradingBot.Core.Tests` PASS, `TradingBot.Exchange.Binance.Tests` PASS, `TradingBot.Replay.Tests` PASS, `TradingBot.Infrastructure.Tests` PASS (including `HistoryProcessTests` 3/3), `SignalRetrospective*` IntegrationTests 9/9 PASS. Full `TradingBot.IntegrationTests` had 2 pre-existing unrelated failures (ignored `artifacts/.../donchian-configuration.json` absent in fresh worktree, and pre-existing `OperationalShadowHealthQualityTests` timer-delay flake).
+
 ## MI-05 Pro terminal integration — base accepted, parity review required, 2026-12-08
 
 - Latest interactive scope: **BTC only**; no other-asset acquisition. Sol has

@@ -65,6 +65,9 @@ public static partial class SignalRetrospectiveCommand
         Directory.CreateDirectory(root);
         foreach (string name in new[] { "request.json", "trials.json", "source-configuration.json", "donchian-configuration.json", "economic-policy.json", "exclusions.json", "archive-receipts.json" })
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, name), File.ReadAllText(Path.Combine(source, name)));
+        string fundingReceiptsSource = Path.Combine(source, "funding-archive-receipts.json");
+        if (File.Exists(fundingReceiptsSource))
+            SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "funding-archive-receipts.json"), File.ReadAllText(fundingReceiptsSource));
         SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "computation-amendment.json"), CoreJsonSerializer.Serialize(new
         {
             Version = "same-frozen-study-computation-v2",
@@ -130,7 +133,22 @@ public static partial class SignalRetrospectiveCommand
                 ScreenerBar input = new("official-binance-archive", bar, row.QuoteVolume, causal.ReceiveTime, causal.AvailabilityTime, causal.StableSequence);
                 (row.Timeframe == item.Timeframe ? setup : higher).Add(input);
             }
-            PreparedCell cell = new(item.Period, item.Symbol, item.Timeframe, new(setup), new(higher), new(manifest.Events), manifest, item.Study);
+            ResearchFundingSeries? fundingSeries = null;
+            if (declared.NetCostPolicy is { } frozenNetPolicy)
+            {
+                string fundingCacheDir = frozenNetPolicy.ExistingFundingArchiveDirectory ?? Path.Combine(source, "funding-archives");
+                DateOnly fStart = DateOnly.FromDateTime(item.Period.ValidationStart.UtcDateTime);
+                DateOnly fEnd = DateOnly.FromDateTime(item.Period.OutOfSampleStart.AddHours(declared.EntryHours + declared.FollowupHours).UtcDateTime);
+                List<(DateOnly Month, ArchiveFundingCapture Capture)> fundingCaptures = [];
+                for (DateOnly month = new(fStart.Year, fStart.Month, 1); month <= fEnd; month = month.AddMonths(1))
+                {
+                    ArchiveFundingCapture capture = await BinanceArchiveFundingRates.CaptureAsync(offline, fundingCacheDir, item.Symbol, month, cancellationToken).ConfigureAwait(false);
+                    fundingCaptures.Add((month, capture));
+                }
+
+                fundingSeries = BinanceArchiveFundingRates.BuildSeries(item.Symbol, fundingCaptures);
+            }
+            PreparedCell cell = new(item.Period, item.Symbol, item.Timeframe, new(setup), new(higher), new(manifest.Events), manifest, item.Study, fundingSeries);
             string destination = Path.Combine(root, "frozen", item.Period.Name, item.Symbol, item.Timeframe);
             FrozenResearchManifestJournal.WriteOnce(manifest, Path.Combine(destination, "replay.json"));
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(destination, "study.json"), item.Study.CanonicalJson);

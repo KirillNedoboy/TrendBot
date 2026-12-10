@@ -18,7 +18,7 @@ public static partial class SignalRetrospectiveCommand
         FeatureQualityPolicy ttl = new(null, profile.Setup!.MaximumMarketDataAge, profile.Context!.MaximumMarketDataAge, null);
         LaneASignalEvaluationConfiguration laneConfiguration = new(configuration, ttl, profile.Indicators!.BoundaryMinimumChannelWidth);
         SignalResearchTrial[] trials = allTrials.Where(trial => cell.Timeframe != "15m" || trial.Family != SetupType.DonchianFlowBreakout).ToArray();
-        SignalResearchStrategyPolicy research = trials.First(trial => trial.Revised is not null).Revised!.Research;
+        SignalResearchStrategyPolicy research = trials.FirstOrDefault(trial => trial.Revised is not null)?.Revised!.Research ?? baseline.ResearchStrategies!;
         Dictionary<string, RevisedSetupSnapshot> patterns = trials.Where(trial => trial.Revised is not null)
             .ToDictionary(trial => trial.Version, trial => RevisedSetupSnapshot.Initial(new(cell.Symbol), cell.Timeframe, trial.Revised!), StringComparer.Ordinal);
         SignalScenarioPolicySet policies = new(1, new(1, "shadow-timeframe-expiry-v1", TimeSpan.FromHours(cell.Timeframe == "15m" ? 24 : cell.Timeframe == "30m" ? 48 : 96)),
@@ -42,6 +42,10 @@ public static partial class SignalRetrospectiveCommand
         });
         List<ScreenerBar> setup = [], higher = [];
         ImmutableValueList<ResearchHoldingPolicy> holdingPolicies = SignalRetrospectiveProtocol.Exits(cell.Timeframe);
+        decimal?[]? causalAtrBySetupBar = request.NetCostPolicy is null ? null : SignalNetHoldingEvaluator.ComputeCausalRmaAtr(cell.Setup, 14);
+        ResearchSymbolFilters? symbolFilters = request.NetCostPolicy is { } netCfg
+            && netCfg.SymbolFilters.TryGetValue(cell.Symbol, out ResearchSymbolFilters? declaredFilters)
+            ? declaredFilters : null;
         PriceContextFeatureInput frozenInput = new("official-binance-archive", new(cell.Symbol), cell.Timeframe, cell.Setup[0].Bar.OpenTime,
             cell.Setup, PublicSignalTimeframes.ContextForSetup(cell.Timeframe)!, cell.Higher[0].Bar.OpenTime, cell.Higher, new([]));
         MarketStructureSeries localSeries = new(frozenInput, configuration, false), higherSeries = new(frozenInput, configuration, true);
@@ -194,9 +198,19 @@ public static partial class SignalRetrospectiveCommand
                 ImmutableValueList<ResearchHoldingOutcome> outcomes = !repeated && state == TradePlanState.Ready && stop is { } sl
                     ? new(holdingPolicies.Select(exit => SignalHoldingOutcomeObserver.Observe(direction,
                         current.ClosedValueAvailableAt, sl, target, cell.Setup, exit))) : new([]);
+                ImmutableValueList<ResearchNetHoldingOutcome>? netOutcomes = null;
+                if (request.NetCostPolicy is { } netPolicy)
+                {
+                    netOutcomes = !repeated && state == TradePlanState.Ready && stop is { } netStop
+                        ? new(holdingPolicies.SelectMany(exit => ResearchCostStressEvaluator.EvaluateStressSuite(
+                            direction, current.ClosedValueAvailableAt, netStop, target, cell.Setup, causalAtrBySetupBar!,
+                            exit, netPolicy.CostProfile, symbolFilters, netPolicy.Sizing, cell.Funding,
+                            netPolicy.IntrabarCollision, netPolicy.StressMultipliers)))
+                        : new([]);
+                }
                 observations.Add(new(cell.Period.Name, split!, cell.Symbol, cell.Timeframe, htf.Timeline.Timeframe, trial.Version,
                     trial.Family, direction, id, repeated, detected, current.ClosedValueAvailableAt, localRegime.Confirmed, htf.Direction,
-                    current.Close.Value, stop, target, state, rejectionReasons, closeLocation, local.CandleRangeAtr, distance, outcomes));
+                    current.Close.Value, stop, target, state, rejectionReasons, closeLocation, local.CandleRangeAtr, distance, outcomes, netOutcomes));
             }
         }));
         if (!replay.Succeeded || replay.Diagnostics.Count != 0) throw new InvalidDataException("Causal replay failed.", replay.Failure);

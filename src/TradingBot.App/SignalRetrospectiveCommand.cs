@@ -19,7 +19,8 @@ public static partial class SignalRetrospectiveCommand
 
     internal sealed record PreparedCell(SignalResearchPeriod Period, string Symbol, string Timeframe,
         ImmutableValueList<ScreenerBar> Setup, ImmutableValueList<ScreenerBar> Higher,
-        ImmutableValueList<ReplayEnvelope> Events, FrozenResearchManifest Manifest, SignalStudyManifest Study);
+        ImmutableValueList<ReplayEnvelope> Events, FrozenResearchManifest Manifest, SignalStudyManifest Study,
+        ResearchFundingSeries? Funding = null);
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error,
         CancellationToken cancellationToken = default)
@@ -68,6 +69,42 @@ public static partial class SignalRetrospectiveCommand
                 }).ConfigureAwait(false);
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "archive-receipts.json"), CoreJsonSerializer.Serialize(archives.OrderBy(item => item.Key.Symbol, StringComparer.Ordinal)
                 .ThenBy(item => item.Key.Tf, StringComparer.Ordinal).ThenBy(item => item.Key.Month).Select(item => item.Value with { Rows = new([]) }).ToArray()));
+            Dictionary<string, ResearchFundingSeries> fundingBySymbol = new(StringComparer.Ordinal);
+            if (request.NetCostPolicy is { } netCostPolicy)
+            {
+                string fundingCacheDir = netCostPolicy.ExistingFundingArchiveDirectory ?? Path.Combine(root, "funding-archives");
+                var fundingJobs = request.Periods.SelectMany(period => baseline.Symbols.SelectMany(symbol =>
+                {
+                    DateOnly first = DateOnly.FromDateTime(period.ValidationStart.UtcDateTime);
+                    DateOnly last = DateOnly.FromDateTime(period.OutOfSampleStart.AddHours(request.EntryHours + request.FollowupHours).UtcDateTime);
+                    List<(string Symbol, DateOnly Month)> months = [];
+                    for (DateOnly month = new(first.Year, first.Month, 1); month <= last; month = month.AddMonths(1))
+                    {
+                        months.Add((symbol, month));
+                    }
+
+                    return months;
+                })).Distinct().ToArray();
+                Dictionary<(string Symbol, DateOnly Month), ArchiveFundingCapture> fundingArchives = [];
+                await Parallel.ForEachAsync(fundingJobs, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                    async (job, token) =>
+                    {
+                        ArchiveFundingCapture capture = await BinanceArchiveFundingRates.CaptureAsync(http, fundingCacheDir, job.Symbol, job.Month, token).ConfigureAwait(false);
+                        lock (fundingArchives)
+                        {
+                            fundingArchives.Add(job, capture);
+                        }
+                    }).ConfigureAwait(false);
+                SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "funding-archive-receipts.json"),
+                    CoreJsonSerializer.Serialize(fundingArchives.OrderBy(item => item.Key.Symbol, StringComparer.Ordinal)
+                        .ThenBy(item => item.Key.Month).Select(item => item.Value with { Rows = new([]) }).ToArray()));
+                foreach (string symbol in baseline.Symbols)
+                {
+                    var captures = fundingArchives.Where(kv => kv.Key.Symbol == symbol)
+                        .Select(kv => (kv.Key.Month, kv.Value));
+                    fundingBySymbol[symbol] = BinanceArchiveFundingRates.BuildSeries(symbol, captures);
+                }
+            }
             string codeHash = Hash(EngineHashes());
             SnapshotEngine(root);
             List<PreparedCell> cells = [];
@@ -118,7 +155,8 @@ public static partial class SignalRetrospectiveCommand
                         string cellPath = Path.Combine(root, "frozen", period.Name, symbol, timeframe);
                         FrozenResearchManifestJournal.WriteOnce(manifest, Path.Combine(cellPath, "replay.json"));
                         SignalQualityStudyCommand.WriteImmutable(Path.Combine(cellPath, "study.json"), study.CanonicalJson);
-                        cells.Add(new(period, symbol, timeframe, new(setup), new(higher), new(events), manifest, study));
+                        cells.Add(new(period, symbol, timeframe, new(setup), new(higher), new(events), manifest, study,
+                            fundingBySymbol.TryGetValue(symbol, out ResearchFundingSeries? symbolFunding) ? symbolFunding : null));
                     }
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "exclusions.json"), CoreJsonSerializer.Serialize(exclusions));
             // All data, exclusions, configurations and trial definitions are on disk before any evaluator runs.
@@ -195,13 +233,23 @@ public static partial class SignalRetrospectiveCommand
 
     internal static void Validate(SignalRetrospectiveRequest request, SignalOnlyConfiguration baseline, SignalOnlyConfiguration donchian)
     {
-        if (request.Version != "signal-retrospective-v1" || request.WarmupDays is < 7 or > 14 || request.EntryHours is < 1 or > 24
+        bool isV1 = request.Version == "signal-retrospective-v1";
+        bool isV2 = request.Version == "signal-retrospective-v2";
+        if ((!isV1 && !isV2) || (isV1 && request.NetCostPolicy is not null) || (isV2 && request.NetCostPolicy is null)
+            || request.WarmupDays is < 7 or > 14 || request.EntryHours is < 1 or > 24
             || request.FollowupHours != 96 || request.MaximumCells is < 1 or > 525 || request.MaximumObservations is < 1 or > 100000
             || request.Periods is null || request.Periods.Count != 7 || request.Periods.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != 7
             || request.Regime is null || request.Regime.LookbackBars is not > 0 || request.Regime.ConfirmationBars is not > 0
             || baseline.ResearchStrategies is null || baseline.PriceLevelsPolicy is null || donchian.DonchianFlowPolicy is null
             || baseline.Symbols.Count > 25 || baseline.Symbols.Count * request.Periods.Count * 3 > request.MaximumCells)
             throw new ArgumentException("Invalid bounded seven-period research declaration.");
+        if (request.NetCostPolicy is { } netPolicy)
+        {
+            if (netPolicy.CostProfile is null || netPolicy.Sizing is null || netPolicy.SymbolFilters is null
+                || !Enum.IsDefined(netPolicy.IntrabarCollision))
+                throw new ArgumentException("Net-cost v2 request requires explicit cost profile, sizing, collision policy, and symbol filter map.");
+            ResearchCostStressEvaluator.ValidateMultipliers(netPolicy.StressMultipliers);
+        }
         foreach (SignalResearchPeriod period in request.Periods)
             if (period.Name.Length is < 1 or > 40 || period.Name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
                 || period.ValidationStart.Offset != TimeSpan.Zero || period.OutOfSampleStart.Offset != TimeSpan.Zero

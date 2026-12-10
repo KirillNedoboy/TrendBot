@@ -649,21 +649,24 @@ public static class EconomicQuantizer
     public static decimal FloorQuantity(decimal value, EconomicInstrumentRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        return checked(decimal.Floor(value / rules.QuantityStep.Value) * rules.QuantityStep.Value);
+        return ResearchSymbolFilters.FloorQuantity(value, rules.QuantityStep.Value);
     }
 
     public static decimal ConservativePrice(Direction direction, EconomicFillRole role,
         decimal value, EconomicInstrumentRules rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
-        bool buy = IsBuy(direction, role);
-        decimal units = value / rules.TickSize.Value;
-        decimal rounded = buy ? decimal.Ceiling(units) : decimal.Floor(units);
-        decimal result = checked(rounded * rules.TickSize.Value);
-        return result > 0m ? result : throw new OverflowException("Price quantization produced a non-positive price.");
+        return ResearchSymbolFilters.ConservativePrice(direction, MapRole(role), value, rules.TickSize.Value);
     }
 
     internal static bool IsBuy(Direction direction, EconomicFillRole role) =>
-        role == EconomicFillRole.Entry ? direction == Direction.Long : direction == Direction.Short;
+        ResearchSymbolFilters.IsBuySide(direction, MapRole(role));
+
+    private static ResearchFillRole MapRole(EconomicFillRole role) => role switch
+    {
+        EconomicFillRole.Entry => ResearchFillRole.Entry,
+        EconomicFillRole.Target => ResearchFillRole.Target,
+        EconomicFillRole.Stop => ResearchFillRole.Stop,
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported economic fill role.")
+    };
 }
