@@ -1,4 +1,4 @@
-namespace TradingBot.Desktop.Models;
+﻿namespace TradingBot.Desktop.Models;
 
 public enum LiveConnectionState { NotStarted, Connecting, Connected, Reconnecting, Stale, Blocked, Stopped, Faulted }
 public enum DataFreshness { Unknown, Fresh, Stale }
