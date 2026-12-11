@@ -110,7 +110,7 @@ internal sealed class SignalMultiLaneMarketData : ISignalMultiLaneSource, ISigna
     {
         ArgumentNullException.ThrowIfNull(stream);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task publicStream = stream.ReadPublicMultiLaneAsync(_symbol, AcceptMarket, AcceptBookSnapshot, linked.Token);
+        Task publicStream = stream.ReadPublicMultiLaneAsync(_symbol, AcceptMarket, AcceptBookSnapshot, AcceptLiquidation, linked.Token);
         Task openInterest = PumpOpenInterestAsync(linked.Token);
         try
         {

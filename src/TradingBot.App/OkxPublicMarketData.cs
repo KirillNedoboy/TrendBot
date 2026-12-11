@@ -539,6 +539,14 @@ public sealed class OkxPublicWebSocketClient
     public async Task ReadPublicMultiLaneAsync(string symbol,
         Action<BinanceStreamEnvelope> onMarket,
         Action<BinanceOrderBookState> onBook,
+        CancellationToken cancellationToken = default) =>
+        await ReadPublicMultiLaneAsync(symbol, onMarket, onBook, onLiquidation: null, cancellationToken)
+            .ConfigureAwait(false);
+
+    public async Task ReadPublicMultiLaneAsync(string symbol,
+        Action<BinanceStreamEnvelope> onMarket,
+        Action<BinanceOrderBookState> onBook,
+        Action<BinanceStreamEnvelope>? onLiquidation,
         CancellationToken cancellationToken = default)
     {
         string upperSymbol = symbol.ToUpperInvariant();
@@ -550,7 +558,8 @@ public sealed class OkxPublicWebSocketClient
             {
                 new { channel = "mark-price", instId },
                 new { channel = "trades", instId },
-                new { channel = "books", instId }
+                new { channel = "books", instId },
+                new { channel = "liquidation-orders", instType = "SWAP" }
             }
         });
 
@@ -587,6 +596,7 @@ public sealed class OkxPublicWebSocketClient
             DateTimeOffset nextPing = _timeProvider.GetUtcNow().Add(KeepaliveInterval);
             List<BinanceStreamEnvelope> marketEvents = [];
             List<BinanceOrderBookState> bookStates = [];
+            List<BinanceStreamEnvelope> liquidationEvents = [];
             OkxLocalOrderBook localBook = new();
 
             while (!cancellationToken.IsCancellationRequested && ws.State == WebSocketState.Open)
@@ -618,10 +628,11 @@ public sealed class OkxPublicWebSocketClient
 
                 marketEvents.Clear();
                 bookStates.Clear();
+                liquidationEvents.Clear();
                 try
                 {
                     UtcTimestamp received = new(_timeProvider.GetUtcNow());
-                    ParsePublicMessage(text, upperSymbol, sessionId, generation, ref received, marketEvents, bookStates, ref sequence, localBook);
+                    ParsePublicMessage(text, upperSymbol, sessionId, generation, ref received, marketEvents, bookStates, ref sequence, localBook, liquidationEvents);
                 }
                 catch (Exception exception) when (exception is JsonException or InvalidDataException or FormatException or ArgumentException)
                 {
@@ -635,6 +646,13 @@ public sealed class OkxPublicWebSocketClient
                 foreach (BinanceOrderBookState book in bookStates)
                 {
                     onBook(book);
+                }
+                if (onLiquidation is not null)
+                {
+                    foreach (BinanceStreamEnvelope liq in liquidationEvents)
+                    {
+                        onLiquidation(liq);
+                    }
                 }
                 if (localBook.NeedsResync)
                 {
@@ -691,7 +709,7 @@ public sealed class OkxPublicWebSocketClient
 
     public static void ParsePublicMessage(string json, string symbol, string sessionId, long generation,
         ref UtcTimestamp receivedAt, List<BinanceStreamEnvelope> marketEvents, List<BinanceOrderBookState> bookStates,
-        ref long sequence, OkxLocalOrderBook? localBook = null)
+        ref long sequence, OkxLocalOrderBook? localBook = null, List<BinanceStreamEnvelope>? liquidationEvents = null)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
@@ -740,6 +758,49 @@ public sealed class OkxPublicWebSocketClient
                 if (state is not null)
                 {
                     bookStates.Add(state);
+                }
+            }
+        }
+        else if (StringComparer.Ordinal.Equals(channel, "liquidation-orders"))
+        {
+            if (liquidationEvents is null)
+            {
+                return;
+            }
+            string expectedInstId = OkxPublicRestClient.ToOkxInstId(symbol);
+            string streamName = BinanceSubscription.Liquidation(symbol).StreamName;
+            foreach (JsonElement item in data.EnumerateArray())
+            {
+                string? itemInstId = item.TryGetProperty("instId", out JsonElement instEl)
+                    ? instEl.GetString() : null;
+                if (!StringComparer.OrdinalIgnoreCase.Equals(itemInstId, expectedInstId)
+                    || !item.TryGetProperty("details", out JsonElement details)
+                    || details.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+                foreach (JsonElement detail in details.EnumerateArray())
+                {
+                    decimal bkPx = OkxPublicRestClient.ParseDecimal(detail.GetProperty("bkPx"));
+                    decimal sz = OkxPublicRestClient.ParseDecimal(detail.GetProperty("sz"));
+                    long ts = OkxPublicRestClient.ParseLong(detail.GetProperty("ts"));
+                    if (bkPx <= 0m || sz <= 0m)
+                    {
+                        continue;
+                    }
+                    string sideText = detail.TryGetProperty("side", out JsonElement sideEl)
+                        ? sideEl.GetString() ?? string.Empty : string.Empty;
+                    TradeSide side = StringComparer.OrdinalIgnoreCase.Equals(sideText, "buy")
+                        ? TradeSide.Buy
+                        : StringComparer.OrdinalIgnoreCase.Equals(sideText, "sell")
+                            ? TradeSide.Sell
+                            : throw new InvalidDataException($"Unsupported OKX liquidation side '{sideText}'.");
+                    BinanceLiquidationEvent evt = new(
+                        symbol, ts, orderId: null, side, sz, bkPx, bkPx, sz, sz,
+                        "FILLED", ts, streamName);
+                    UtcTimestamp exchangeTime = new(DateTimeOffset.FromUnixTimeMilliseconds(ts));
+                    liquidationEvents.Add(new BinanceStreamEnvelope(
+                        sessionId, sequence++, evt, receivedAt, receivedAt, exchangeTime, json));
                 }
             }
         }

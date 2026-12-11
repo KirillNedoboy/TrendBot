@@ -188,6 +188,85 @@ public sealed class OkxPublicMarketDataTests
     }
 
     [Fact]
+    public void OkxLiquidationOrdersParserFiltersBySymbolAndFeedsSignalMultiLane()
+    {
+        List<BinanceStreamEnvelope> marketEvents = [];
+        List<BinanceOrderBookState> bookStates = [];
+        List<BinanceStreamEnvelope> liquidations = [];
+        long seq = 1;
+        UtcTimestamp now = new(DateTimeOffset.FromUnixTimeMilliseconds(1796932705000));
+
+        string liqJson = """{"arg":{"channel":"liquidation-orders","instType":"SWAP"},"data":[{"instId":"BTC-USDT-SWAP","details":[{"bkLoss":"0","bkPx":"47000","ccy":"","posSide":"long","side":"sell","sz":"2","ts":"1796932704000"}]},{"instId":"SOL-USDT-SWAP","details":[{"bkLoss":"0","bkPx":"57.25","ccy":"","posSide":"long","side":"sell","sz":"120.5","ts":"1796932704500"},{"bkLoss":"0","bkPx":"57.80","ccy":"","posSide":"short","side":"buy","sz":"45","ts":"1796932704900"}]}]}""";
+        OkxPublicWebSocketClient.ParsePublicMessage(liqJson, "SOLUSDT", "okx-pub-1", 1, ref now,
+            marketEvents, bookStates, ref seq, localBook: null, liquidationEvents: liquidations);
+
+        Assert.Equal(2, liquidations.Count);
+        BinanceLiquidationEvent first = Assert.IsType<BinanceLiquidationEvent>(liquidations[0].Payload);
+        Assert.Equal("SOLUSDT", first.Symbol);
+        Assert.Equal(TradeSide.Sell, first.Side);
+        Assert.Equal(57.25m, first.Price);
+        Assert.Equal(120.5m, first.AccumulatedQuantity);
+        BinanceLiquidationEvent second = Assert.IsType<BinanceLiquidationEvent>(liquidations[1].Payload);
+        Assert.Equal(TradeSide.Buy, second.Side);
+        Assert.Equal(57.80m, second.Price);
+        Assert.Equal(45m, second.AccumulatedQuantity);
+
+        SignalMultiLanePolicy policy = new(SignalMultiLanePolicy.CurrentAlgorithmVersion,
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3), TimeSpan.FromSeconds(10),
+            new LaneCFeatureConfiguration("lane-c-formulas-v1", TimeSpan.FromMinutes(1),
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), 10, 25000));
+        using HttpClient http = new();
+        using SignalMultiLaneMarketData multiLane = new("SOLUSDT", policy, new OkxPublicRestClient(http),
+            new FixedClock(now.Value));
+        foreach (BinanceStreamEnvelope env in liquidations)
+        {
+            multiLane.AcceptLiquidation(env);
+        }
+        SignalObservedLiquidation? observed = multiLane.CaptureLiquidation(now);
+        Assert.NotNull(observed);
+        Assert.Equal(TradeSide.Buy, observed.Side);
+        Assert.Equal(57.80m, observed.Price);
+        Assert.Equal(45m, observed.Quantity);
+    }
+
+    [Fact]
+    public async Task OkxMicrostructureCaptureCliValidatesOptionsAndExitsCleanlyOnStopFile()
+    {
+        string outDir = Path.Combine(Path.GetTempPath(), $"sol-micro-{Guid.NewGuid():N}");
+        string stopFile = Path.Combine(Path.GetTempPath(), $"sol-micro-{Guid.NewGuid():N}.stop");
+        File.WriteAllText(stopFile, "stop");
+        try
+        {
+            using StringWriter badOut = new();
+            using StringWriter badErr = new();
+            Assert.Equal(2, await SignalOnlyCommand.RunAsync(
+                ["signal-only", "okx-microstructure-capture", "--symbol", "INVALID"],
+                badOut, badErr, TestContext.Current.CancellationToken));
+            Assert.NotEmpty(badErr.ToString());
+
+            using StringWriter okOut = new();
+            using StringWriter okErr = new();
+            Assert.Equal(0, await SignalOnlyCommand.RunAsync(
+                ["signal-only", "okx-microstructure-capture", "--symbol", "SOLUSDT", "--output", outDir,
+                    "--duration-seconds", "30", "--max-megabytes", "5", "--stop-file", stopFile],
+                okOut, okErr, TestContext.Current.CancellationToken));
+            Assert.Contains("\"execution\": \"none\"", okOut.ToString(), StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(outDir, "events.jsonl.gz")));
+            Assert.True(File.Exists(Path.Combine(outDir, "capture-summary.json")));
+        }
+        finally
+        {
+            if (File.Exists(stopFile)) File.Delete(stopFile);
+            if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
+        }
+    }
+
+    private sealed class FixedClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    [Fact]
     public async Task SignalOnlyCliAcceptsOkxMarketDataOptionAndRejectsUnknownVenueBeforeNetwork()
     {
         string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
