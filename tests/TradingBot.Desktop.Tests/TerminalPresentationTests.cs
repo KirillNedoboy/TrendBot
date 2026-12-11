@@ -109,4 +109,18 @@ public sealed class TerminalPresentationTests
         Assert.DoesNotContain("TradingBot.App", references);
         Assert.DoesNotContain("TradingBot.Backtesting", references);
     }
+
+    [Fact]
+    public void DisplayFormattingUsesConsistentPricePrecisionAndShortIdentifiers()
+    {
+        Assert.Equal("47292.70", DisplayText.Price(47292.7m));
+        Assert.Equal("46656.96", DisplayText.Price(46656.9640m));
+        Assert.Equal("59.98", DisplayText.Price(59.9787113m));
+        Assert.Equal("1.235", DisplayText.Price(1.23456m));
+        Assert.Equal("0.8102", DisplayText.Price(0.8102m));
+        Assert.Equal("Unknown", DisplayText.Price(null));
+        Assert.Equal("f62cb1e8…", DisplayText.ShortId("f62cb1e8505e428f14ba57f227352f23"));
+        Assert.Equal("short-id", DisplayText.ShortId("short-id"));
+        Assert.Equal("Unknown", DisplayText.ShortId(null));
+    }
 }

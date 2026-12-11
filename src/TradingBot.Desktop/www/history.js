@@ -44,7 +44,7 @@
     for(const indicator of indicators) {
       const item=catalog.find(candidate=>candidate.id===indicator.name);
       if(!item.price) {
-        const height=indicator.name==='CORE_VOLUME'?72:78;
+        const height=indicator.name==='CORE_VOLUME'?66:88;
         settings[indicator.name]={...settings[indicator.name],height:settings[indicator.name]?.height??height};
       }
     }
@@ -154,13 +154,17 @@
   }
   function applyTheme(chart) {
     chart.setStyles({
+      grid:{horizontal:{color:'#1b232e'},vertical:{color:'#1b232e'}},
+      separator:{size:1,color:'#26303d'},
       candle:{bar:{upColor:'#26A69A',downColor:'#EF5350',noChangeColor:'#8292A3',
         upBorderColor:'#26A69A',downBorderColor:'#EF5350',noChangeBorderColor:'#8292A3',
         upWickColor:'#26A69A',downWickColor:'#EF5350',noChangeWickColor:'#8292A3'},
+        priceMark:{last:{text:{size:12,family:'Segoe UI',paddingLeft:6,paddingRight:8,paddingTop:3,paddingBottom:3,borderRadius:2}}},
         tooltip:{showRule:'none',text:{size:13,family:'Segoe UI',color:'#D4DDE7'}}},
-      indicator:{tooltip:{showRule:'none',text:{size:12,family:'Segoe UI',color:'#D4DDE7'}}},
-      xAxis:{tickText:{size:13,family:'Segoe UI',color:'#A8B4C2'}},
-      yAxis:{tickText:{size:12,family:'Segoe UI',color:'#A8B4C2'}}
+      indicator:{tooltip:{showRule:'always',showName:true,showParams:false,icons:[],
+        text:{size:11,family:'Segoe UI',color:'#8F9DAD',marginLeft:8,marginTop:3,marginRight:6,marginBottom:0}}},
+      xAxis:{axisLine:{color:'#26303d'},tickLine:{color:'#26303d'},tickText:{size:12,family:'Segoe UI',color:'#9AA6B5'}},
+      yAxis:{size:84,axisLine:{color:'#26303d'},tickLine:{color:'#26303d'},tickText:{size:12,family:'Segoe UI',color:'#9AA6B5',marginStart:6,marginEnd:6}}
     });
   }
   function applySymbolPrecision(data) {
@@ -256,13 +260,15 @@
     const chart=pro.getChart(),panes=pro.getIndicatorState().filter(i=>!i.price);
     if(!panes.length)return;
     const available=Math.max(1,document.getElementById('chart').clientHeight-62);
-    const maximum=Math.max(45,Math.floor(available*.23/panes.length));
+    const budget=panes.length>1?.36:.24;
+    const maximum=Math.max(54,Math.floor(available*budget/panes.length));
     for(const pane of panes) {
-      const current=chart.getSize(pane.paneId)?.height??60;
+      const current=chart.getSize(pane.paneId)?.height??64;
       const setting=appearance[pane.name]??{};
+      const minHeight=setting.collapsed?45:54;
       const requested=setting.collapsed?45:setting.height??current;
-      const height=Math.max(45,Math.min(requested,maximum));
-      if(Math.abs(height-current)>1)chart.setPaneOptions({id:pane.paneId,height,minHeight:45});
+      const height=Math.max(minHeight,Math.min(requested,maximum));
+      if(Math.abs(height-current)>1)chart.setPaneOptions({id:pane.paneId,height,minHeight});
     }
   }
   async function restore(data,own) {
@@ -426,8 +432,14 @@
           ?data.current.kLineData?.close>=data.current.kLineData?.open?'#26A69A':'#EF5350':figure.color),size:appearance[definition.id]?.width??1.5})}));
       renderFigures.set(definition.id,figures);
       const activeSymbol=symbols.find(item=>item.instrument===prepared.instrument&&item.product===prepared.product);
+      const compactBig=definition.id==='CORE_VOLUME'||definition.id==='CORE_OBV';
       klinecharts.registerIndicator({name:definition.id,shortName:definition.name,series:definition.price?'price':'normal',
-        precision:definition.price?(activeSymbol?.pricePrecision??2):semanticPrecision(definition.id),calcParams:[],figures,
+        shouldFormatBigNumber:compactBig,
+        precision:definition.price?(activeSymbol?.pricePrecision??2):definition.id==='CORE_VOLUME'?0:semanticPrecision(definition.id),
+        calcParams:[],figures,
+        createTooltipDataSource:()=>definition.price
+          ?{name:'',calcParamsText:'',values:[],icons:[]}
+          :{name:definition.name,calcParamsText:'',values:[],icons:[]},
         calc:list=>list.map(bar=>definition.id==='CORE_VOLUME'?{volume:bar.volume}:bar.core??{})});
     }
     klinechartspro.loadLocales('ru-RU',ru);

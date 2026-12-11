@@ -1,10 +1,10 @@
 html,body{height:100%;margin:0;overflow:hidden;background:#10151c;color:#d4dde7;font:14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 body{display:flex;flex-direction:column;min-width:0}
-#view-tools{flex:0 0 38px;display:flex;align-items:center;gap:9px;padding:0 12px;box-sizing:border-box;border-bottom:1px solid #293341;background:#141b23;color:#cbd5e1}
-#profile-picker{min-width:178px;font-weight:600}
-#state-status{margin-left:auto;max-width:34vw;color:#9eabb9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view-tools{flex:0 0 34px;display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box;border-bottom:1px solid #293341;background:#141b23;color:#cbd5e1}
+#profile-picker{min-width:172px;font-weight:600}
+#state-status{margin-left:auto;max-width:34vw;font-size:12px;color:#9eabb9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #chart-shell{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-#compact-legend{flex:0 0 26px;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:0 12px;border-bottom:1px solid #26303b;background:#111820;overflow-x:auto;overflow-y:hidden;white-space:nowrap;font-size:12px;color:#c0cad6;scrollbar-width:thin}
+#compact-legend{flex:0 0 24px;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:0 12px;border-bottom:1px solid #26303b;background:#111820;overflow-x:auto;overflow-y:hidden;white-space:nowrap;font-size:12px;color:#c0cad6;scrollbar-width:thin}
 .legend-item{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
 .legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}
 .legend-value{font-variant-numeric:tabular-nums;color:#e3eaf2}
@@ -12,6 +12,17 @@ body{display:flex;flex-direction:column;min-width:0}
 #empty{position:absolute;z-index:5;left:50%;top:52%;transform:translate(-50%,-50%);padding:12px 16px;background:#1a222c;border:1px solid #465365;border-radius:4px;color:#d4dde7;pointer-events:none}
 #diagnostics{display:none!important}
 .klinecharts-pro-watermark{display:none!important}
+.klinecharts-pro-price-unit{display:none!important}
+.klinecharts-pro[data-theme=dark]{
+  --klinecharts-pro-primary-color:#4da3ff;
+  --klinecharts-pro-hover-background-color:rgba(77,163,255,.14);
+  --klinecharts-pro-selected-color:rgba(77,163,255,.18);
+  --klinecharts-pro-background-color:#10151c;
+  --klinecharts-pro-popover-background-color:#161d26;
+  --klinecharts-pro-text-color:#dce4ee;
+  --klinecharts-pro-text-second-color:#8f9dad;
+  --klinecharts-pro-border-color:#26303d;
+}
 .klinecharts-pro-period-bar .symbol{max-width:230px}
 button,input,select{font:inherit;font-size:13px;color:inherit;background:#202a35;border:1px solid #465365;border-radius:4px;padding:5px 9px}
 button{cursor:pointer;min-height:28px}

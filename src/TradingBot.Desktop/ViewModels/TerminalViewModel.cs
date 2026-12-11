@@ -36,7 +36,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     private int _chartRevision;
     private int _fitRevision;
     private SignalRow? _selectedSignal;
-    private bool _showCompletedScenarios, _signalOverlayEnabled = true;
+    private bool _showCompletedScenarios, _signalOverlayEnabled = true, _isSignalInspectorOpen;
     private string _chartRendererDiagnostics = "Unknown";
     public TerminalViewModel(ISavedStateReader reader, IRuntimeControl runtime,
         Func<Action, Task> dispatch, TimeProvider clock, ILiveMarketFeed liveFeed,
@@ -143,13 +143,18 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
         get => _signalOverlayEnabled;
         set { if (Set(ref _signalOverlayEnabled, value)) ChartRevision++; }
     }
+    public bool IsSignalInspectorOpen
+    {
+        get => _isSignalInspectorOpen;
+        set => Set(ref _isSignalInspectorOpen, value);
+    }
     public SignalRow? SelectedSignal
     {
         get => _selectedSignal;
         set
         {
             if (!Set(ref _selectedSignal, value)) return;
-            Raise(nameof(FocusedSignalId)); Raise(nameof(SelectedSignalId)); Raise(nameof(SignalInspectorText));
+            Raise(nameof(FocusedSignalId)); Raise(nameof(SelectedSignalId)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalInspector));
             ChartRevision++; OpenSignalChartCommand.Notify();
             if (value is not null) _ = OpenSignalChartAsync();
         }
@@ -172,6 +177,68 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
         ? $"{(IsAnalyticallyLate ? "Устаревшие" : "Свежие")} закрытые данные · {DisplayText.Utc(closed)} UTC"
         : "Закрытые данные: Unknown";
     public string CompactIntegrityText => $"WS {LiveView.State} · ticker {Freshness(LiveView.TickerFreshness)} · close {Freshness(LiveView.ClosedCandleFreshness)} · history {HistoryReadiness} · signals {SignalReadiness} · Live ≠ History ≠ Replay";
+    public IReadOnlyList<StatusBadge> IntegrityBadges
+    {
+        get
+        {
+            static StatusBadge Badge(string text, string tone) => tone switch
+            {
+                "ok" => new(text, "#83CEB0", "#172A24", "#284B3F"),
+                "warn" => new(text, "#E2BD7B", "#2B2418", "#504026"),
+                "bad" => new(text, "#E89A9A", "#2F1D20", "#593238"),
+                _ => new(text, "#9AA6B5", "#1A2029", "#2D3643")
+            };
+            string wsTone = LiveView.State switch
+            {
+                LiveConnectionState.Connected => "ok",
+                LiveConnectionState.Connecting or LiveConnectionState.Reconnecting or LiveConnectionState.Stale => "warn",
+                LiveConnectionState.Blocked or LiveConnectionState.Faulted or LiveConnectionState.Stopped => "bad",
+                _ => "muted"
+            };
+            string FreshTone(DataFreshness value) => value switch
+            {
+                DataFreshness.Fresh => "ok",
+                DataFreshness.Stale => "warn",
+                _ => "muted"
+            };
+            string historyLabel, historyTone;
+            if (ChartFrame?.History is not { } history)
+            {
+                historyLabel = "History Unknown";
+                historyTone = "muted";
+            }
+            else if (history.MissingBars > 0)
+            {
+                historyLabel = $"History gaps {history.MissingBars}";
+                historyTone = "bad";
+            }
+            else if (history.Issue is not null)
+            {
+                historyLabel = "History limited";
+                historyTone = "warn";
+            }
+            else
+            {
+                historyLabel = $"History {ChartFrame.IndicatorCoverage}/{ChartFrame.Overlays.Count}";
+                historyTone = ChartFrame.IndicatorCoverage > 0 ? "ok" : "warn";
+            }
+            string signalTone = SignalReadiness switch
+            {
+                "Fresh" => "ok",
+                "Stale" => "warn",
+                _ => "muted"
+            };
+            return
+            [
+                Badge($"WS {LiveView.State}", wsTone),
+                Badge($"Ticker {Freshness(LiveView.TickerFreshness)}", FreshTone(LiveView.TickerFreshness)),
+                Badge($"Close {Freshness(LiveView.ClosedCandleFreshness)}", FreshTone(LiveView.ClosedCandleFreshness)),
+                Badge(historyLabel, historyTone),
+                Badge($"Signals {SignalReadiness}", signalTone),
+                Badge("Live ≠ History ≠ Replay", "muted")
+            ];
+        }
+    }
     public string HistoryReadiness
     {
         get
@@ -359,10 +426,10 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     private void NotifySummary()
     {
         foreach (string property in new[] { nameof(RuntimeText), nameof(IsReadOnly), nameof(ModeNote), nameof(MarketFreshness),
-            nameof(CompactIntegrityText), nameof(HistoryReadiness), nameof(SignalReadiness), nameof(TechnicalDiagnosticsText),
+            nameof(CompactIntegrityText), nameof(IntegrityBadges), nameof(HistoryReadiness), nameof(SignalReadiness), nameof(TechnicalDiagnosticsText),
             nameof(ConnectionText), nameof(LatestPrice), nameof(PriceStateText), nameof(LiveTimingText), nameof(ChartTitle), nameof(SnapshotText),
             nameof(StructureText), nameof(HtfText), nameof(RegimeText), nameof(RegimeReason), nameof(LevelsText), nameof(FeatureText),
-            nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId), nameof(SelectedSignalId), nameof(SignalInspectorText) }) Raise(property);
+            nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId), nameof(SelectedSignalId), nameof(SignalInspectorText), nameof(SignalInspector) }) Raise(property);
         Raise(nameof(ClosedPriceText));
         Raise(nameof(HasAnalyticalWarning)); Raise(nameof(AnalyticalWarning)); Raise(nameof(RuntimeColor)); Raise(nameof(HistoryText));
         NotifyCommands();

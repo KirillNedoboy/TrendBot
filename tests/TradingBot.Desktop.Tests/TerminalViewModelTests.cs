@@ -110,6 +110,8 @@ public sealed class TerminalViewModelTests
         Assert.Contains("bars limited", model.HistoryReadiness, StringComparison.Ordinal);
         Assert.Contains("indicator values 1/1", model.HistoryReadiness, StringComparison.Ordinal);
         Assert.DoesNotContain("ready", model.HistoryReadiness, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(model.IntegrityBadges, b => b.Text == "History limited" && b.Foreground == "#E2BD7B");
+        Assert.Contains(model.IntegrityBadges, b => b.Text == "Live ≠ History ≠ Replay");
     }
 
     [Fact]

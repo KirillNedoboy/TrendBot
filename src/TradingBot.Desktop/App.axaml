@@ -4,18 +4,59 @@
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
     <Style Selector="Window">
-      <Setter Property="Background" Value="#101318" />
+      <Setter Property="Background" Value="#0E1217" />
       <Setter Property="Foreground" Value="#E5E9EF" />
       <Setter Property="FontFamily" Value="Segoe UI" />
       <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="#97A2B1" /></Style>
-    <Style Selector="TextBlock.caption"><Setter Property="Foreground" Value="#97A2B1" /><Setter Property="FontSize" Value="11" /></Style>
-    <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
-    <Style Selector="Button"><Setter Property="MinHeight" Value="32" /><Setter Property="CornerRadius" Value="3" /></Style>
-    <Style Selector="Border.panel"><Setter Property="Background" Value="#161B22" /><Setter Property="BorderBrush" Value="#2A323D" /><Setter Property="BorderThickness" Value="1" /></Style>
-    <Style Selector="DataGrid"><Setter Property="Background" Value="#13181F" /><Setter Property="BorderThickness" Value="0" /><Setter Property="RowHeight" Value="30" /><Setter Property="IsReadOnly" Value="True" /><Setter Property="GridLinesVisibility" Value="Horizontal" /><Setter Property="HorizontalGridLinesBrush" Value="#252D38" /></Style>
-    <Style Selector="CheckBox"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="26" /></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="Foreground" Value="#8F9DAD" /><Setter Property="FontSize" Value="11" /></Style>
+    <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Button"><Setter Property="MinHeight" Value="28" /><Setter Property="Padding" Value="10,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.58" /></Style>
+    <Style Selector="ToggleButton"><Setter Property="MinHeight" Value="28" /><Setter Property="Padding" Value="10,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ComboBox"><Setter Property="MinHeight" Value="28" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="Border.panel"><Setter Property="Background" Value="#131820" /><Setter Property="BorderBrush" Value="#252E3A" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style Selector="TabStrip#WorkspaceTabs TabStripItem">
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <Style Selector="TabControl#JournalTabs TabItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="12,4" />
+    </Style>
+    <Style Selector="ListBox#InstrumentList ListBoxItem">
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="2,0,0,0" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#InstrumentList ListBoxItem:selected">
+      <Setter Property="BorderBrush" Value="#4DA3FF" />
+      <Setter Property="Background" Value="#1B2532" />
+    </Style>
+    <Style Selector="DataGrid">
+      <Setter Property="Background" Value="#11161D" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="RowHeight" Value="28" />
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="GridLinesVisibility" Value="Horizontal" />
+      <Setter Property="HorizontalGridLinesBrush" Value="#202833" />
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="Background" Value="#151B24" />
+      <Setter Property="Foreground" Value="#8F9DAD" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <Style Selector="CheckBox"><Setter Property="FontSize" Value="12" /><Setter Property="MinHeight" Value="24" /></Style>
     <Style Selector="ToolTip"><Setter Property="MaxWidth" Value="460" /></Style>
   </Application.Styles>
 </Application>

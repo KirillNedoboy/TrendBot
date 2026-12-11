@@ -217,6 +217,15 @@ public sealed class FinancialChartParityTests
         Assert.Contains("Current SL 95", model.SignalInspectorText, StringComparison.Ordinal);
         Assert.Contains("MFE 20", model.SignalInspectorText, StringComparison.Ordinal);
         Assert.Contains("MAE -2", model.SignalInspectorText, StringComparison.Ordinal);
+        Assert.True(model.SignalInspector.HasSignal);
+        Assert.Equal("100.00", model.SignalInspector.Entry);
+        Assert.Equal("90.00", model.SignalInspector.InitialStop);
+        Assert.Equal("120.00", model.SignalInspector.Tp1);
+        Assert.Equal("2.00", model.SignalInspector.RiskReward);
+        Assert.Equal(signalId, model.SignalInspector.SignalId);
+        Assert.Single(model.SignalInspector.Scenarios);
+        Assert.Equal("95.00", model.SignalInspector.Scenarios[0].CurrentStop);
+        Assert.NotEmpty(model.SignalInspector.Lifecycle);
     }
 
 

@@ -41,8 +41,8 @@ public sealed partial class TerminalViewModel
         {
             if (Set(ref _chartFrame, value))
             {
-                Raise(nameof(SnapshotText)); Raise(nameof(HistoryText)); Raise(nameof(CompactIntegrityText));
-                Raise(nameof(HistoryReadiness)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(SignalInspectorText));
+                Raise(nameof(SnapshotText)); Raise(nameof(HistoryText)); Raise(nameof(CompactIntegrityText)); Raise(nameof(IntegrityBadges));
+                Raise(nameof(HistoryReadiness)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalInspector));
                 NotifyCommands();
             }
         }
@@ -108,6 +108,76 @@ public sealed partial class TerminalViewModel
             return string.Join(Environment.NewLine, lines);
         }
     }
+
+    public SignalInspectorView SignalInspector
+    {
+        get
+        {
+            static SignalInspectorView Empty(string message, string? signalId = null) =>
+                new(false, "Инспектор сигнала", "#C8D1DD", signalId ?? string.Empty,
+                    DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown,
+                    message, [], [], []);
+            if (SelectedSignal is not { } row) return Empty("Выберите сигнал в таблице; новые значения не рассчитываются.");
+            if (CurrentFrame is not { } frame || frame.Selection.Symbol != row.Symbol || frame.Selection.Timeframe != row.Timeframe)
+                return Empty("Journal выбранного потока загружается; пока доступны только сохранённые поля строки.", row.SignalId);
+            SignalOnlySignalCard? signal = frame.View.Signals.FirstOrDefault(item => item.SignalId == row.SignalId);
+            if (signal is null || frame.CapturedAt is not { } cut
+                || !DateTimeOffset.TryParse(signal.DecisionAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset decision)
+                || decision > cut) return Empty("Достоверный snapshot выбранного сигнала недоступен на этом cut.", row.SignalId);
+            SignalScenarioEvent[] events = frame.Snapshot.ScenarioEvents.Where(e => e.SignalId == row.SignalId
+                    && e.EventTime.Value <= cut && e.AvailabilityTime.Value <= cut)
+                .OrderBy(e => e.AvailabilityTime.Value).ThenBy(e => e.StableSequence).ToArray();
+            SignalExitScenarioData[] snapshots = events.Where(e => e.ExitScenario is not null)
+                .Select(e => e.ExitScenario!).ToArray();
+            decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
+            decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            string riskReward = DisplayText.Unknown;
+            if (signal.ReferencePrice.Price is { } entry && initialStop is { } initial && target is { } takeProfit)
+            {
+                decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
+                bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
+                    ? initial < entry && takeProfit > entry
+                    : signal.Direction.Equals("Short", StringComparison.OrdinalIgnoreCase) && initial > entry && takeProfit < entry;
+                if (directional && risk > 0) riskReward = (reward / risk).ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            List<string> stopHistory = [];
+            Dictionary<string, decimal?> previousStops = new(StringComparer.Ordinal);
+            foreach (SignalScenarioEvent item in events.Where(e => e.ExitScenario is not null))
+            {
+                SignalExitScenarioData scenario = item.ExitScenario!;
+                if (!previousStops.TryGetValue(scenario.ScenarioId, out decimal? previous) || previous != scenario.CurrentStop)
+                    stopHistory.Add($"{DisplayText.Utc(item.AvailabilityTime.Value)} · {scenario.PolicyKey} → {DisplayText.Price(scenario.CurrentStop)}");
+                previousStops[scenario.ScenarioId] = scenario.CurrentStop;
+            }
+            SignalInspectorScenarioRow[] scenarios = snapshots
+                .GroupBy(s => s.ScenarioId, StringComparer.Ordinal)
+                .Select(group => group.Last())
+                .Select(s => new SignalInspectorScenarioRow(
+                    s.PolicyKey,
+                    DisplayText.Price(s.InitialStop),
+                    DisplayText.Price(s.CurrentStop),
+                    DisplayText.Price(s.Target),
+                    DisplayText.CompactPercent(s.MaximumFavorablePercent),
+                    DisplayText.CompactPercent(s.MaximumAdversePercent),
+                    HumanizeReason(s.TerminalReason ?? s.OutcomeState)))
+                .ToArray();
+            string[] lifecycle = events.Length == 0
+                ? ["Unknown: нет доступных событий"]
+                : events.Select(e => $"{DisplayText.Utc(e.AvailabilityTime.Value)} · {e.Kind}"
+                    + (string.IsNullOrWhiteSpace(e.ReasonCode) ? string.Empty : " · " + HumanizeReason(e.ReasonCode))).ToArray();
+            string headline = $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {signal.SetupTimeframe} · {TerminalPresentation.Family(signal.Family)}";
+            return new(true, headline, row.DirectionBrush, signal.SignalId,
+                DisplayText.Price(signal.ReferencePrice.Price),
+                DisplayText.Price(initialStop),
+                DisplayText.Price(signal.PriceLevels.TakeProfit1),
+                DisplayText.Price(signal.PriceLevels.TakeProfit2),
+                riskReward, string.Empty, scenarios, stopHistory, lifecycle);
+        }
+    }
+
+    private static string HumanizeReason(string? reason) => string.IsNullOrWhiteSpace(reason)
+        ? DisplayText.Unknown
+        : reason.Replace('-', ' ');
 
     public bool HasAnalyticalWarning => !Status.IsRunning || SelectedStream?.FaultStage is not null
         || SelectedStream?.ReadError is not null || IsAnalyticallyLate;

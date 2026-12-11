@@ -19,6 +19,12 @@ public sealed partial class TerminalViewModel
         DataFreshness.Stale => "STALE",
         _ => "PRICE UNKNOWN"
     };
+    public string PriceStateBrush => LiveView.TickerFreshness switch
+    {
+        DataFreshness.Fresh => "#7FC4A8",
+        DataFreshness.Stale => "#E2BD7B",
+        _ => "#8F9DAD"
+    };
     public string LiveTimingText => LiveView.ReceivedAt is { } received && LiveView.EventAt is { } exchange
         ? FormattableString.Invariant($"Exchange {Clock(exchange)} UTC · receive {Clock(received)} · age {(_clock.GetUtcNow() - received).TotalSeconds:0.0}s · lag {(received - exchange).TotalMilliseconds:0}ms")
         : "Live exchange/receive/update time: Unknown";
@@ -41,8 +47,8 @@ public sealed partial class TerminalViewModel
         LiveMarketView next = _liveFeed.Read(SelectedSymbol, SelectedTimeframe, now);
         if (Set(ref _liveView, next, nameof(LiveView)))
         {
-            Raise(nameof(ConnectionText)); Raise(nameof(LatestPrice)); Raise(nameof(PriceStateText));
-            Raise(nameof(CompactIntegrityText)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(HistoryReadiness));
+            Raise(nameof(ConnectionText)); Raise(nameof(LatestPrice)); Raise(nameof(PriceStateText)); Raise(nameof(PriceStateBrush));
+            Raise(nameof(CompactIntegrityText)); Raise(nameof(IntegrityBadges)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(HistoryReadiness));
             Raise(nameof(SignalReadiness)); ReconnectCommand.Notify();
         }
         Raise(nameof(LiveTimingText)); Raise(nameof(TechnicalDiagnosticsText));
@@ -52,6 +58,13 @@ public sealed partial class TerminalViewModel
             item.Price = DisplayText.Number(live.Price);
             item.UpdatedAt = live.ReceivedAt is { } at
                 ? $"{Freshness(live.TickerFreshness)} {Clock(at)} UTC" : $"нет public live-данных · {live.State}";
+            item.FreshnessBrush = live.ReceivedAt is null ? "#8F9DAD"
+                : live.TickerFreshness switch
+                {
+                    DataFreshness.Fresh => "#7FC4A8",
+                    DataFreshness.Stale => "#D3AA68",
+                    _ => "#8F9DAD"
+                };
         }
     }
 

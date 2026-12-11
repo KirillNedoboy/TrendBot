@@ -70,7 +70,20 @@ public sealed record SignalRow(string SignalId, string Time, string Family, stri
     public string StatusKey { get; init; } = "Unknown";
     public string Delivery { get; init; } = "Unknown";
     public DateTimeOffset? DecisionAt { get; init; }
+    public string ShortSignalId => DisplayText.ShortId(SignalId);
+    public string DisplayEntry { get; init; } = Entry;
+    public string DisplayStop { get; init; } = Stop;
+    public string DisplayTarget { get; init; } = Target;
+    public string DirectionBrush => Direction.Equals("Long", StringComparison.OrdinalIgnoreCase) ? "#6BC5A8"
+        : Direction.Equals("Short", StringComparison.OrdinalIgnoreCase) ? "#E58B88" : "#C8D1DD";
 }
+public sealed record StatusBadge(string Text, string Foreground, string Background, string Border);
+public sealed record SignalInspectorScenarioRow(string Policy, string InitialStop, string CurrentStop,
+    string Target, string Mfe, string Mae, string Outcome);
+public sealed record SignalInspectorView(bool HasSignal, string Headline, string DirectionBrush, string SignalId,
+    string Entry, string InitialStop, string Tp1, string Tp2, string RiskReward, string StatusMessage,
+    IReadOnlyList<SignalInspectorScenarioRow> Scenarios, IReadOnlyList<string> StopHistory,
+    IReadOnlyList<string> Lifecycle);
 public sealed record ExitRow(string SignalId, string Policy, string State, string InitialStop,
     string CurrentStop, string Target, string Gross, string NetBase, string NetElevated,
     string NetStress, string Adverse, string Favorable, string Duration, string Reason);
@@ -84,7 +97,17 @@ public static class DisplayText
 {
     public const string Unknown = "Unknown";
     public static string Number(decimal? value) => value?.ToString("0.########", CultureInfo.InvariantCulture) ?? Unknown;
+    public static string Price(decimal? value)
+    {
+        if (value is not { } number) return Unknown;
+        decimal abs = Math.Abs(number);
+        string format = abs >= 10m ? "0.00" : abs >= 1m ? "0.000" : "0.0000";
+        return number.ToString(format, CultureInfo.InvariantCulture);
+    }
+    public static string ShortId(string? value) => string.IsNullOrWhiteSpace(value) ? Unknown
+        : value.Length > 10 ? value[..8] + "…" : value;
     public static string Percent(decimal? value) => value?.ToString("0.0000'%'", CultureInfo.InvariantCulture) ?? Unknown;
+    public static string CompactPercent(decimal? value) => value?.ToString("0.00'%'", CultureInfo.InvariantCulture) ?? Unknown;
     public static string Utc(DateTimeOffset? value) => value?.ToUniversalTime().ToString("dd.MM HH:mm:ss", CultureInfo.InvariantCulture) ?? "—";
     public static string Direction(StructuralDirection value) => value switch
     {

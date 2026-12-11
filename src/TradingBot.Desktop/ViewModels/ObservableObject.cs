@@ -49,7 +49,9 @@ public sealed class InstrumentItem(string symbol) : ObservableObject
 {
     private string _price = "Unknown";
     private string _updatedAt = "нет live-данных";
+    private string _freshnessBrush = "#8F9DAD";
     public string Symbol { get; } = symbol;
     public string Price { get => _price; set => Set(ref _price, value); }
     public string UpdatedAt { get => _updatedAt; set => Set(ref _updatedAt, value); }
+    public string FreshnessBrush { get => _freshnessBrush; set => Set(ref _freshnessBrush, value); }
 }

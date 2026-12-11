@@ -3,13 +3,15 @@
   <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*">
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,4" ColumnSpacing="10">
       <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="Вся история" Click="AllHistory" IsEnabled="{Binding Ready}" />
-        <Button Content="Последние" Click="Latest" IsEnabled="{Binding Ready}" />
-        <Button Content="К началу" Click="First" IsEnabled="{Binding Ready}" />
-        <Button Content="Старше" Click="Older" IsEnabled="{Binding Ready}" />
-        <Button Content="Новее" Click="Newer" IsEnabled="{Binding Ready}" />
-        <Button Content="Live" Click="Live" IsEnabled="{Binding Ready}" />
-        <TextBlock Name="LiveBadge" Text="Live: выключен" VerticalAlignment="Center" FontSize="12" Foreground="#D3AA68" Margin="8,0" />
+        <Button Content="Вся история" Click="AllHistory" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+        <Button Content="Последние" Click="Latest" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+        <Button Content="К началу" Click="First" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+        <Button Content="Старше" Click="Older" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+        <Button Content="Новее" Click="Newer" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+        <Button Content="Live" Click="Live" IsEnabled="{Binding Ready}" Margin="0,0,8,0" />
+        <Border Background="#231F18" BorderBrush="#493B25" BorderThickness="1" CornerRadius="3" Padding="8,3" VerticalAlignment="Center">
+          <TextBlock Name="LiveBadge" Text="Live: выключен" VerticalAlignment="Center" FontSize="11.5" Foreground="#E2BD7B" />
+        </Border>
       </WrapPanel>
       <Expander Grid.Column="1" Header="Технические настройки" IsExpanded="False" VerticalAlignment="Center">
         <ScrollViewer MaxHeight="620" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -51,15 +53,15 @@
       <ContentControl Name="WebChartHost" />
       <ContentControl Name="LegacyHistoryHost" IsVisible="False" />
     </Grid>
-    <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="12,5" VerticalAlignment="Center">
-      <TextBlock Text="BAR REPLAY" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <TextBox Name="SeekTime" Width="150" PlaceholderText="yyyy-MM-dd HH:mm" />
-      <Button Content="К дате" Click="Navigate" IsEnabled="{Binding Ready}" />
-      <Button Content="Replay с даты" Click="Seek" />
-      <Button Content="◀ Шаг" Click="Rewind" IsEnabled="{Binding Ready}" />
-      <Button Content="Шаг ▶" Click="Step" IsEnabled="{Binding Ready}" />
-      <Button Content="Воспроизвести" Click="Play" />
-      <Button Content="Пауза" Click="Pause" />
+    <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="12,6" VerticalAlignment="Center">
+      <TextBlock Text="BAR REPLAY" FontWeight="SemiBold" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,10,0" />
+      <TextBox Name="SeekTime" Width="150" PlaceholderText="yyyy-MM-dd HH:mm" Margin="0,0,6,0" />
+      <Button Content="К дате" Click="Navigate" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+      <Button Content="Replay с даты" Click="Seek" Margin="0,0,10,0" />
+      <Button Content="◀ Шаг" Click="Rewind" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
+      <Button Content="Шаг ▶" Click="Step" IsEnabled="{Binding Ready}" Margin="0,0,10,0" />
+      <Button Content="Воспроизвести" Click="Play" Margin="0,0,6,0" />
+      <Button Content="Пауза" Click="Pause" Margin="0,0,8,0" />
       <ComboBox Name="SpeedPicker" MinWidth="105" />
     </WrapPanel>
   </Grid>

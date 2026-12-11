@@ -35,6 +35,9 @@ public static class TerminalPresentation
                 Symbol = signal.Instrument,
                 Timeframe = signal.SetupTimeframe,
                 DecisionAt = DateTimeOffset.Parse(signal.DecisionAt, CultureInfo.InvariantCulture),
+                DisplayEntry = DisplayText.Price(signal.ReferencePrice.Price),
+                DisplayStop = DisplayText.Price(stop),
+                DisplayTarget = DisplayText.Price(target),
                 StatusKey = alternatives.Any(e => e.State == SignalExitScenarioState.Active) || alternatives.Length == 0 && signal.Scenario?.State == "Active"
                     ? "Active" : alternatives.Length != 0 && alternatives.All(e => e.State is SignalExitScenarioState.Closed or SignalExitScenarioState.Expired or SignalExitScenarioState.Rejected)
                         ? "Completed" : "Unknown"
