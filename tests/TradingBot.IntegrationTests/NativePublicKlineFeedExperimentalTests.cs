@@ -14,7 +14,7 @@ namespace TradingBot.IntegrationTests;
 public sealed partial class NativePublicKlineFeedTests
 {
     private static readonly string[] ExperimentalSymbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
-    private static readonly string[] FailedReclaimExperimentalTimeframes = ["30m"];
+    private static readonly string[] CompressionExperimentalTimeframes = ["1h"];
 
     [Theory]
     [InlineData("1h", 60, false, 5)]
@@ -220,17 +220,12 @@ public sealed partial class NativePublicKlineFeedTests
         SignalOnlyConfiguration saved = SignalOnlyConfiguration.Load(Path.Combine(root,
             "signal-only.flow-25.example.json"));
         Assert.Equal(ExperimentalSymbols, experimental.Symbols);
-        Assert.Equal(10, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(5, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(saved.PriceLevelsPolicy, experimental.PriceLevelsPolicy);
         Assert.Equal(saved.MultiLanePolicy, experimental.MultiLanePolicy);
         Assert.Equal(saved.ResearchStrategies!.StructuralMaximumAgeBars, experimental.ResearchStrategies!.StructuralMaximumAgeBars);
-        Assert.Equal(FailedReclaimExperimentalTimeframes, experimental.ResearchStrategies.FailedReclaimTimeframes);
-        Assert.NotNull(experimental.ResearchStrategies.FailedReclaim);
-        Assert.Equal(6, experimental.ResearchStrategies.FailedReclaim.MaxReclaimAgeBars);
-        Assert.True(experimental.ResearchStrategies.FailedReclaim.RejectCounterHtfTrend);
-        Assert.True(experimental.ResearchStrategies.FailedReclaim.UseSweepExtremeStop);
-        Assert.True(experimental.ResearchStrategies.FailedReclaim.IncludePreviousUtcDayExtremes);
-        Assert.Equal(1.2m, experimental.ResearchStrategies.FailedReclaim.MinSweepVolumeRatio);
+        Assert.Empty(experimental.ResearchStrategies.FailedReclaimTimeframes);
+        Assert.Equal(CompressionExperimentalTimeframes, experimental.ResearchStrategies.CompressionTimeframes);
         Assert.NotNull(experimental.DonchianFlowPolicy!.VolatilityGuard);
         Assert.Equal(1.25m, experimental.DonchianFlowPolicy.VolatilityGuard.MaxDailyRangeMultiple);
         Assert.Empty(experimental.ResearchStrategies.FlowAtrTimeframes);

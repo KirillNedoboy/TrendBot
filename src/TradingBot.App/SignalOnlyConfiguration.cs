@@ -154,13 +154,13 @@ public sealed record SignalOnlyConfiguration
             throw new ArgumentException("Multi-timeframe profiles require multi-lane data.",
                 nameof(additionalProfiles));
         }
-        if (researchStrategies is not null && additional.Length == 0)
+        if (researchStrategies is not null && additional.Length == 0 && experimentalExitSetVersion is null)
         {
             throw new ArgumentException("Research strategies require a multi-timeframe profile.",
                 nameof(researchStrategies));
         }
         bool hasDonchianResearch = boundaryMinimumChannelWidths is not null
-            && multiLanePolicy is not null && additional.Length > 0
+            && multiLanePolicy is not null && (additional.Length > 0 || experimentalExitSetVersion is not null)
             && researchStrategies is not null && priceLevelsPolicy is not null;
         bool hasAnyDonchianResearch = boundaryMinimumChannelWidths is not null
             || multiLanePolicy is not null || additional.Length != 0
@@ -175,28 +175,39 @@ public sealed record SignalOnlyConfiguration
             throw new ArgumentException("The Donchian flow profile must be isolated or use a complete research composition.",
                 nameof(donchianFlowPolicy));
         }
-        if (experimentalExitSetVersion is not null
-            && (!StringComparer.Ordinal.Equals(experimentalExitSetVersion,
+        if (experimentalExitSetVersion is not null)
+        {
+            bool isLegacyReclaim30mComposition = researchStrategies is not null
+                && additional.Length == 1
+                && additional[0].Profile.Setup?.Timeframe == "30m"
+                && researchStrategies.FailedReclaimTimeframes.Count == 1
+                && researchStrategies.FailedReclaimTimeframes[0] == "30m"
+                && researchStrategies.CompressionTimeframes.Count == 0;
+            bool isTrend1hComposition = researchStrategies is not null
+                && additional.Length == 0
+                && researchStrategies.FailedReclaimTimeframes.Count == 0
+                && researchStrategies.CompressionTimeframes.Count == 1
+                && researchStrategies.CompressionTimeframes[0] == "1h";
+
+            if (!StringComparer.Ordinal.Equals(experimentalExitSetVersion,
                     SignalOnlyExitScenarioProjector.Version)
-                || !hasDonchianResearch || donchianFlowPolicy is null
+                || !hasDonchianResearch || donchianFlowPolicy is null || researchStrategies is null
                 || donchianFlowPolicy.BodyFloor != 0.000001m
                 || donchianFlowPolicy.StopChannelBars != 13
                 || donchianFlowPolicy.TargetChannelBars != 89
-                || profile.Setup?.Timeframe != "1h" || additional.Length != 1
-                || additional[0].Profile.Setup?.Timeframe != "30m"
-                || researchStrategies!.FailedReclaimTimeframes.Count != 1
-                || researchStrategies.FailedReclaimTimeframes[0] != "30m"
+                || profile.Setup?.Timeframe != "1h"
+                || (!isLegacyReclaim30mComposition && !isTrend1hComposition)
                 || researchStrategies.BoundaryTimeframes.Count != 0
                 || researchStrategies.CenterRetestTimeframes.Count != 0
                 || researchStrategies.BreakoutRetestTimeframes.Count != 0
                 || researchStrategies.FlowStochasticTimeframes.Count != 0
                 || researchStrategies.FlowRsiTimeframes.Count != 0
-                || researchStrategies.FlowAtrTimeframes.Count != 0
-                || researchStrategies.CompressionTimeframes.Count != 0))
-        {
-            throw new ArgumentException(
-                "The experimental exit set requires the complete saved Donchian research composition.",
-                nameof(experimentalExitSetVersion));
+                || researchStrategies.FlowAtrTimeframes.Count != 0)
+            {
+                throw new ArgumentException(
+                    "The experimental exit set requires a supported Donchian 1h research composition.",
+                    nameof(experimentalExitSetVersion));
+            }
         }
         HashSet<string> setupTimeframes = new(StringComparer.Ordinal) { profile.Setup!.Timeframe! };
         HashSet<string> profileVersions = new(StringComparer.Ordinal) { profile.ProfileVersion! };
@@ -233,7 +244,7 @@ public sealed record SignalOnlyConfiguration
                 nameof(researchStrategies));
         }
         if (priceLevelsPolicy is not null
-            && (researchStrategies is null || additional.Length == 0
+            && (researchStrategies is null || (additional.Length == 0 && experimentalExitSetVersion is null)
                 || additional.Select(static item => item.Profile).Prepend(profile)
                     .Any(item => item.Indicators?.ChannelWidthKind != PriceContextChannelWidthKind.Atr
                         || item.Indicators.AtrMode != PriceContextAtrMode.Rma
@@ -352,7 +363,6 @@ public sealed record SignalOnlyConfiguration
                     && wire.DonchianFlowPolicy is { ValueKind: JsonValueKind.Object },
                 ExperimentalExitFormatVersion => wire.BoundaryMinimumChannelWidths is not null
                     && wire.MultiLanePolicy is { ValueKind: JsonValueKind.Object }
-                    && wire.AdditionalProfiles is { Length: > 0 }
                     && wire.ResearchStrategies is { ValueKind: JsonValueKind.Object }
                     && wire.PriceLevelsPolicy is { ValueKind: JsonValueKind.Object }
                     && wire.DonchianFlowPolicy is { ValueKind: JsonValueKind.Object }
