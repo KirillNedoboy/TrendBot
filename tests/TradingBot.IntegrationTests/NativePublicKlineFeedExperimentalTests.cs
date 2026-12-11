@@ -354,7 +354,8 @@ public sealed partial class NativePublicKlineFeedTests
         public SignalOnlyInstrumentConsumer Consumer { get; private set; } = null!;
 
         private ExperimentalFixture(string timeframe, int minutes, bool shortSide, bool advancingClock,
-            bool composite, string? laneMode, bool reclaimSeed, TimeProvider? clock)
+            bool composite, string? laneMode, bool reclaimSeed, TimeProvider? clock,
+            bool enableFailedReclaim, bool compressionSeed)
         {
             _minutes = minutes;
             string higher = timeframe == "1h" ? "4h" : "1h";
@@ -365,6 +366,15 @@ public sealed partial class NativePublicKlineFeedTests
             {
                 bars[130] = Candle(130, 100m, 102m, 96m, 101m, 10m);
                 bars[134] = Candle(134, 100m, 108m, 98m, 101m, 10m);
+            }
+            if (compressionSeed)
+            {
+                for (int step = 0; step < 25; step++)
+                {
+                    int index = 120 + step;
+                    decimal halfRange = Math.Max(0.1m, 3.0m - step * 0.12m);
+                    bars[index] = Candle(index, 100m, 100m + halfRange, 100m - halfRange, 100m, 10m);
+                }
             }
             for (int index = 0; index < 145 * minutes / higherMinutes; index++)
                 bars.Add(CreateKline(HistoryStart.AddMinutes(index * higherMinutes), higher, true,
@@ -380,7 +390,17 @@ public sealed partial class NativePublicKlineFeedTests
             {
                 string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
                 SignalOnlyConfiguration configuration = SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.experimental-local.example.json"));
-                _research = configuration.ResearchStrategies;
+                SignalResearchStrategyPolicy loaded = configuration.ResearchStrategies!;
+                _research = enableFailedReclaim
+                    ? new SignalResearchStrategyPolicy(loaded.FormatVersion, loaded.PolicyVersion,
+                        loaded.BoundaryTimeframes, loaded.CenterRetestTimeframes,
+                        new ImmutableValueList<string>([timeframe]), loaded.BreakoutRetestTimeframes,
+                        loaded.FlowStochasticTimeframes, loaded.FlowRsiTimeframes,
+                        loaded.FlowAtrTimeframes, loaded.CompressionTimeframes,
+                        loaded.StructuralMaximumAgeBars, loaded.FlowLookbackBars, loaded.FlowSmoothingBars,
+                        loaded.FlowLowerExtreme, loaded.FlowUpperExtreme, loaded.FlowAtrScale,
+                        loaded.CompressionLookbackBars, loaded.FailedReclaim)
+                    : loaded;
                 _levels = configuration.PriceLevelsPolicy;
             }
             _lanes = laneMode is null ? null : new FixtureMultiLaneSource(laneMode);
@@ -390,9 +410,11 @@ public sealed partial class NativePublicKlineFeedTests
         }
         public static async Task<ExperimentalFixture> CreateAsync(string timeframe, int minutes,
             bool shortSide, bool advancingClock = false, bool composite = false,
-            string? laneMode = null, bool reclaimSeed = false, TimeProvider? clock = null)
+            string? laneMode = null, bool reclaimSeed = false, TimeProvider? clock = null,
+            bool enableFailedReclaim = false, bool compressionSeed = false)
         {
-            ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock, composite, laneMode, reclaimSeed, clock);
+            ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock, composite,
+                laneMode, reclaimSeed, clock, enableFailedReclaim, compressionSeed);
             try
             {
                 fixture.Feed = await NativePublicKlineFeed.WarmupAsync(fixture._rest,

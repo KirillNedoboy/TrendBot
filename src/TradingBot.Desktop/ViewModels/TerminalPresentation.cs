@@ -102,6 +102,7 @@ public static class TerminalPresentation
     {
         "DonchianFlowBreakout" => "Donchian",
         "FailedBreakoutReclaim" => "Failed Breakout Reclaim",
+        "VolatilityCompressionExpansion" => "Compression / Expansion",
         _ => family
     };
 

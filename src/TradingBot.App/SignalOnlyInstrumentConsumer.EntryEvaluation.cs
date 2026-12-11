@@ -32,6 +32,8 @@ public sealed partial class SignalOnlyInstrumentConsumer
         if (_donchianFlowPolicy is not null) AddFamily(SetupType.DonchianFlowBreakout);
         if (_researchStrategies?.FailedReclaimTimeframes.Contains(_feed.SetupTimeframe) == true)
             AddFamily(SetupType.FailedBreakoutReclaim);
+        if (_researchStrategies?.CompressionTimeframes.Contains(_feed.SetupTimeframe) == true)
+            AddFamily(SetupType.VolatilityCompressionExpansion);
         try
         {
             _processingStage = "bober-diagnostic-evidence";
@@ -44,7 +46,8 @@ public sealed partial class SignalOnlyInstrumentConsumer
                 _processingStage = "research-confirmation";
                 SignalResearchStrategyEvaluation research = SignalResearchStrategyEvaluator.Evaluate(
                     evaluation.LaneA.PriceContext, _researchStrategies, RecordResearchObservation);
-                foreach (EntryAttempt attempt in _entryAttempts.Values.Where(static item => item.Family == SetupType.FailedBreakoutReclaim))
+                foreach (EntryAttempt attempt in _entryAttempts.Values.Where(static item =>
+                    item.Family is SetupType.FailedBreakoutReclaim or SetupType.VolatilityCompressionExpansion))
                 {
                     if (research.UnknownReasons.Count != 0 && attempt.Status == "NotEvaluated")
                     {
@@ -151,6 +154,8 @@ public sealed partial class SignalOnlyInstrumentConsumer
         if (_donchianFlowPolicy is not null) families.Add(SetupType.DonchianFlowBreakout);
         if (_researchStrategies?.FailedReclaimTimeframes.Contains(_feed.SetupTimeframe) == true)
             families.Add(SetupType.FailedBreakoutReclaim);
+        if (_researchStrategies?.CompressionTimeframes.Contains(_feed.SetupTimeframe) == true)
+            families.Add(SetupType.VolatilityCompressionExpansion);
         foreach (SetupType family in families)
         {
             foreach (Direction direction in new[] { Direction.Long, Direction.Short })

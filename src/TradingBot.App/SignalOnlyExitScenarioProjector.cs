@@ -31,7 +31,8 @@ internal static class SignalOnlyExitScenarioProjector
             foundStop = ReadEvidenceLevel(evidence, "model-stop:");
             foundTarget = ReadEvidenceLevel(evidence, "model-target:");
         }
-        else if (signal.Identity.Family == SetupType.FailedBreakoutReclaim)
+        else if (signal.Identity.Family is SetupType.FailedBreakoutReclaim
+            or SetupType.VolatilityCompressionExpansion)
         {
             foundStop = signal.PriceLevels?.StopLoss;
             foundTarget = signal.PriceLevels?.TakeProfit2;
@@ -336,6 +337,16 @@ internal static class SignalOnlyExitScenarioProjector
         {
             return [new("fixed-target", "ohlc-reference-FixedTarget-v1",
                 ResearchHoldingExit.FixedTarget, false)];
+        }
+        if (signal.Identity.Family == SetupType.VolatilityCompressionExpansion
+            && timeframe == "1h")
+        {
+            return [
+                new("fixed-target", "ohlc-reference-FixedTarget-v1",
+                    ResearchHoldingExit.FixedTarget, false),
+                new("trailing21", "ohlc-reference-Trailing21-v1",
+                    ResearchHoldingExit.Trailing21, false)
+            ];
         }
         return [];
     }

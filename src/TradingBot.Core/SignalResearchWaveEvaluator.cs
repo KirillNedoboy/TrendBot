@@ -6,7 +6,8 @@ public static partial class SignalResearchStrategyEvaluator
         PriceContextFeatureConfiguration configuration, SignalResearchStrategyPolicy policy,
         bool stochasticEnabled, bool rsiEnabled, bool atrEnabled, bool compressionEnabled,
         List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
-        List<SignalIndicatorPoint>? trace = null)
+        List<SignalIndicatorPoint>? trace = null,
+        Action<SignalResearchEntryObservation>? onObservation = null)
     {
         int period = policy.FlowLookbackBars;
         int[] highs = new int[bars.Length];
@@ -32,6 +33,8 @@ public static partial class SignalResearchStrategyEvaluator
         if (compressionEnabled && !compressionConfigured)
         {
             unknown.Add("research-compression-channel-configuration-unsupported");
+            EmitCompressionObservation(onObservation, "Unknown",
+                ["research-compression-channel-configuration-unsupported"]);
         }
 
         for (int index = 0; index < bars.Length; index++)
@@ -132,12 +135,14 @@ public static partial class SignalResearchStrategyEvaluator
         }
         if (compressionConfigured)
         {
-            EvaluateCompression(bars, widths, policy.CompressionLookbackBars, candidates, unknown);
+            EvaluateCompression(bars, widths, policy.CompressionLookbackBars, candidates, unknown,
+                onObservation);
         }
     }
 
     private static void EvaluateCompression(ScreenerBar[] bars, decimal?[] widths,
-        int lookback, List<SignalResearchStrategyCandidate> candidates, List<string> unknown)
+        int lookback, List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
+        Action<SignalResearchEntryObservation>? onObservation = null)
     {
         int current = bars.Length - 1;
         int compressed = current - 1;
@@ -145,6 +150,7 @@ public static partial class SignalResearchStrategyEvaluator
             || widths[compressed] is not { } compressedWidth)
         {
             unknown.Add("research-compression-warmup");
+            EmitCompressionObservation(onObservation, "Unknown", ["research-compression-warmup"]);
             return;
         }
         decimal minimum = decimal.MaxValue;
@@ -153,24 +159,66 @@ public static partial class SignalResearchStrategyEvaluator
             if (widths[index] is not { } value)
             {
                 unknown.Add("research-compression-warmup");
+                EmitCompressionObservation(onObservation, "Unknown", ["research-compression-warmup"]);
                 return;
             }
             minimum = Math.Min(minimum, value);
         }
         if (compressedWidth >= minimum || currentWidth <= compressedWidth)
         {
+            if (onObservation is not null)
+            {
+                List<string> reasons = [];
+                if (compressedWidth >= minimum)
+                {
+                    reasons.Add("compression-not-new-minimum");
+                }
+                if (currentWidth <= compressedWidth)
+                {
+                    reasons.Add("expansion-not-confirmed");
+                }
+                EmitCompressionObservation(onObservation, "NoSetup", reasons);
+            }
             return;
         }
         ScreenerBar anchor = bars[compressed];
         ScreenerBar signal = bars[current];
         Direction? direction = signal.Close.Value > anchor.Bar.High.Value ? Direction.Long
             : signal.Close.Value < anchor.Bar.Low.Value ? Direction.Short : null;
+        if (onObservation is not null)
+        {
+            onObservation(new SignalResearchEntryObservation(SetupType.VolatilityCompressionExpansion,
+                Direction.Long, direction == Direction.Long ? "ConfirmedCandidate" : "NoSetup",
+                new ImmutableValueList<string>(direction == Direction.Long
+                    ? ["compression-expansion-breakout-confirmed"]
+                    : ["close-not-above-compressed-high"])));
+            onObservation(new SignalResearchEntryObservation(SetupType.VolatilityCompressionExpansion,
+                Direction.Short, direction == Direction.Short ? "ConfirmedCandidate" : "NoSetup",
+                new ImmutableValueList<string>(direction == Direction.Short
+                    ? ["compression-expansion-breakout-confirmed"]
+                    : ["close-not-below-compressed-low"])));
+        }
         if (direction is not null)
         {
             candidates.Add(Candidate(SetupType.VolatilityCompressionExpansion, direction.Value,
                 "volatility-compression-expansion-v1", anchor, signal,
                 compressedWidth, anchor, "compressed-width", currentWidth));
         }
+    }
+
+    private static void EmitCompressionObservation(
+        Action<SignalResearchEntryObservation>? onObservation, string state,
+        IReadOnlyList<string> reasons)
+    {
+        if (onObservation is null)
+        {
+            return;
+        }
+        ImmutableValueList<string> list = new(reasons);
+        onObservation(new SignalResearchEntryObservation(
+            SetupType.VolatilityCompressionExpansion, Direction.Long, state, list));
+        onObservation(new SignalResearchEntryObservation(
+            SetupType.VolatilityCompressionExpansion, Direction.Short, state, list));
     }
 
     private static decimal Clamp(decimal value) => Math.Clamp(value, 0m, 100m);

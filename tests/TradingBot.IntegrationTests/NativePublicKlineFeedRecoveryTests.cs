@@ -48,7 +48,8 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public async Task ExperimentalNoEntryAuditKeepsPerFamilyReasonsAndAllFiveStages()
     {
-        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("30m", 30, false, composite: true);
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("30m", 30, false,
+            composite: true, enableFailedReclaim: true);
         await fixture.AcceptAsync(145, 100m, 102m, 98m, 101m, 10m);
         SignalJournalSnapshot snapshot = fixture.Journal.Read(fixture.StreamId);
         SignalJournalDiagnostic audit = Assert.Single(snapshot.Diagnostics, item => item.Code == "entry-evaluation");
@@ -79,7 +80,7 @@ public sealed partial class NativePublicKlineFeedTests
     public async Task FailedBreakoutReclaimAuditReachesGeometryAndQualificationWithoutDonchianEntry()
     {
         using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("30m", 30, false,
-            composite: true, laneMode: "confirmed", reclaimSeed: true);
+            composite: true, laneMode: "confirmed", reclaimSeed: true, enableFailedReclaim: true);
         await fixture.AcceptAsync(145, 100m, 102m, 98m, 101m, 10m);
         await fixture.AcceptAsync(146, 100m, 101m, 94m, 95m, 15m);
         await fixture.AcceptAsync(147, 95m, 99m, 94.5m, 97m, 12m);
@@ -92,6 +93,56 @@ public sealed partial class NativePublicKlineFeedTests
         Assert.Equal("Passed", attempt.Stages.Single(item => item.Stage == "qualification").State);
         Assert.Equal(SetupType.FailedBreakoutReclaim, Assert.Single(snapshot.Signals).Signal.Identity.Family);
         Assert.Single(snapshot.ScenarioSnapshot!.ExitScenarioStates);
+    }
+
+    [Fact]
+    public async Task ExperimentalLocal1hAuditTracksDonchianAndVolatilityCompressionExpansion()
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("1h", 60, false, composite: true);
+        await fixture.AcceptAsync(145, 100m, 102m, 98m, 101m, 10m);
+        SignalJournalSnapshot snapshot = fixture.Journal.Read(fixture.StreamId);
+        SignalJournalDiagnostic audit = Assert.Single(snapshot.Diagnostics, item => item.Code == "entry-evaluation");
+        Assert.Equal(4, audit.EntryEvaluations!.Count);
+        Assert.All(audit.EntryEvaluations, attempt => Assert.Equal(
+            ["readiness", "htf", "geometry", "confirmation", "qualification"],
+            attempt.Stages.Select(static stage => stage.Stage)));
+        Assert.All(audit.EntryEvaluations.Where(item => item.Family == SetupType.VolatilityCompressionExpansion), attempt =>
+        {
+            Assert.Equal("NoSetup", attempt.Status);
+            SignalEntryStage confirmation = attempt.Stages.Single(item => item.Stage == "confirmation");
+            Assert.Equal("Failed", confirmation.State);
+            Assert.Contains("compression-not-new-minimum", confirmation.ReasonCodes);
+        });
+        string console = SignalOnlyJournalRenderer.RenderConsole(fixture.StreamId, snapshot);
+        Assert.Contains("ENTRY DonchianFlowBreakout/1h", console, StringComparison.Ordinal);
+        Assert.Contains("ENTRY VolatilityCompressionExpansion/1h", console, StringComparison.Ordinal);
+        using JsonDocument json = JsonDocument.Parse(SignalOnlyJournalRenderer.RenderJson(fixture.StreamId, snapshot));
+        Assert.Equal(2, json.RootElement.GetProperty("entryStatistics").GetArrayLength());
+        fixture.Restart();
+        Assert.Equal(audit, fixture.Journal.Read(fixture.StreamId).Diagnostics.Single(item => item.Code == "entry-evaluation"));
+    }
+
+    [Fact]
+    public async Task VolatilityCompressionExpansion1hAuditReachesGeometryExitScenariosAndRestartWithoutDonchianEntry()
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("1h", 60, false,
+            composite: true, laneMode: "confirmed", compressionSeed: true);
+        await fixture.AcceptAsync(145, 100m, 106m, 99.9m, 105m, 10m);
+        SignalJournalSnapshot snapshot = fixture.Journal.Read(fixture.StreamId);
+        SignalEntryEvaluation attempt = snapshot.Diagnostics.Last(item => item.Code == "entry-evaluation").EntryEvaluations!
+            .Single(item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Long);
+        Assert.Equal("Confirmed", attempt.Status);
+        Assert.Equal("Passed", attempt.Stages.Single(item => item.Stage == "confirmation").State);
+        Assert.Contains("compression-expansion-breakout-confirmed", attempt.Stages.Single(item => item.Stage == "confirmation").ReasonCodes);
+        Assert.Equal("Passed", attempt.Stages.Single(item => item.Stage == "geometry").State);
+        Assert.Equal("Passed", attempt.Stages.Single(item => item.Stage == "qualification").State);
+        SignalJournalSignal signal = Assert.Single(snapshot.Signals);
+        Assert.Equal(SetupType.VolatilityCompressionExpansion, signal.Signal.Identity.Family);
+        Assert.Equal(2, snapshot.ScenarioSnapshot!.ExitScenarioStates.Count);
+        Assert.Contains(snapshot.ScenarioSnapshot.ExitScenarioStates, item => item.Data.PolicyKey == "fixed-target");
+        Assert.Contains(snapshot.ScenarioSnapshot.ExitScenarioStates, item => item.Data.PolicyKey == "trailing21");
+        fixture.Restart();
+        Assert.Equal(signal.Signal.RecordHash, Assert.Single(fixture.Journal.Read(fixture.StreamId).Signals).Signal.RecordHash);
     }
 
     [Theory]

@@ -220,13 +220,88 @@ public sealed class SignalResearchStrategyTests
             Bar(5, 100m, 104m, 99m, 102m)
         ];
         SignalResearchStrategyPolicy policy = Policy(compression: true);
-        Assert.DoesNotContain(Evaluate(bars[..^1], policy).Candidates,
+        List<SignalResearchEntryObservation> preObservations = [];
+        Assert.DoesNotContain(SignalResearchStrategyEvaluator.Evaluate(Context(bars[..^1]), policy, preObservations.Add).Candidates,
             item => item.Family == SetupType.VolatilityCompressionExpansion);
-        SignalResearchStrategyCandidate candidate = Assert.Single(Evaluate(bars, policy).Candidates,
+        Assert.All(preObservations.Where(item => item.Family == SetupType.VolatilityCompressionExpansion), observation =>
+        {
+            Assert.Equal("Unknown", observation.State);
+            Assert.Contains("research-compression-warmup", observation.ReasonCodes);
+        });
+
+        List<SignalResearchEntryObservation> breakoutObservations = [];
+        SignalResearchStrategyCandidate candidate = Assert.Single(
+            SignalResearchStrategyEvaluator.Evaluate(Context(bars), policy, breakoutObservations.Add).Candidates,
             item => item.Family == SetupType.VolatilityCompressionExpansion);
         Assert.Equal(Direction.Long, candidate.Direction);
         Assert.Equal(bars[4].Bar.EventId, candidate.AnchorBar.Bar.EventId);
         Assert.Equal(bars[4], candidate.SetupDetectionBar);
+        SignalResearchEntryObservation longObs = Assert.Single(breakoutObservations,
+            item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Long);
+        Assert.Equal("ConfirmedCandidate", longObs.State);
+        Assert.Contains("compression-expansion-breakout-confirmed", longObs.ReasonCodes);
+        SignalResearchEntryObservation shortObs = Assert.Single(breakoutObservations,
+            item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Short);
+        Assert.Equal("NoSetup", shortObs.State);
+        Assert.Contains("close-not-below-compressed-low", shortObs.ReasonCodes);
+    }
+
+    [Fact]
+    public void CompressionObservationReportsWarmupAndNoBreakoutReasons()
+    {
+        SignalResearchStrategyPolicy policy = Policy(compression: true);
+        ScreenerBar[] shortHistory = [Bar(0, 100m, 105m, 95m, 100m), Bar(1, 100m, 103m, 97m, 100m)];
+        List<SignalResearchEntryObservation> warmupObservations = [];
+        SignalResearchStrategyEvaluation warmup = SignalResearchStrategyEvaluator.Evaluate(
+            Context(shortHistory), policy, warmupObservations.Add);
+        Assert.Contains("research-compression-warmup", warmup.UnknownReasons);
+        Assert.Equal(2, warmupObservations.Count(item => item.Family == SetupType.VolatilityCompressionExpansion));
+        Assert.All(warmupObservations, observation =>
+        {
+            Assert.Equal("Unknown", observation.State);
+            Assert.Contains("research-compression-warmup", observation.ReasonCodes);
+        });
+
+        ScreenerBar[] insideExpansion =
+        [
+            Bar(0, 100m, 110m, 90m, 100m),
+            Bar(1, 100m, 105m, 95m, 100m),
+            Bar(2, 100m, 103m, 97m, 100m),
+            Bar(3, 100m, 102m, 98m, 100m),
+            Bar(4, 100m, 101m, 99m, 100m),
+            Bar(5, 100m, 106m, 94m, 100.5m)
+        ];
+        List<SignalResearchEntryObservation> insideObservations = [];
+        SignalResearchStrategyEvaluation inside = SignalResearchStrategyEvaluator.Evaluate(
+            Context(insideExpansion), policy, insideObservations.Add);
+        Assert.Empty(inside.Candidates);
+        SignalResearchEntryObservation insideLong = Assert.Single(insideObservations,
+            item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Long);
+        Assert.Equal("NoSetup", insideLong.State);
+        Assert.Contains("close-not-above-compressed-high", insideLong.ReasonCodes);
+        SignalResearchEntryObservation insideShort = Assert.Single(insideObservations,
+            item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Short);
+        Assert.Equal("NoSetup", insideShort.State);
+        Assert.Contains("close-not-below-compressed-low", insideShort.ReasonCodes);
+
+        ScreenerBar[] stillNarrowing =
+        [
+            Bar(0, 100m, 110m, 90m, 100m),
+            Bar(1, 100m, 105m, 95m, 100m),
+            Bar(2, 100m, 103m, 97m, 100m),
+            Bar(3, 100m, 102m, 98m, 100m),
+            Bar(4, 100m, 101m, 99m, 100m),
+            Bar(5, 100m, 100.5m, 99.5m, 100m)
+        ];
+        List<SignalResearchEntryObservation> narrowingObservations = [];
+        SignalResearchStrategyEvaluation narrowing = SignalResearchStrategyEvaluator.Evaluate(
+            Context(stillNarrowing), policy, narrowingObservations.Add);
+        Assert.Empty(narrowing.Candidates);
+        Assert.All(narrowingObservations.Where(item => item.Family == SetupType.VolatilityCompressionExpansion), observation =>
+        {
+            Assert.Equal("NoSetup", observation.State);
+            Assert.Contains("expansion-not-confirmed", observation.ReasonCodes);
+        });
     }
 
     [Fact]
