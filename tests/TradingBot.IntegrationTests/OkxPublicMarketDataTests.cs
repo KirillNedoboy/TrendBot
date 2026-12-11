@@ -84,6 +84,7 @@ public sealed class OkxPublicMarketDataTests
         BinanceKlineEvent klineEvt = Assert.IsType<BinanceKlineEvent>(klineEnv.Payload);
         Assert.Equal("ETHUSDT", klineEvt.Symbol);
         Assert.Equal("30m", klineEvt.Kline.Timeframe);
+        Assert.Equal(BinanceSubscription.Kline("ETHUSDT", "30m").StreamName, klineEvt.StreamName);
         Assert.True(klineEvt.IsClosed);
         Assert.Equal(100.5m, klineEvt.Kline.Volume);
 
@@ -93,6 +94,7 @@ public sealed class OkxPublicMarketDataTests
         OkxPublicWebSocketClient.ParsePublicMessage(markJson, "ETHUSDT", "okx-pub-1", 1, ref now, marketEvents, bookStates);
         BinanceMarkPriceEvent markEvt = Assert.IsType<BinanceMarkPriceEvent>(Assert.Single(marketEvents).Payload);
         Assert.Equal(2509.4m, markEvt.MarkPrice);
+        Assert.Equal(BinanceSubscription.MarkPrice("ETHUSDT").StreamName, markEvt.StreamName);
 
         string tradeJson = """{"arg":{"channel":"trades","instId":"ETH-USDT-SWAP"},"data":[{"instId":"ETH-USDT-SWAP","tradeId":"987654321","px":"2509.5","sz":"1.25","side":"sell","ts":"1796932699800"}]}""";
         marketEvents.Clear();
@@ -102,6 +104,7 @@ public sealed class OkxPublicMarketDataTests
         Assert.Equal(2509.5m, tradeEvt.Price);
         Assert.Equal(1.25m, tradeEvt.Quantity);
         Assert.True(tradeEvt.IsBuyerMaker);
+        Assert.Equal(BinanceSubscription.AggregateTrade("ETHUSDT").StreamName, tradeEvt.StreamName);
 
         string bookJson = """{"arg":{"channel":"books5","instId":"ETH-USDT-SWAP"},"data":[{"asks":[["2510.0","5.5","0","2"]],"bids":[["2509.0","4.2","0","1"]],"ts":"1796932699900","seqId":555001}]}""";
         OkxPublicWebSocketClient.ParsePublicMessage(bookJson, "ETHUSDT", "okx-pub-1", 3, ref now, marketEvents, bookStates);

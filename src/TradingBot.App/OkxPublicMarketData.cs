@@ -663,7 +663,7 @@ public sealed class OkxPublicWebSocketClient
             return [];
         }
         long intervalMs = OkxPublicRestClient.IntervalMilliseconds(interval);
-        string streamName = $"okx-usdt-swap:{symbol}:{interval}";
+        string streamName = BinanceSubscription.Kline(symbol, interval).StreamName;
         List<BinanceStreamEnvelope> envelopes = [];
         long seq = startingSequence;
         foreach (JsonElement row in data.EnumerateArray())
@@ -699,7 +699,7 @@ public sealed class OkxPublicWebSocketClient
         string? channel = arg.TryGetProperty("channel", out JsonElement ch) ? ch.GetString() : null;
         if (StringComparer.Ordinal.Equals(channel, "mark-price"))
         {
-            string streamName = $"okx-usdt-swap:{symbol}:mark-price";
+            string streamName = BinanceSubscription.MarkPrice(symbol).StreamName;
             foreach (JsonElement item in data.EnumerateArray())
             {
                 decimal markPx = OkxPublicRestClient.ParseDecimal(item.GetProperty("markPx"));
@@ -711,7 +711,7 @@ public sealed class OkxPublicWebSocketClient
         }
         else if (StringComparer.Ordinal.Equals(channel, "trades"))
         {
-            string streamName = $"okx-usdt-swap:{symbol}:trades";
+            string streamName = BinanceSubscription.AggregateTrade(symbol).StreamName;
             foreach (JsonElement item in data.EnumerateArray())
             {
                 long tradeId = OkxPublicRestClient.ParseLong(item.GetProperty("tradeId"));
