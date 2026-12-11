@@ -1,0 +1,118 @@
+{
+  "version": "signal-retrospective-v2",
+  "baselineConfiguration": "signal-only.flow-25.example.json",
+  "qualityPolicy": "signal-quality.shadow.example.json",
+  "donchianConfiguration": "signal-only.donchian-flow.example.json",
+  "warmupDays": 7,
+  "entryHours": 24,
+  "followupHours": 96,
+  "maximumCells": 525,
+  "maximumObservations": 100000,
+  "regime": {
+    "version": "unapproved-shadow-observation-14x2-v1",
+    "lookbackBars": 14,
+    "confirmationBars": 2
+  },
+  "periods": [
+    {
+      "name": "strong-fall",
+      "validationStart": "2022-06-12T00:00:00+00:00",
+      "outOfSampleStart": "2022-06-18T00:00:00+00:00"
+    },
+    {
+      "name": "strong-rise",
+      "validationStart": "2024-11-08T00:00:00+00:00",
+      "outOfSampleStart": "2024-11-14T00:00:00+00:00"
+    },
+    {
+      "name": "wide-range",
+      "validationStart": "2021-05-19T00:00:00+00:00",
+      "outOfSampleStart": "2021-05-25T00:00:00+00:00"
+    },
+    {
+      "name": "narrow-range",
+      "validationStart": "2023-08-07T00:00:00+00:00",
+      "outOfSampleStart": "2023-08-13T00:00:00+00:00"
+    },
+    {
+      "name": "high-volatility",
+      "validationStart": "2020-03-12T00:00:00+00:00",
+      "outOfSampleStart": "2020-03-18T00:00:00+00:00"
+    },
+    {
+      "name": "compression",
+      "validationStart": "2023-10-09T00:00:00+00:00",
+      "outOfSampleStart": "2023-10-15T00:00:00+00:00"
+    },
+    {
+      "name": "transition",
+      "validationStart": "2024-03-14T00:00:00+00:00",
+      "outOfSampleStart": "2024-03-20T00:00:00+00:00"
+    }
+  ],
+  "netCostPolicy": {
+    "costProfile": {
+      "version": "binance-usdm-vip0-conservative-taker-v1",
+      "makerFeeBps": 2,
+      "takerFeeBps": 5,
+      "halfSpreadBps": 1.5,
+      "slippage": {
+        "baseSlippageBps": 1.0,
+        "volatilityMultiplier": 0.05
+      },
+      "entryLiquidity": "taker",
+      "targetLiquidity": "taker",
+      "stopLiquidity": "taker",
+      "stressMultiplier": 1.0
+    },
+    "stressMultipliers": [
+      1.0,
+      1.5,
+      2.0
+    ],
+    "sizing": {
+      "initialEquityUsdt": 10000,
+      "perTradeRiskFraction": 0.005,
+      "maximumNotionalUsdt": 5000,
+      "currency": "USDT"
+    },
+    "intrabarCollision": "pessimisticStopFirst",
+    "symbolFilters": {
+      "BTCUSDT": {
+        "tickSize": 0.1,
+        "stepSize": 0.001,
+        "minQuantity": 0.001,
+        "minNotional": 100,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "ETHUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.001,
+        "minQuantity": 0.001,
+        "minNotional": 20,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "SOLUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.01,
+        "minQuantity": 0.01,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "BNBUSDT": {
+        "tickSize": 0.01,
+        "stepSize": 0.01,
+        "minQuantity": 0.01,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      },
+      "XRPUSDT": {
+        "tickSize": 0.0001,
+        "stepSize": 0.1,
+        "minQuantity": 0.1,
+        "minNotional": 5,
+        "sourceBasis": "declared-snapshot-not-pit"
+      }
+    }
+  }
+}

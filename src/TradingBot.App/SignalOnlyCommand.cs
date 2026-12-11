@@ -60,6 +60,16 @@ public static class SignalOnlyCommand
             return await SignalRetrospectiveCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
         }
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == SignalStage3PortfolioCommand.SubcommandName)
+        {
+            return await SignalStage3PortfolioCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == SignalShadowParityCommand.SubcommandName)
+        {
+            return await SignalShadowParityCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+        }
+
         if (args.Length >= 2 && args[0] == CommandName && args[1] == "quality-diagnose")
             return await SignalStageTwoAuditCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
 

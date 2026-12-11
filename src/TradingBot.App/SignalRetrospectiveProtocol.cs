@@ -1,12 +1,23 @@
-﻿using TradingBot.Backtesting;
+﻿using System.Text.Json.Serialization;
+using TradingBot.Backtesting;
 using TradingBot.Core;
 
 namespace TradingBot.App;
 
+public sealed record SignalRetrospectiveNetCostPolicy(
+    ResearchExecutionCostProfile CostProfile,
+    ImmutableValueList<decimal> StressMultipliers,
+    ResearchSizingPolicy Sizing,
+    IntrabarCollisionPolicy IntrabarCollision,
+    IReadOnlyDictionary<string, ResearchSymbolFilters> SymbolFilters,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExistingFundingArchiveDirectory = null);
+
 public sealed record SignalResearchPeriod(string Name, DateTimeOffset ValidationStart, DateTimeOffset OutOfSampleStart);
 public sealed record SignalRetrospectiveRequest(string Version, string BaselineConfiguration, string QualityPolicy,
     string DonchianConfiguration, int WarmupDays, int EntryHours, int FollowupHours,
-    int MaximumCells, int MaximumObservations, MarketRegimePolicy Regime, ImmutableValueList<SignalResearchPeriod> Periods);
+    int MaximumCells, int MaximumObservations, MarketRegimePolicy Regime, ImmutableValueList<SignalResearchPeriod> Periods,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignalRetrospectiveNetCostPolicy? NetCostPolicy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResearchAblationMatrixManifest? AblationMatrix = null);
 public sealed record SignalResearchTrial(string Version, SetupType Family, bool Baseline,
     RevisedSetupPolicy? Revised, DonchianResearchPolicy? Donchian);
 public sealed record SignalResearchObservation(string Period, string Split, string Instrument, string SetupTimeframe,
@@ -14,7 +25,8 @@ public sealed record SignalResearchObservation(string Period, string Split, stri
     UtcTimestamp DetectedAt, UtcTimestamp ConfirmedAt, MarketRegime Regime, StructuralDirection HtfDirection,
     decimal EntryReference, decimal? StopLoss, decimal? TakeProfit, TradePlanState GeometryState,
     ImmutableValueList<string> Reasons, decimal? DirectionalCloseLocation, decimal? CandleRangeAtr,
-    decimal? EntryFromDonchian55Atr, ImmutableValueList<ResearchHoldingOutcome> HoldingOutcomes);
+    decimal? EntryFromDonchian55Atr, ImmutableValueList<ResearchHoldingOutcome> HoldingOutcomes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableValueList<ResearchNetHoldingOutcome>? NetHoldingOutcomes = null);
 
 internal static class SignalRetrospectiveProtocol
 {

@@ -1,3 +1,97 @@
+## Stage 4 — Shadow-to-Replay Parity (`shadow-replay-parity-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage4-shadow-replay-parity` at `C:\Users\Администратор\TrendBot-wt\stage4-shadow-replay-parity` (branched cleanly from `feat/stage3-portfolio-stats` `d774a01`). Public-only / research-only; `AutomaticExecutionAllowed = false`.
+- **Core (`src/TradingBot.Core/ResearchShadowParityContracts.cs`, BCL-only):**
+  - Added `ShadowParitySignalRecord`, `ShadowParityThresholds` (explicit mismatch fraction, price-level bps tolerance, Lane B/C veto mismatch fraction, timestamp tolerance, and non-empty interval guard), `ShadowParityMismatch`, `ShadowParityVerdict` (`Pass`, `FailDivergenceExceeded`, `FailEmptyInterval`), and `ShadowParityReport`.
+- **Backtesting (`src/TradingBot.Backtesting/ShadowReplayParityEvaluator.cs`):**
+  - Deterministic 1-to-1 comparator matching `(Symbol, SetupTimeframe, Family, Direction, BarCloseUtc)` over an exact UTC interval, checking signal presence, SL/TP divergence in bps, and Lane B/C veto parity with fail-closed gating (empty interval fails closed as `PARITY_FAILED_EMPTY_INTERVAL`; any threshold exceedance fails closed as `PARITY_FAILED_DIVERGENCE_EXCEEDED`).
+- **Infrastructure (`SqliteSignalJournalStore.cs`):**
+  - Added read-only `ListStreamIds()` to enumerate committed shadow journal streams without mutating live databases.
+- **App (`SignalShadowParityCommand.cs`, `SignalOnlyCommand.cs`):**
+  - Added CLI `signal-only shadow-parity --journal <signal-journal.sqlite> --replay-observations <observations.json> --start <utc> --end <utc> --output <dir>` projecting committed live signals and Lane B/C diagnostic vetoes from read-only SQLite, writing `shadow-parity-report.json` + `shadow-parity-summary.md`, and exiting `0` ONLY on `Pass` (`1` fail-closed on divergence or empty interval).
+- **Tests (`ShadowReplayParityTests.cs`, `SignalShadowParityTests.cs`):**
+  - Replay unit tests 5/5 (exact parity, empty interval fail-closed, missing signal, SL/TP bps divergence, Lane B/C veto disagreement); Integration SQLite + CLI end-to-end test 1/1 (PASS exit 0 + SL divergence fail-closed exit 1).
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 4 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1867/1868 PASS (`Core.Tests`, `Replay.Tests`, `Exchange.Binance.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; single pre-existing unrelated regenerated-ZIP timestamp flake in `HistoryArchiveRangeTests.Monthly404FallsBackToDailyButDoesNotInventPreListingHistory`, already documented below).
+
+## Stage 3 — Portfolio Statistics & Overfitting Protection (`stage3-portfolio-stats-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage3-portfolio-stats` at `C:\Users\Администратор\TrendBot-wt\stage3-portfolio-stats` (branched cleanly from `feat/stage2-ablation-matrix` `a767ce9`). Public-only / research-only; `AutomaticExecutionAllowed = false`; `NO QUALIFIED SCENARIO` treated as normal valid verdict.
+- **Core (`src/TradingBot.Core/ResearchPortfolioStatisticsContracts.cs`, BCL-only):**
+  - Added `ResearchPortfolioTradeRecord`, `ResearchPortfolioAggregationPolicy` (position/per-symbol/exposure caps & UTC bucket grid), `ResearchBootstrapPolicy`, `ResearchMultipleTestingPolicy`, `ResearchWalkForwardFoldSpec`, `ResearchBlindHoldoutSpec`, `ResearchStage3Policy`, and `ResearchHistoricalLeakageGuard`.
+  - Hard-blocks any OOS fold, Blind Holdout, or OOS trade overlapping the 7 previously viewed retrospective windows (`high-volatility`, `wide-range`, `strong-fall`, `narrow-range`, `compression`, `transition`, `strong-rise`), enforces `EmbargoHours >= MaxHoldingHorizonHours`, and purges training trades overlapping `[OosStart - Embargo, OosEnd + Embargo]`.
+- **Backtesting (`ResearchPortfolioSeriesAggregator.cs`, `ResearchOverfittingProtection.cs`):**
+  - Timestamp-aligned cross-symbol portfolio aggregation (caps simultaneous open positions, per-symbol positions, and gross exposure; retains quiet UTC buckets as `0.0` so Sharpe is never inflated).
+  - Deterministic Politis–Romano stationary block bootstrap (`SplitMix64` PRNG, seeded, 95% CIs for mean return and annualized Sharpe, finite-sample continuity-corrected one-sided p-values, fail-closed on insufficient sample).
+  - High-precision BCL-only `ResearchNormalDistribution` (Abramowitz & Stegun `Cdf`, Acklam `InverseCdf`), Holm–Bonferroni step-down, Benjamini–Hochberg FDR, and Bailey & López de Prado (2014) Deflated Sharpe Ratio (DSR) explicitly penalized by `M_total` (`441`).
+  - Leave-One-Symbol-Out (LOSO), Leave-One-Window-Out (LOWO), and persistent single-use `ResearchBlindHoldoutJournal`.
+- **App (`SignalStage3PortfolioCommand.cs`, `SignalOnlyCommand.cs`) & Example Policy:**
+  - Added CLI `signal-only stage3-evaluate --observations <observations.json> --manifest <ablation-manifest.json> --policy <stage3-policy.json> --output <new-isolated-directory>` emitting `stage3-portfolio-report.json` and `stage3-portfolio-summary.md`.
+  - Added `signal-quality.stage3-portfolio.example.json` (clean 2025 Walk-Forward folds with 96h embargo + single-use Q4 2025 Blind Holdout).
+- **Tests (`ResearchPortfolioStatisticsContractsTests.cs`, `ResearchPortfolioStatisticsTests.cs`, `SignalStage3PortfolioTests.cs`):**
+  - Core contracts/leakage tests 5/5 (+ `CoreBoundaryTests` 2/2), Replay portfolio/bootstrap/DSR/LOSO/LOWO/BlindHoldout tests 6/6, Integration Stage 3 tests 5/5.
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 3 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --no-restore --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1860/1862 PASS (`Core.Tests`, `Replay.Tests`, `Exchange.Binance.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; 2 pre-existing unrelated Infrastructure History flakes under parallel multi-assembly execution).
+
+## Stage 2 — Preregistered Ablation Matrix (`H1–H9`) for `quality-replay` (`signal-retrospective-ablation-v1`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage2-ablation-matrix` at `C:\Users\Администратор\TrendBot-wt\stage2-ablation-matrix` (branched cleanly from `feat/stage1-net-cost-model` and merged `main` `9757c75`). Public-only / research-only; no private orders or execution authority (`PromotionVerdict = "DESCRIPTIVE-ABLATION-ONLY-STAGE-3-REQUIRED"`, `execution=false`).
+- **Core (`src/TradingBot.Core/ResearchAblationMatrixContracts.cs`, `ResearchAblationGates.cs`, BCL-only):**
+  - Added `ResearchAblationHypothesis` and `ResearchAblationMatrixManifest` (`ablation-matrix-h1-h9-v1`) enforcing canonical `H1–H9` ordering, SHA-256 manifest lock (`ComputeManifestSha256()`, `VerifyDeclaredHash()`), explicit cumulative trial counter `M_total = PriorEvaluatedTrials + 9` (`432 + 9 = 441`), unified liquid symbol universe, fixed risk per trade, and hard rejection of excluded families/timeframes (`5m`, `donchian-30m`, `BoundaryRejection`, `CenterRetest`, `Flow-*`, `BreakoutRetestContinuation`).
+  - Added strictly causal, fail-closed `ResearchAblationGates`: `EvaluateUtcVwapGate` (current UTC-day cumulative `QuoteVolume / Volume`, zero-vol -> `Unknown`), `EvaluateFundingCrowdingGate` (verified prior `ResearchFundingRateObservation`, unverified -> `Unknown`), and `EvaluateLaneBCGate` (`Required` without historical Lane B/C capture -> fail-closed `Unknown`).
+- **App (`SignalRetrospectiveProtocol.cs`, `SignalRetrospectiveAblation.cs`, `SignalRetrospectiveCommand.cs`, `SignalRetrospectiveCommand.Frozen.cs`) & Frozen Manifest:**
+  - Wired additive `signal-retrospective-ablation-v1` mode into `quality-replay` (preserving `signal-retrospective-v1` and `signal-retrospective-v2` unchanged).
+  - Evaluates all 9 preregistered hypotheses (`H1` Control A `30m/1h`, `H2` + Lane B/C, `H3` `1h/4h`, `H4` structural sweep-extremum SL `+ 0.1 ATR`, `H5` causal UTC-VWAP gate, `H6` Control B `Donchian-flow 1h` SL13/TP89, `H7` trailing channel exit without TP89, `H8` + funding crowding filter `5 bps`, `H9` Compression/Expansion `1h/4h` trailing comparator) over `[1.0x, 1.5x, 2.0x]` net-cost stresses.
+  - Emits `ablation-manifest.json`, `ablation-report.json`, and `ablation-summary.md` with exact `M_total = 441` and verified SHA-256.
+  - Added frozen manifest example `signal-quality.ablation-h1-h9.example.json` (`declaredManifestSha256 = 4527df26547311461959ba963521c9497d797c76d3cc8ffe0d41f4d3e41b30a9`, 5 liquid symbols `BTCUSDT/ETHUSDT/SOLUSDT/BNBUSDT/XRPUSDT`, fixed `0.5%` risk, clean 2025 windows excluding the 7 previously viewed retrospective windows).
+- **Tests (`ResearchAblationMatrixContractsTests.cs`, `ResearchAblationGatesTests.cs`, `SignalRetrospectiveAblationTests.cs`):**
+  - Verified Core contract validation, SHA-256 tamper fail-closed exit before network calls, causal UTC-VWAP & funding crowding gates, `H1..H9` replay behavior, `FreezeStudy` 9-trial registration, and example manifest validation.
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - `dotnet format TradingBot.slnx --verify-no-changes` (all Stage 2 files): PASS (0 errors).
+  - `dotnet build TradingBot.slnx -c Release --no-restore --warnaserror`: PASS (0 warnings, 0 errors across all 14 projects).
+  - `dotnet test TradingBot.slnx -c Release --no-build`: 1845/1846 PASS (`Core.Tests`, `Exchange.Binance.Tests`, `Replay.Tests`, `Desktop.Tests`, and `IntegrationTests` 100% PASS; single pre-existing unrelated regenerated-ZIP timestamp flake in `HistoryArchiveRangeTests.Monthly404FallsBackToDailyButDoesNotInventPreListingHistory`, already documented below).
+
+## Stage 1 — Net-Cost & Execution Model for `quality-replay` (`signal-retrospective-v2`), 2026-12-10
+
+- **Branch / Worktree:** `feat/stage1-net-cost-model` at `C:\Users\Администратор\TrendBot-wt\stage1-net-cost-model` (branched from clean `HEAD d7d26dd`, leaving unrelated uncommitted Desktop edits in the main workspace untouched). Public-only / research-only; no private orders or execution authority (`AutomaticExecutionAllowed = false`, `StatisticalImprovementEstablished = false`).
+- **Core (`src/TradingBot.Core/ResearchExecutionCostContracts.cs`, BCL-only):**
+  - Added `ResearchSymbolFilters` (`tickSize`, `stepSize`, `minQuantity`, `minNotional`, `sourceBasis = "declared-snapshot-not-pit"`) with single-source-of-truth conservative quantization (`ConservativePrice`, `FloorQuantity`, `MeetsMinimums`), shared by `EconomicQuantizer` in `TradingBot.Backtesting`.
+  - Added `ResearchVolatilitySlippageModel` (`baseSlippageBps + k_vol * (ATR_14 / Price) * 10000`, fail-closed `null` when causal ATR unavailable), `ResearchExecutionCostProfile` (explicit `EntryLiquidity / TargetLiquidity / StopLiquidity`, `Maker`/`Taker` fees at `1.0x`, stress scaling of variable `halfSpread + volSlippage` only), `ResearchSizingPolicy`, `IntrabarCollisionPolicy` (`AmbiguousUnknown`, `PessimisticStopFirst`), `ResearchFundingRateObservation` (preserves raw `calc_time` ms and normalizes ±5s UTC hour jitter), and `ResearchFundingSeries` (verified monthly coverage, `AccrualBasis = "close-proxy-not-mark-price"`).
+- **Infrastructure (`src/TradingBot.Infrastructure/BinanceArchiveFundingRates.cs`):**
+  - Added official `data.binance.vision/data/futures/um/monthly/fundingRate/` loader/parser with SHA-256 `.CHECKSUM` verification, variable interval support (1h/4h/8h), immutable `.receipt.json` cache (including `Missing404`), and zero-network offline replay.
+- **Backtesting (`src/TradingBot.Backtesting/SignalNetHoldingEvaluator.cs`, `ResearchCostStressEvaluator.cs`):**
+  - Causal entry ATR (decision bar) and causal exit ATR (last bar closed strictly before exit trigger; no entry-ATR reuse and no lookahead).
+  - Separate fees on actual entry and exit notionals; `Maker` strict-through limit target (`high > tp` / `low < tp`) with 0 spread and 0 slippage; pessimistic SL/TP intrabar collision resolution (`PessimisticStopFirst`); historical funding accrued on `qty * closeAtFundingBar` over `enteredAt < settlementTime <= exitedAt` with fail-closed `Unknown` (`funding-coverage-unknown`) on missing months.
+  - Stage-3-ready closed outcome schema: `EnteredAtUtc`, `ExitedAtUtc`, `EntryNotional`, `NetQuotePnl`, `NetReturnOnNotional`, `NetRMultiple`, and `Costs (Fees, Spread, Slippage, Funding)`.
+  - Mandatory `1.0x / 1.5x / 2.0x` stress suite and monotonic degradation verification (`ResearchCostStressEvaluator`).
+- **App (`SignalRetrospectiveProtocol.cs`, `SignalRetrospectiveCommand*.cs`, `SignalRetrospectiveReport.cs`) & Example Config:**
+  - `signal-retrospective-v1` preserved unchanged; additive `signal-retrospective-v2` closes `UNKNOWN` in `quality-replay` when full cost/filter/funding inputs are supplied.
+  - Added `signal-quality.net-cost.example.json` (VIP0 Binance USD-M `5 bps / 2 bps`, `Taker / Taker / Taker`, `halfSpread = 1.5 bps`, `baseSlippage = 1.0 bps`, `k_vol = 0.05`, `1.0x / 1.5x / 2.0x`, `pessimisticStopFirst`, declared filters for BTC/ETH/SOL/BNB/XRP).
+- **Verification (2026-12-10, SDK 10.0.401):**
+  - `pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1`: PASS (12/12).
+  - `pwsh -NoProfile -File tools/validate-docs.ps1`: PASS (`phases=19; milestones=48; tasks=211`).
+  - `git diff -- docs/sources/FINAL_TECH_SPEC.md`: empty (byte-preserved).
+  - `dotnet restore TradingBot.slnx --locked-mode`: PASS.
+  - Scoped `dotnet format --verify-no-changes` on all 15 Stage 1 files: PASS (0 errors); full-solution `dotnet format` hits pre-existing whitespace errors outside Stage 1 (`HistoryCampaign.cs`, etc., already noted below).
+  - Release `--warnaserror` build: 0 warnings / 0 errors across `Core`, `Exchange.Binance`, `Infrastructure`, `Backtesting`, `App`, `DataTool`, `T008Capture`, and all 5 non-Desktop test projects; pre-existing `HEAD d7d26dd` error in `src/TradingBot.Desktop/Services/LiveMarketFeed.cs(172,6)` (unrelated to Stage 1).
+  - Tests with `DOTNET_ROOT` configured: `TradingBot.Core.Tests` PASS, `TradingBot.Exchange.Binance.Tests` PASS, `TradingBot.Replay.Tests` PASS, `TradingBot.Infrastructure.Tests` PASS (including `HistoryProcessTests` 3/3), `SignalRetrospective*` IntegrationTests 9/9 PASS. Full `TradingBot.IntegrationTests` had 2 pre-existing unrelated failures (ignored `artifacts/.../donchian-configuration.json` absent in fresh worktree, and pre-existing `OperationalShadowHealthQualityTests` timer-delay flake).
+
 ## MI-05 Pro terminal integration — base accepted, parity review required, 2026-12-08
 
 - Latest interactive scope: **BTC only**; no other-asset acquisition. Sol has

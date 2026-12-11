@@ -26,10 +26,12 @@ public static partial class SignalRetrospectiveCommand
         ImmutableValueList<string> exclusions = CoreJsonSerializer.Deserialize<ImmutableValueList<string>>(File.ReadAllText(Path.Combine(source, "exclusions.json")));
         Validate(declared, baseline, donchian);
         SignalStudyOutOfSampleViewJournal views = new(Path.Combine(Path.GetDirectoryName(source)!, ".signal-retrospective-oos-views"));
+        ImmutableValueList<string> symbols = declared.AblationMatrix?.Symbols ?? baseline.Symbols;
+        string[] setupTimeframes = declared.AblationMatrix is not null ? AblationSetupTimeframes : SetupTimeframes;
         List<(SignalResearchPeriod Period, string Symbol, string Timeframe, string Directory, SignalStudyManifest Study)> catalog = [];
         foreach (SignalResearchPeriod period in declared.Periods)
-            foreach (string symbol in baseline.Symbols)
-                foreach (string timeframe in SetupTimeframes)
+            foreach (string symbol in symbols)
+                foreach (string timeframe in setupTimeframes)
                 {
                     string directory = Path.Combine(source, "frozen", period.Name, symbol, timeframe);
                     string stream = $"retrospective:{period.Name}:{symbol}:{timeframe}";
@@ -42,14 +44,28 @@ public static partial class SignalRetrospectiveCommand
                     SignalStudyManifest study = SignalStudyManifest.Deserialize(File.ReadAllText(Path.Combine(directory, "study.json")));
                     if (study.StudyId != stream + ":descriptive-only" || views.GetState(study) != SignalStudyOutOfSampleViewState.ViewedByThisStudy)
                         throw new InvalidDataException("Resume requires the original study identity and existing first OOS view; it cannot register a fresh view.");
-                    foreach (SignalResearchTrial trial in trials)
-                        foreach (ResearchHoldingPolicy exit in SignalRetrospectiveProtocol.Exits(timeframe))
+                    if (declared.AblationMatrix is { } frozenMatrix)
+                    {
+                        foreach (ResearchAblationHypothesis hypothesis in frozenMatrix.Hypotheses)
+                        {
+                            SignalResearchTrial trial = trials.Single(item => StringComparer.Ordinal.Equals(item.Version, hypothesis.HypothesisId));
+                            ResearchHoldingPolicy exit = SignalRetrospectiveAblation.HoldingPolicyFor(hypothesis);
                             if (!study.TrialRegistry.Trials.Any(registered => registered.TrialId == trial.Version + ":" + exit.Version
                                 && registered.InputHash == Hash(new { trial, exit })))
-                                throw new InvalidDataException("Frozen entry/exit policy mismatch; computational resume cannot tune hypotheses.");
+                                throw new InvalidDataException("Frozen ablation hypothesis/exit policy mismatch; computational resume cannot tune hypotheses.");
+                        }
+                    }
+                    else
+                    {
+                        foreach (SignalResearchTrial trial in trials)
+                            foreach (ResearchHoldingPolicy exit in SignalRetrospectiveProtocol.Exits(timeframe))
+                                if (!study.TrialRegistry.Trials.Any(registered => registered.TrialId == trial.Version + ":" + exit.Version
+                                    && registered.InputHash == Hash(new { trial, exit })))
+                                    throw new InvalidDataException("Frozen entry/exit policy mismatch; computational resume cannot tune hypotheses.");
+                    }
                     catalog.Add((period, symbol, timeframe, directory, study));
                 }
-        if (catalog.Count + exclusions.Count != declared.Periods.Count * baseline.Symbols.Count * SetupTimeframes.Length)
+        if (catalog.Count + exclusions.Count != declared.Periods.Count * symbols.Count * setupTimeframes.Length)
             throw new InvalidDataException("Frozen cell coverage changed.");
         string originalCodeHash = Hash(EngineFileNames.Select(name => Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(source, "engine-binaries", name)))).ToLowerInvariant()).ToArray());
@@ -65,6 +81,12 @@ public static partial class SignalRetrospectiveCommand
         Directory.CreateDirectory(root);
         foreach (string name in new[] { "request.json", "trials.json", "source-configuration.json", "donchian-configuration.json", "economic-policy.json", "exclusions.json", "archive-receipts.json" })
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, name), File.ReadAllText(Path.Combine(source, name)));
+        string fundingReceiptsSource = Path.Combine(source, "funding-archive-receipts.json");
+        if (File.Exists(fundingReceiptsSource))
+            SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "funding-archive-receipts.json"), File.ReadAllText(fundingReceiptsSource));
+        string ablationManifestSource = Path.Combine(source, "ablation-manifest.json");
+        if (File.Exists(ablationManifestSource))
+            SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "ablation-manifest.json"), File.ReadAllText(ablationManifestSource));
         SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "computation-amendment.json"), CoreJsonSerializer.Serialize(new
         {
             Version = "same-frozen-study-computation-v2",
@@ -130,7 +152,24 @@ public static partial class SignalRetrospectiveCommand
                 ScreenerBar input = new("official-binance-archive", bar, row.QuoteVolume, causal.ReceiveTime, causal.AvailabilityTime, causal.StableSequence);
                 (row.Timeframe == item.Timeframe ? setup : higher).Add(input);
             }
-            PreparedCell cell = new(item.Period, item.Symbol, item.Timeframe, new(setup), new(higher), new(manifest.Events), manifest, item.Study);
+            ResearchFundingSeries? fundingSeries = null;
+            if (declared.NetCostPolicy is { } frozenNetPolicy)
+            {
+                string fundingCacheDir = frozenNetPolicy.ExistingFundingArchiveDirectory ?? Path.Combine(source, "funding-archives");
+                DateOnly fStart = DateOnly.FromDateTime((declared.AblationMatrix is not null
+                    ? item.Period.ValidationStart.AddDays(-1)
+                    : item.Period.ValidationStart).UtcDateTime);
+                DateOnly fEnd = DateOnly.FromDateTime(item.Period.OutOfSampleStart.AddHours(declared.EntryHours + declared.FollowupHours).UtcDateTime);
+                List<(DateOnly Month, ArchiveFundingCapture Capture)> fundingCaptures = [];
+                for (DateOnly month = new(fStart.Year, fStart.Month, 1); month <= fEnd; month = month.AddMonths(1))
+                {
+                    ArchiveFundingCapture capture = await BinanceArchiveFundingRates.CaptureAsync(offline, fundingCacheDir, item.Symbol, month, cancellationToken).ConfigureAwait(false);
+                    fundingCaptures.Add((month, capture));
+                }
+
+                fundingSeries = BinanceArchiveFundingRates.BuildSeries(item.Symbol, fundingCaptures);
+            }
+            PreparedCell cell = new(item.Period, item.Symbol, item.Timeframe, new(setup), new(higher), new(manifest.Events), manifest, item.Study, fundingSeries);
             string destination = Path.Combine(root, "frozen", item.Period.Name, item.Symbol, item.Timeframe);
             FrozenResearchManifestJournal.WriteOnce(manifest, Path.Combine(destination, "replay.json"));
             SignalQualityStudyCommand.WriteImmutable(Path.Combine(destination, "study.json"), item.Study.CanonicalJson);
@@ -139,8 +178,17 @@ public static partial class SignalRetrospectiveCommand
             RunCell(cell, runtime, baseline, quality, trials, root, observations, representatives, output, cancellationToken);
         }
         SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "observations.json"), CoreJsonSerializer.Serialize(observations));
-        SignalRetrospectiveReport.Write(root, runtime, observations, exclusions, catalog.Count);
-        output.WriteLine($"quality-replay complete; cells={catalog.Count}; observations={observations.Count}; same-frozen-study=true; promotion=UNKNOWN; execution=false");
+        if (runtime.AblationMatrix is { } runtimeMatrix)
+        {
+            AblationMatrixReport ablationReport = SignalRetrospectiveAblation.BuildReport(runtimeMatrix, observations, catalog.Count, exclusions.Count);
+            SignalRetrospectiveAblation.WriteReport(root, ablationReport);
+            output.WriteLine($"quality-replay ablation complete; manifestSha256={ablationReport.ComputedManifestSha256}; mTotal={ablationReport.TotalTrials}; cells={catalog.Count}; observations={observations.Count}; same-frozen-study=true; promotion=UNKNOWN; execution=false");
+        }
+        else
+        {
+            SignalRetrospectiveReport.Write(root, runtime, observations, exclusions, catalog.Count);
+            output.WriteLine($"quality-replay complete; cells={catalog.Count}; observations={observations.Count}; same-frozen-study=true; promotion=UNKNOWN; execution=false");
+        }
         return 0;
     }
 
@@ -149,7 +197,14 @@ public static partial class SignalRetrospectiveCommand
         HashSet<string> representatives, TextWriter output, CancellationToken cancellationToken)
     {
         int first = observations.Count;
-        ReplayCell(cell, request, baseline, quality, trials, root, observations, cancellationToken, representatives);
+        if (request.AblationMatrix is { } matrix)
+        {
+            SignalRetrospectiveAblation.ReplayCell(cell, request, baseline, matrix, observations, cancellationToken);
+        }
+        else
+        {
+            ReplayCell(cell, request, baseline, quality, trials, root, observations, cancellationToken, representatives);
+        }
         SignalQualityStudyCommand.WriteImmutable(Path.Combine(root, "cell-observations", cell.Period.Name, cell.Symbol, cell.Timeframe + ".json"),
             CoreJsonSerializer.Serialize(observations.Skip(first).ToArray()));
         output.WriteLine($"replayed {cell.Period.Name} {cell.Symbol} {cell.Timeframe}; observations={observations.Count}");
