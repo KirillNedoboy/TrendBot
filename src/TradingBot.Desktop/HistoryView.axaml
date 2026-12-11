@@ -1,68 +1,76 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TradingBot.Desktop.HistoryView">
   <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*">
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,4" ColumnSpacing="10">
-      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="Вся история" Click="AllHistory" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-        <Button Content="Последние" Click="Latest" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-        <Button Content="К началу" Click="First" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-        <Button Content="Старше" Click="Older" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-        <Button Content="Новее" Click="Newer" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-        <Button Content="Live" Click="Live" IsEnabled="{Binding Ready}" Margin="0,0,8,0" />
-        <Border Background="#231F18" BorderBrush="#493B25" BorderThickness="1" CornerRadius="3" Padding="8,3" VerticalAlignment="Center">
-          <TextBlock Name="LiveBadge" Text="Live: выключен" VerticalAlignment="Center" FontSize="11.5" Foreground="#E2BD7B" />
-        </Border>
-      </WrapPanel>
-      <Expander Grid.Column="1" Header="Технические настройки" IsExpanded="False" VerticalAlignment="Center">
-        <ScrollViewer MaxHeight="620" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="12,10" Spacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <ComboBox Name="RangePicker" MinWidth="76" />
-              <Button Content="Обзор / авто TF" Click="ApplyRange" IsEnabled="{Binding Ready}" ToolTip.Tip="Обзор выбирает TF до 512 свечей; выбранный TF синхронизируется с панелью Pro. Для точного TF используйте дату и страницы." />
-              <CheckBox Name="ObservedMode" Content="По времени получения" ToolTip.Tip="Фактические receipt clocks вместо моделируемого времени закрытия" />
-              <CheckBox Name="LogScale" Content="Лог. шкала" />
-              <TextBlock Text="{Binding ClockText}" FontSize="11" VerticalAlignment="Center" Foreground="#D3AA68" />
+    <Border Grid.Row="0" Background="#141B24" BorderBrush="#252E3A" BorderThickness="0,0,0,1" Padding="10,4">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Background="#251F17" BorderBrush="#4B3D26" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,8,0" VerticalAlignment="Center">
+            <TextBlock Text="АРХИВ BTC 2017–2026" FontSize="10.5" FontWeight="SemiBold" Foreground="#E2BD7B" />
+          </Border>
+          <Button Content="Вся история" Click="AllHistory" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+          <Button Content="Последние" Click="Latest" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+          <Button Content="К началу" Click="First" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+          <Button Content="Старше" Click="Older" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+          <Button Content="Новее" Click="Newer" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+          <Button Content="Live" Click="Live" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,6,0" />
+          <Border Background="#231F18" BorderBrush="#493B25" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center">
+            <TextBlock Name="LiveBadge" Text="Live: выключен" VerticalAlignment="Center" FontSize="11" Foreground="#E2BD7B" />
+          </Border>
+          <Button Content="Каталог…" Click="OpenCatalog" MinHeight="26" Padding="8,2" ToolTip.Tip="Выбрать другой локальный каталог BTC History Store" />
+        </WrapPanel>
+        <Expander Grid.Column="1" Header="Технические настройки" IsExpanded="False" VerticalAlignment="Center">
+          <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="12,10" Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ComboBox Name="RangePicker" MinWidth="76" />
+                <Button Content="Обзор / авто TF" Click="ApplyRange" IsEnabled="{Binding Ready}" ToolTip.Tip="Обзор выбирает TF до 512 свечей; выбранный TF синхронизируется с панелью Pro. Для точного TF используйте дату и страницы." />
+                <CheckBox Name="ObservedMode" Content="По времени получения" ToolTip.Tip="Фактические receipt clocks вместо моделируемого времени закрытия" />
+                <CheckBox Name="LogScale" Content="Лог. шкала" />
+                <TextBlock Text="{Binding ClockText}" FontSize="11" VerticalAlignment="Center" Foreground="#D3AA68" />
+              </StackPanel>
+              <TabStrip Name="ChartTabs" SelectedIndex="0">
+                <TabStripItem Content="KLineChart Pro" />
+                <TabStripItem Content="Сравнение · прежний History renderer" />
+              </TabStrip>
+              <Expander Header="Диагностика History Store" IsExpanded="False">
+                <ScrollViewer MaxHeight="380" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <StackPanel Spacing="10" Margin="10">
+                    <TextBlock Text="HISTORY STORE · ТОЛЬКО ЧТЕНИЕ" Classes="heading" />
+                    <TextBlock Text="{Binding Heading}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding CoverageText}" TextWrapping="Wrap" FontSize="11" />
+                    <TextBlock Text="ПРОБЕЛЫ / UTC" Classes="caption" />
+                    <TextBlock Text="{Binding GapText}" TextWrapping="Wrap" FontSize="11" Foreground="#DC9C82" />
+                    <TextBlock Name="CoreStatus" TextWrapping="Wrap" Foreground="#D3AA68" FontSize="11" />
+                    <TextBlock Name="LiveStatus" Text="Live: выключен · Store не изменяется" TextWrapping="Wrap" FontSize="11" />
+                    <TextBlock Text="Готовые панели Pro: инструмент/рынок, TF, индикаторы Core, рисование, magnet/lock, timezone, settings, screenshot. Колесо — zoom; drag — pan и догрузка слева." TextWrapping="Wrap" Classes="muted" />
+                    <TextBlock Text="Все assets локальны. CDN/API браузера запрещены. Нет новых формул, сигналов, торговли или MI-06." TextWrapping="Wrap" Classes="muted" />
+                    <TextBlock Name="CursorText" Text="Курсор Pro: точные значения History Store, без округления JavaScript" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Status}" Classes="caption" TextWrapping="Wrap" />
+                    <TextBlock Name="RendererStatus" Classes="caption" TextWrapping="Wrap" />
+                  </StackPanel>
+                </ScrollViewer>
+              </Expander>
             </StackPanel>
-            <TabStrip Name="ChartTabs" SelectedIndex="0">
-              <TabStripItem Content="KLineChart Pro" />
-              <TabStripItem Content="Сравнение · прежний History renderer" />
-            </TabStrip>
-            <Expander Header="Диагностика History Store" IsExpanded="False">
-              <ScrollViewer MaxHeight="400" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Spacing="12" Margin="12">
-                  <TextBlock Text="HISTORY STORE · ТОЛЬКО ЧТЕНИЕ" Classes="heading" />
-                  <TextBlock Text="{Binding Heading}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding CoverageText}" TextWrapping="Wrap" FontSize="11" />
-                  <TextBlock Text="ПРОБЕЛЫ / UTC" Classes="caption" />
-                  <TextBlock Text="{Binding GapText}" TextWrapping="Wrap" FontSize="11" Foreground="#DC9C82" />
-                  <TextBlock Name="CoreStatus" TextWrapping="Wrap" Foreground="#D3AA68" FontSize="11" />
-                  <TextBlock Name="LiveStatus" Text="Live: выключен · Store не изменяется" TextWrapping="Wrap" FontSize="11" />
-                  <TextBlock Text="Готовые панели Pro: инструмент/рынок, TF, индикаторы Core, рисование, magnet/lock, timezone, settings, screenshot. Колесо — zoom; drag — pan и догрузка слева." TextWrapping="Wrap" Classes="muted" />
-                  <TextBlock Text="Все assets локальны. CDN/API браузера запрещены. Нет новых формул, сигналов, торговли или MI-06." TextWrapping="Wrap" Classes="muted" />
-                  <TextBlock Name="CursorText" Text="Курсор Pro: точные значения History Store, без округления JavaScript" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Status}" Classes="caption" TextWrapping="Wrap" />
-                  <TextBlock Name="RendererStatus" Classes="caption" TextWrapping="Wrap" />
-                </StackPanel>
-              </ScrollViewer>
-            </Expander>
-          </StackPanel>
-        </ScrollViewer>
-      </Expander>
-    </Grid>
+          </ScrollViewer>
+        </Expander>
+      </Grid>
+    </Border>
     <Grid Grid.Row="1">
       <ContentControl Name="WebChartHost" />
       <ContentControl Name="LegacyHistoryHost" IsVisible="False" />
     </Grid>
-    <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="12,6" VerticalAlignment="Center">
-      <TextBlock Text="BAR REPLAY" FontWeight="SemiBold" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,10,0" />
-      <TextBox Name="SeekTime" Width="150" PlaceholderText="yyyy-MM-dd HH:mm" Margin="0,0,6,0" />
-      <Button Content="К дате" Click="Navigate" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-      <Button Content="Replay с даты" Click="Seek" Margin="0,0,10,0" />
-      <Button Content="◀ Шаг" Click="Rewind" IsEnabled="{Binding Ready}" Margin="0,0,6,0" />
-      <Button Content="Шаг ▶" Click="Step" IsEnabled="{Binding Ready}" Margin="0,0,10,0" />
-      <Button Content="Воспроизвести" Click="Play" Margin="0,0,6,0" />
-      <Button Content="Пауза" Click="Pause" Margin="0,0,8,0" />
-      <ComboBox Name="SpeedPicker" MinWidth="105" />
-    </WrapPanel>
+    <Border Grid.Row="2" Background="#131922" BorderBrush="#252E3A" BorderThickness="0,1,0,0" Padding="10,4">
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="BAR REPLAY" FontWeight="SemiBold" FontSize="11" Classes="muted" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <TextBox Name="SeekTime" Width="145" MinHeight="26" Padding="6,2" PlaceholderText="yyyy-MM-dd HH:mm" Margin="0,0,5,0" />
+        <Button Content="К дате" Click="Navigate" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+        <Button Content="Replay с даты" Click="Seek" MinHeight="26" Padding="8,2" Margin="0,0,8,0" />
+        <Button Content="◀ Шаг" Click="Rewind" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+        <Button Content="Шаг ▶" Click="Step" IsEnabled="{Binding Ready}" MinHeight="26" Padding="8,2" Margin="0,0,8,0" />
+        <Button Content="Воспроизвести" Click="Play" MinHeight="26" Padding="8,2" Margin="0,0,5,0" />
+        <Button Content="Пауза" Click="Pause" MinHeight="26" Padding="8,2" Margin="0,0,6,0" />
+        <ComboBox Name="SpeedPicker" MinWidth="100" MinHeight="26" />
+      </WrapPanel>
+    </Border>
   </Grid>
 </UserControl>

@@ -56,7 +56,14 @@ internal sealed class HistoryHandler : HttpMessageHandler
         int limit = int.Parse(query["limit"], CultureInfo.InvariantCulture);
         LargestLimit = Math.Max(LargestLimit, limit);
         EarliestRequest = EarliestRequest is { } earliest ? Math.Min(earliest, start) : start;
-        long interval = query["interval"] == "30m" ? 1_800_000L : 3_600_000L;
+        long interval = query["interval"] switch
+        {
+            "30m" => 1_800_000L,
+            "1h" => 3_600_000L,
+            "4h" => 14_400_000L,
+            "1d" => 86_400_000L,
+            _ => 3_600_000L
+        };
         List<object[]> rows = [];
         for (long at = start; at <= end && rows.Count < limit; at += interval)
         {

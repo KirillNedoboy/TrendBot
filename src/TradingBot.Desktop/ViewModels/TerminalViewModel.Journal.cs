@@ -342,7 +342,7 @@ public sealed partial class TerminalViewModel
             }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) when (IsReadFailure(e) || e is HttpRequestException)
+        catch (Exception e) when (IsReadFailure(e) || e is HttpRequestException or InvalidOperationException)
         {
             await _dispatch(() =>
             {

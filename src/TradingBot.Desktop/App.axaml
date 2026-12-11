@@ -14,15 +14,30 @@
     <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="Button"><Setter Property="MinHeight" Value="28" /><Setter Property="Padding" Value="10,4" /><Setter Property="CornerRadius" Value="4" /></Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.58" /></Style>
+    <Style Selector="Button.tf">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="MinWidth" Value="38" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="#18202A" />
+      <Setter Property="BorderBrush" Value="#2A3544" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#A8B5C4" />
+    </Style>
+    <Style Selector="Button.tf.active">
+      <Setter Property="Background" Value="#1E354D" />
+      <Setter Property="BorderBrush" Value="#4DA3FF" />
+      <Setter Property="Foreground" Value="#EAF3FF" />
+    </Style>
     <Style Selector="ToggleButton"><Setter Property="MinHeight" Value="28" /><Setter Property="Padding" Value="10,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ToggleButton:checked">
+      <Setter Property="Background" Value="#2B2316" />
+      <Setter Property="BorderBrush" Value="#D8B372" />
+      <Setter Property="Foreground" Value="#F3D9A6" />
+    </Style>
     <Style Selector="ComboBox"><Setter Property="MinHeight" Value="28" /><Setter Property="CornerRadius" Value="4" /></Style>
     <Style Selector="Border.panel"><Setter Property="Background" Value="#131820" /><Setter Property="BorderBrush" Value="#252E3A" /><Setter Property="BorderThickness" Value="1" /></Style>
-    <Style Selector="TabStrip#WorkspaceTabs TabStripItem">
-      <Setter Property="FontSize" Value="13.5" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Padding" Value="12,0" />
-    </Style>
     <Style Selector="TabControl#JournalTabs TabItem">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />

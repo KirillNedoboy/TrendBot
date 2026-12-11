@@ -70,7 +70,11 @@ public sealed partial class HistoryView : UserControl, IDisposable
         this.FindControl<ContentControl>("WebChartHost")!.Content = web;
     }
 
-    public async Task ActivateAsync()
+    public event Action<string>? IntervalChanged;
+    public event EventHandler<RoutedEventArgs>? OpenCatalogRequested;
+    public string ActiveInterval => started && DataContext is HistoryWorkspaceViewModel m ? m.Series.Interval.Code : "1h";
+
+    public async Task ActivateAsync(string? interval = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this); active = true;
         if (!started)
@@ -79,8 +83,15 @@ public sealed partial class HistoryView : UserControl, IDisposable
             research = SavedStateReader.LoadResearchPolicy(Program.Options.RepositoryRoot, DesktopScope.Experiment);
             seek.Text = Model.CutUtc.AddDays(-7).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
             Model.ChartChanged += Redraw;
-            await Model.SelectAsync(Model.Series.Instrument, Model.Series.Product, "1h", HistoryAvailabilityMode.Modeled);
+            await Model.SelectAsync(Model.Series.Instrument, Model.Series.Product, interval ?? "1h", HistoryAvailabilityMode.Modeled);
             started = true; web.Start();
+            IntervalChanged?.Invoke(Model.Series.Interval.Code);
+        }
+        else if (interval is not null && !string.Equals(Model.Series.Interval.Code, interval, StringComparison.Ordinal))
+        {
+            reloadOnActivate = false;
+            await RunAsync(() => Model.SelectAsync(Model.Series.Instrument, Model.Series.Product, interval, Model.AvailabilityMode));
+            IntervalChanged?.Invoke(Model.Series.Interval.Code);
         }
         else if (reloadOnActivate && !resumeLive)
         {
@@ -90,6 +101,16 @@ public sealed partial class HistoryView : UserControl, IDisposable
         if (pageReady) await web.ScriptAsync("setHistoryActive", comparison.SelectedIndex == 0);
         if (resumeLive) { resumeLive = false; reloadOnActivate = false; _ = StartLiveAsync(); }
     }
+
+    public async Task SelectIntervalAsync(string interval)
+    {
+        if (!started) { await ActivateAsync(interval); return; }
+        if (string.Equals(Model.Series.Interval.Code, interval, StringComparison.Ordinal)) return;
+        await RunAsync(() => Model.SelectAsync(Model.Series.Instrument, Model.Series.Product, interval, Model.AvailabilityMode));
+        IntervalChanged?.Invoke(Model.Series.Interval.Code);
+    }
+
+    private void OpenCatalog(object? sender, RoutedEventArgs args) => OpenCatalogRequested?.Invoke(this, args);
 
     public void Deactivate()
     {
@@ -186,6 +207,7 @@ public sealed partial class HistoryView : UserControl, IDisposable
                             _ => throw new ArgumentException("Unsupported History product.")
                         };
                         await Model.SelectAsync(instrument, product, message.GetProperty("interval").GetString()!, Model.AvailabilityMode);
+                        IntervalChanged?.Invoke(Model.Series.Interval.Code);
                     }
                     else await Model.OlderAsync();
                     await ScriptAsync("historyReply", new { id, data = Snapshot() });
@@ -248,6 +270,7 @@ public sealed partial class HistoryView : UserControl, IDisposable
     {
         fitRevision++;
         await RunAsync(() => Model.RangeAsync(range));
+        IntervalChanged?.Invoke(Model.Series.Interval.Code);
     }
     private async void Latest(object? sender, RoutedEventArgs args) => await RunAsync(() => Model.LatestAsync());
     private async void First(object? sender, RoutedEventArgs args) => await RunAsync(() => Model.FirstAsync());

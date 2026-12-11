@@ -196,7 +196,14 @@ public sealed class SqliteDesktopHistoryCache
         ArgumentException.ThrowIfNullOrWhiteSpace(bar.Venue);
         ArgumentException.ThrowIfNullOrWhiteSpace(bar.Symbol);
         ArgumentException.ThrowIfNullOrWhiteSpace(bar.EventId);
-        long interval = bar.Timeframe switch { "30m" => 1_800_000L, "1h" => 3_600_000L, _ => throw new InvalidDataException("Unsupported native Desktop timeframe.") };
+        long interval = bar.Timeframe switch
+        {
+            "30m" => 1_800_000L,
+            "1h" => 3_600_000L,
+            "4h" => 14_400_000L,
+            "1d" => 86_400_000L,
+            _ => throw new InvalidDataException("Unsupported native Desktop timeframe.")
+        };
         if (bar.OpenMilliseconds < 0 || bar.OpenMilliseconds % interval != 0 || bar.CloseMilliseconds != bar.OpenMilliseconds + interval
             || bar.Low <= 0m || bar.High < bar.Low || bar.Open < bar.Low || bar.Open > bar.High
             || bar.Close < bar.Low || bar.Close > bar.High || bar.Volume < 0m || bar.QuoteVolume < 0m)

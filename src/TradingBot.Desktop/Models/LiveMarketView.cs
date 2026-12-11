@@ -16,7 +16,14 @@ public sealed record LiveMarketView(string Symbol, string Timeframe, LiveConnect
     public DataFreshness TickerFreshness { get; init; }
     public DataFreshness ClosedCandleFreshness { get; init; }
     public bool IsFresh => TickerFreshness == DataFreshness.Fresh;
-    public TimeSpan Interval => Timeframe == "30m" ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(1);
+    public TimeSpan Interval => Timeframe switch
+    {
+        "30m" => TimeSpan.FromMinutes(30),
+        "1h" => TimeSpan.FromHours(1),
+        "4h" => TimeSpan.FromHours(4),
+        "1d" => TimeSpan.FromDays(1),
+        _ => TimeSpan.FromHours(1)
+    };
     public static LiveMarketView Empty(string symbol, string timeframe) =>
         new(symbol, timeframe, LiveConnectionState.NotStarted, [], null, null, null, 0, 0, null);
 }

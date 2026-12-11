@@ -2,30 +2,21 @@
         xmlns:charts="clr-namespace:TradingBot.Desktop.Charts" xmlns:desktop="clr-namespace:TradingBot.Desktop" x:Class="TradingBot.Desktop.MainWindow"
         Title="TrendBot Desktop — EXPERIMENTAL" Width="1740" Height="1000" MinWidth="1320" MinHeight="840"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="Auto,*">
-    <Border Grid.Row="0" Background="#141921" BorderBrush="#252E3A" BorderThickness="0,0,0,1" Padding="14,0">
-      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="14">
+  <Grid Name="SignalWorkspace" RowDefinitions="Auto,Auto,Auto,*,6,225" ColumnDefinitions="176,*">
+    <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#141A22" BorderBrush="#252E3A" BorderThickness="0,0,0,1" Padding="14,7">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="TRENDBOT" FontSize="15" FontWeight="Bold" LetterSpacing="2" VerticalAlignment="Center" />
+          <TextBlock Text="TRENDBOT" FontSize="15.5" FontWeight="Bold" LetterSpacing="2" VerticalAlignment="Center" />
           <Border Background="#251F17" BorderBrush="#4B3D26" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
             <TextBlock Text="EXPERIMENTAL" FontSize="9.5" FontWeight="SemiBold" Foreground="#D8B372" />
           </Border>
         </StackPanel>
-        <Border Grid.Column="1" Width="1" Height="20" Background="#283240" VerticalAlignment="Center" />
-        <TabStrip Grid.Column="2" Name="WorkspaceTabs" SelectedIndex="0" VerticalAlignment="Center">
-          <TabStripItem Content="Сигналы" />
-          <TabStripItem Content="История / Bar Replay" />
-        </TabStrip>
-      </Grid>
-    </Border>
-  <Grid Name="SignalWorkspace" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*,6,230" ColumnDefinitions="176,*">
-    <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#161C24" BorderBrush="#252E3A" BorderThickness="0,0,0,1" Padding="14,6">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border Grid.Column="1" Width="1" Height="22" Background="#283240" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
           <TextBlock Text="ИСТОЧНИК" Classes="caption" FontSize="10" VerticalAlignment="Center" />
-          <ComboBox Name="ScopePicker" ItemsSource="{Binding Scopes}" SelectedIndex="{Binding SelectedScope, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}" Width="232" MinHeight="28" />
+          <ComboBox Name="ScopePicker" ItemsSource="{Binding Scopes}" SelectedIndex="{Binding SelectedScope, Mode=TwoWay}" IsEnabled="{Binding CanChangeScope}" Width="225" MinHeight="28" />
         </StackPanel>
-        <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" ToolTip.Tip="{Binding CompactIntegrityText}">
+        <WrapPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" ToolTip.Tip="{Binding CompactIntegrityText}">
           <Border Background="#1B212A" BorderBrush="#313C4B" BorderThickness="1" CornerRadius="3" Padding="7,2" Margin="0,1,6,1" VerticalAlignment="Center">
             <TextBlock Text="{Binding RuntimeText}" FontWeight="SemiBold" FontSize="11.5" Foreground="{Binding RuntimeColor}" />
           </Border>
@@ -44,7 +35,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </WrapPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="6">
+        <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="6">
           <Button Content="WS заново" Command="{Binding ReconnectCommand}" ToolTip.Tip="Переподключить только публичный live-канал Desktop. Эксперимент не затрагивается." />
           <Button Name="StartRuntimeButton" Content="Запуск" Command="{Binding StartCommand}" ToolTip.Tip="Запуск/продолжение только отдельной локальной сессии. Защищённый эксперимент не изменяется." />
           <Button Name="StopRuntimeButton" Content="Стоп" Command="{Binding StopCommand}" ToolTip.Tip="Корректная остановка локальной сессии. Незавершённые сценарии сохраняются." />
@@ -55,8 +46,8 @@
       <TextBlock Text="ИНСТРУМЕНТЫ" Classes="caption" FontSize="10.5" FontWeight="SemiBold" LetterSpacing="0.8" VerticalAlignment="Center" />
     </Border>
     <Border Grid.Row="1" Grid.Column="1" Background="#131820" BorderBrush="#252E3A" BorderThickness="0,0,0,1" Padding="12,4">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <TextBlock Text="{Binding ChartTitle}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock Text="{Binding LatestPrice}" Foreground="#E5E9EF" FontFamily="Consolas" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
           <Border Background="#18212B" BorderBrush="#2B3746" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
@@ -64,18 +55,32 @@
           </Border>
           <TextBlock Text="{Binding ClosedPriceText}" Classes="caption" VerticalAlignment="Center" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <ComboBox Name="TimeframePicker" ItemsSource="{Binding Timeframes}" SelectedItem="{Binding SelectedTimeframe, Mode=TwoWay}" Width="74" MinHeight="26" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Button Name="Tf30mButton" Classes="tf" Content="30m" Click="SelectMarketTimeframe" />
+          <Button Name="Tf1hButton" Classes="tf" Content="1h" Click="SelectMarketTimeframe" />
+          <Button Name="Tf4hButton" Classes="tf" Content="4h" Click="SelectMarketTimeframe" />
+          <Button Name="Tf1dButton" Classes="tf" Content="1d" Click="SelectMarketTimeframe" />
+          <StackPanel Name="BtcHistoryControls" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding IsBitcoinSelected}">
+            <Border Width="1" Height="18" Background="#2B3544" Margin="2,0" VerticalAlignment="Center" />
+            <Button Name="Tf1wButton" Classes="tf" Content="1w" Click="SelectHistoryTimeframe" ToolTip.Tip="История BTC 2017–2026 (1w)" />
+            <Button Name="Tf1MButton" Classes="tf" Content="1M" Click="SelectHistoryTimeframe" ToolTip.Tip="История BTC 2017–2026 (1M)" />
+            <ToggleButton Name="BtcArchiveToggle" Content="Архив BTC / Replay" Click="ToggleBtcArchive" MinHeight="26" Padding="9,2" FontSize="12" ToolTip.Tip="Переключить встроенную историю BTC 2017–2026 (Spot / USD-M) и пошаговый Bar Replay" />
+          </StackPanel>
+          <Border Width="1" Height="18" Background="#2B3544" Margin="2,0" VerticalAlignment="Center" />
           <Button Content="Обзор" Command="{Binding FitCommand}" MinHeight="26" Padding="8,2" ToolTip.Tip="Показать весь сохранённый диапазон" />
           <Button Content="Обновить" Command="{Binding RefreshCommand}" MinHeight="26" Padding="8,2" />
           <CheckBox Content="Следить" IsChecked="{Binding FollowLatest, Mode=TwoWay}" VerticalAlignment="Center" Margin="2,0" ToolTip.Tip="Следовать новым закрытым свечам. Масштабирование мышью отключает слежение." />
-          <ToggleButton Name="DiagnosticsToggle" Content="Диагностика и слои" MinHeight="26" Padding="9,2" ToolTip.Tip="Показать слои, диагностику свежести, сравнение renderer и факты Signal Engine" />
+          <ToggleButton Name="DiagnosticsToggle" Content="Диагностика и слои" MinHeight="26" Padding="9,2" ToolTip.Tip="Показать слои, каталог BTC, диагностику свежести, сравнение renderer и факты Signal Engine" />
         </StackPanel>
       </Grid>
     </Border>
     <Border Grid.Row="2" Grid.Column="1" IsVisible="{Binding #DiagnosticsToggle.IsChecked}" Background="#141A23" BorderBrush="#252E3A" BorderThickness="0,0,0,1">
       <ScrollViewer MaxHeight="520" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="12,8" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Name="OpenHistoryCatalogButton" Content="Открыть каталог BTC…" Click="OpenHistoryCatalog" MinHeight="26" Padding="9,2" />
+            <TextBlock Name="HistoryCatalogStatus" Text="Локальный каталог истории BTC · просмотр не запускает сбор данных" VerticalAlignment="Center" Classes="caption" />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding Layers}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" ToolTip.Tip="{Binding Role}" Margin="0,0,12,0" /></DataTemplate></ItemsControl.ItemTemplate>
@@ -189,6 +194,18 @@
             Frame="{Binding ChartFrame}" Layers="{Binding Layers}" FocusedSignalId="{Binding FocusedSignalId}"
             Revision="{Binding ChartRevision}" FitRevision="{Binding FitRevision}"
             LiveView="{Binding LiveView}" FollowLatest="{Binding FollowLatest, Mode=TwoWay}" />
+        <Grid Name="BtcHistoryLayer" IsVisible="False" RowDefinitions="Auto,*" Background="#10151C">
+          <Border Grid.Row="0" Background="#38272A" Padding="12,6" IsVisible="False" Name="HistoryCatalogError">
+            <TextBlock Name="HistoryCatalogErrorText" Foreground="#F0B6B8" TextWrapping="Wrap" />
+          </Border>
+          <ContentControl Name="HistoryHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+              <TextBlock Text="Локальный каталог истории BTC не выбран.&#10;Откройте существующий локальный History catalog; данные и журналы не изменяются."
+                         TextWrapping="Wrap" TextAlignment="Center" Classes="muted" />
+              <Button Content="Открыть каталог BTC…" Click="OpenHistoryCatalog" HorizontalAlignment="Center" />
+            </StackPanel>
+          </ContentControl>
+        </Grid>
       </Grid>
     </Border>
     <GridSplitter Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Height="6" HorizontalAlignment="Stretch"
@@ -364,19 +381,5 @@
         </DataGrid>
       </TabItem>
     </TabControl>
-  </Grid>
-      <Grid Name="HistoryWorkspace" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*">
-        <StackPanel Orientation="Horizontal" Spacing="12" Margin="14,8">
-          <Button Name="OpenHistoryCatalogButton" Content="Открыть каталог…" Click="OpenHistoryCatalog" />
-          <TextBlock Name="HistoryCatalogStatus" Text="Локальный каталог истории · просмотр не запускает сбор данных" VerticalAlignment="Center" Classes="caption" />
-        </StackPanel>
-        <Border Grid.Row="1" Background="#38272A" Padding="14,8" IsVisible="False" Name="HistoryCatalogError">
-          <TextBlock Name="HistoryCatalogErrorText" Foreground="#F0B6B8" TextWrapping="Wrap" />
-        </Border>
-        <ContentControl Name="HistoryHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-          <TextBlock Text="Откройте существующий локальный History catalog или workspace.&#10;Выбор запоминается для этого Desktop; данные и журналы не изменяются."
-                     TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
-        </ContentControl>
-      </Grid>
   </Grid>
 </Window>

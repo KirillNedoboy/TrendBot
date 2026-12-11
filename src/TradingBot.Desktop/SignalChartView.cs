@@ -61,7 +61,7 @@ public sealed class SignalChartView : UserControl, IDisposable
             {
                 if (!ReferenceEquals(rendered, model.ChartFrame) || renderedRevision != model.ChartRevision)
                 {
-                    rendered = model.ChartFrame; renderedRevision = model.ChartRevision;
+                    rendered = model.ChartFrame; renderedRevision = model.ChartRevision; renderedLive = null;
                     await surface.ScriptAsync("showHistory", Snapshot());
                 }
                 if (!ReferenceEquals(renderedLive, model.LiveView))
@@ -126,7 +126,13 @@ public sealed class SignalChartView : UserControl, IDisposable
             await surface.ScriptAsync("startHistory", new
             {
                 catalog = FinancialIndicatorCatalog.All,
-                periods = new[] { new { multiplier = 30, timespan = "minute", text = "30m" }, new { multiplier = 1, timespan = "hour", text = "1h" } },
+                periods = new[]
+                {
+                    new { multiplier = 30, timespan = "minute", text = "30m" },
+                    new { multiplier = 1, timespan = "hour", text = "1h" },
+                    new { multiplier = 4, timespan = "hour", text = "4h" },
+                    new { multiplier = 1, timespan = "day", text = "1d" }
+                },
                 symbols = (model?.Instruments.Select(i => i.Symbol) ?? ["BTCUSDT"]).Select(symbol => new
                 {
                     ticker = symbol + " · USD-M",

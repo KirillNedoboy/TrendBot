@@ -77,7 +77,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
 
     public ObservableCollection<InstrumentItem> Instruments { get; }
     public ObservableCollection<LayerOption> Layers { get; }
-    public IReadOnlyList<string> Timeframes { get; } = ["30m", "1h"];
+    public IReadOnlyList<string> Timeframes { get; } = ["30m", "1h", "4h", "1d"];
     public IReadOnlyList<string> Scopes { get; } = ["Эксперимент · только чтение", "Локальный Signal-only"];
     public AsyncCommand RefreshCommand { get; }
     public AsyncCommand StartCommand { get; }
@@ -99,8 +99,9 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     public InstrumentItem? SelectedInstrument
     {
         get => _selectedInstrument;
-        set { if (value is not null && Set(ref _selectedInstrument, value)) SelectionChanged(); }
+        set { if (value is not null && Set(ref _selectedInstrument, value)) { Raise(nameof(SelectedSymbol)); Raise(nameof(IsBitcoinSelected)); SelectionChanged(); } }
     }
+    public bool IsBitcoinSelected => SelectedSymbol == "BTCUSDT";
     public string SelectedSymbol
     {
         get => SelectedInstrument?.Symbol ?? "BTCUSDT";
@@ -262,7 +263,14 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
     }
     public string TechnicalDiagnosticsText => $"{ConnectionText}\nTicker {LatestPrice} · {LiveTimingText}\nClosed journal: {MarketFreshness}\nHistory/indicators: {HistoryReadiness}\nSignal journal: {SignalReadiness} · checkpoint {DisplayText.Utc(CurrentFrame?.Snapshot.Checkpoint?.EventTime.Value)}\nChart renderer: {ChartRendererDiagnostics}";
     public string ClosedPriceText => "Journal close " + DisplayText.Number(CurrentFrame?.LastCandle?.Close);
-    public string ChartTitle => $"{SelectedSymbol} · {SelectedTimeframe} / HTF {(SelectedTimeframe == "30m" ? "1h" : "4h")}";
+    public string ChartTitle => SelectedTimeframe switch
+    {
+        "30m" => $"{SelectedSymbol} · 30m / HTF 1h",
+        "1h" => $"{SelectedSymbol} · 1h / HTF 4h",
+        "4h" => $"{SelectedSymbol} · 4h / HTF 1d",
+        "1d" => $"{SelectedSymbol} · 1d",
+        _ => $"{SelectedSymbol} · {SelectedTimeframe}"
+    };
     public string SnapshotText => CurrentFrame is { } frame
         ? $"Аналитика journal {DisplayText.Utc(frame.CapturedAt)} UTC · checkpoint {DisplayText.Utc(frame.Snapshot.Checkpoint?.EventTime.Value)} · график {ChartFrame?.Candles.Count ?? 0} свечей · UI {DisplayText.Utc(_lastRefreshAt)} UTC"
         : $"Сохранённый snapshot недоступен. Без фиктивных свечей · UI проверка {DisplayText.Utc(_lastRefreshAt)} UTC";

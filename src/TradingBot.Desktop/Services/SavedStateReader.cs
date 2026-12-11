@@ -69,9 +69,27 @@ public sealed class SavedStateReader(string repositoryRoot) : ISavedStateReader,
         IEnumerable<JsonElement> profiles = new[] { document.RootElement.GetProperty("profile") };
         if (document.RootElement.TryGetProperty("additionalProfiles", out JsonElement additional))
             profiles = profiles.Concat(additional.EnumerateArray().Select(static item => item.GetProperty("profile")));
-        return profiles.Select(static element =>
-            CoreJsonSerializer.Deserialize<PublicSignalProfileConfiguration>(element.GetRawText()))
-            .Single(p => p.Setup?.Timeframe == selection.Timeframe);
+        PublicSignalProfileConfiguration[] loaded = profiles.Select(static element =>
+            CoreJsonSerializer.Deserialize<PublicSignalProfileConfiguration>(element.GetRawText())).ToArray();
+        PublicSignalProfileConfiguration? exact = loaded.SingleOrDefault(p => p.Setup?.Timeframe == selection.Timeframe);
+        if (exact is not null) return exact;
+        PublicSignalProfileConfiguration template = loaded.FirstOrDefault(static p => p.IsReady)
+            ?? throw new InvalidDataException("Approved display-history profile is unavailable.");
+        if (selection.Timeframe == "4h")
+            return loaded.FirstOrDefault(static p => p.IsReady && p.Context?.Timeframe == "4h") ?? template;
+        if (selection.Timeframe == "1d") return template;
+        string contextTimeframe = PublicSignalTimeframes.ContextForSetup(selection.Timeframe)
+            ?? throw new InvalidDataException("Unsupported display timeframe.");
+        PublicSignalTimeframeConfiguration setup = new(selection.Timeframe, template.Setup!.Source, template.Setup.SourceVersion,
+            template.Setup.HistoryStartUtc, template.Setup.HistoryVersion, template.Setup.SeedHistoryBars,
+            template.Setup.SeedVersion, template.Setup.WarmupBars, template.Setup.WarmupVersion,
+            template.Setup.FreshnessVersion, template.Setup.MaximumMarketDataAge, template.Setup.MaximumAvailabilityAge);
+        PublicSignalTimeframeConfiguration context = new(contextTimeframe, template.Context!.Source, template.Context.SourceVersion,
+            template.Context.HistoryStartUtc, template.Context.HistoryVersion, template.Context.SeedHistoryBars,
+            template.Context.SeedVersion, template.Context.WarmupBars, template.Context.WarmupVersion,
+            template.Context.FreshnessVersion, template.Context.MaximumMarketDataAge, template.Context.MaximumAvailabilityAge);
+        return new(PublicSignalProfileConfiguration.MultiTimeframeFormatVersion,
+            template.ProfileVersion + ":display-" + selection.Timeframe, setup, context, template.Indicators, template.Universe);
     }
 
     public static SignalResearchStrategyPolicy? LoadResearchPolicy(string repositoryRoot, DesktopScope scope)

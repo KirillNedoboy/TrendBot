@@ -16,7 +16,7 @@ public sealed class LiveMarketFeed : ILiveMarketFeed
 {
     public static TimeSpan StaleAfter { get; } = TimeSpan.FromSeconds(5);
     private static readonly string[] Symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
-    private static readonly string[] Timeframes = ["30m", "1h"];
+    private static readonly string[] Timeframes = ["30m", "1h", "4h", "1d"];
     private readonly object _gate = new();
     private readonly Func<BinanceMarketWebSocketClient> _createClient;
     private readonly TimeProvider _clock;

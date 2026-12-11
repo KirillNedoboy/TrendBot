@@ -9,7 +9,14 @@ public enum DesktopScope { Experiment, Local }
 public sealed record DesktopSelection(string Symbol, string Timeframe, DesktopScope Scope)
 {
     public string StreamId => $"binance-usdm-native-kline:{Symbol}:{Timeframe}";
-    public TimeSpan Interval => Timeframe == "30m" ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(1);
+    public TimeSpan Interval => Timeframe switch
+    {
+        "30m" => TimeSpan.FromMinutes(30),
+        "1h" => TimeSpan.FromHours(1),
+        "4h" => TimeSpan.FromHours(4),
+        "1d" => TimeSpan.FromDays(1),
+        _ => TimeSpan.FromHours(1)
+    };
 }
 
 public static class DesktopPaths

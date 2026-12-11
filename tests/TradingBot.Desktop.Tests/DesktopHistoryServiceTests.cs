@@ -1,5 +1,10 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using TradingBot.Core;
 using TradingBot.Desktop.Models;
+using TradingBot.Desktop.Services;
+using TradingBot.Exchange.Binance;
 using TradingBot.Infrastructure;
 using Xunit;
 
@@ -144,5 +149,114 @@ public sealed class DesktopHistoryServiceTests
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.LoadOlderAsync(DesktopFixtures.Frame(), stop.Token));
         Assert.Equal(1, fixture.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task ThirtyMinuteChartStillLoadsFullHistoryWhenOnlyOneHourProfileIsConfigured()
+    {
+        using HistoryFixture fixture = new();
+        File.WriteAllText(Path.Combine(fixture.Root, "signal-only.experimental-local.example.json"), JsonSerializer.Serialize(new
+        {
+            profile = JsonSerializer.Deserialize<JsonElement>(CoreJsonSerializer.Serialize(DesktopFixtures.Profile("1h"))),
+            additionalProfiles = Array.Empty<object>()
+        }));
+        await using var service = fixture.Service();
+        DesktopFrame original = DesktopFixtures.Frame(DesktopFixtures.Selection(timeframe: "30m"));
+        DesktopFrame visual = await service.ReadAsync(original, TestContext.Current.CancellationToken);
+        Assert.Equal(1440, visual.Candles.Count);
+        Assert.Equal(0, visual.History!.MissingBars);
+        Assert.Equal(600, visual.History.WarmupBars);
+        Assert.NotNull(visual.Overlays[^1].Features!.KemadMtr);
+        Assert.NotEmpty(visual.Overlays[^1].Donchian);
+    }
+
+    [Theory]
+    [InlineData("4h", 180, true)]
+    [InlineData("1d", 30, false)]
+    public async Task HigherTimeframeMarketChartsLoadCleanlyForAllInstruments(string timeframe, int expectedBars, bool expectsDonchian)
+    {
+        using HistoryFixture fixture = new();
+        await using var service = fixture.Service();
+        DesktopFrame visual = await service.ReadAsync(
+            DesktopFixtures.Frame(DesktopFixtures.Selection("ETHUSDT", timeframe)), TestContext.Current.CancellationToken);
+        Assert.Equal(expectedBars, visual.Candles.Count);
+        Assert.Equal(0, visual.History!.MissingBars);
+        if (expectsDonchian) Assert.NotEmpty(visual.Overlays[^1].Donchian);
+        else Assert.Empty(visual.Overlays[^1].Donchian);
+    }
+
+    [Fact]
+    public async Task LocalOkxWorkspaceLoadsCompleteThirtyMinuteHistoryEvenWhenBinanceReturns451()
+    {
+        using HistoryFixture fixture = new();
+        fixture.Handler.Failure = HttpStatusCode.UnavailableForLegalReasons;
+        string localWorkspace = DesktopPaths.Workspace(fixture.Root, DesktopScope.Local);
+        string localState = DesktopPaths.StateDirectory(fixture.Root, DesktopScope.Local);
+        Directory.CreateDirectory(localState);
+        File.WriteAllText(Path.Combine(localWorkspace, "signal-only.experimental-local.example.json"), JsonSerializer.Serialize(new
+        {
+            profile = JsonSerializer.Deserialize<JsonElement>(CoreJsonSerializer.Serialize(DesktopFixtures.Profile("1h"))),
+            additionalProfiles = Array.Empty<object>()
+        }));
+        File.WriteAllText(Path.Combine(localState, "launch.json"), """{"marketData":"okx"}""");
+
+        using OkxFixtureHandler okxHandler = new();
+        using HttpClient okxHttp = new(okxHandler);
+        OkxDesktopKlineClient okx = new(okxHttp, fixture.Clock, new Uri("https://okx.fixture.test"));
+        await using DesktopHistoryService service = new(fixture.Root, fixture.Cache,
+            new BinancePublicRestClient(fixture.Http, new BinanceRestOptions(new Uri("https://fixture.test")), fixture.Clock),
+            fixture.Clock, new(InitialDays: 2, WarmupBars: 120, RequestSpacing: TimeSpan.Zero), okx);
+
+        DesktopFrame local = await service.ReadAsync(
+            DesktopFixtures.Frame(new("BTCUSDT", "30m", DesktopScope.Local)), TestContext.Current.CancellationToken);
+        Assert.Equal(96, local.Candles.Count);
+        Assert.Equal(0, local.History!.MissingBars);
+        Assert.Equal(120, local.History.WarmupBars);
+        Assert.True(okxHandler.Requests > 0);
+        Assert.Equal(0, fixture.Handler.Requests);
+        Assert.Empty(fixture.Cache.Read(DesktopHistoryService.Venue, "BTCUSDT", "30m", 0, long.MaxValue,
+            fixture.Clock.GetUtcNow(), TestContext.Current.CancellationToken));
+
+        DesktopFrame experiment = await service.ReadAsync(
+            DesktopFixtures.Frame(new("BTCUSDT", "30m", DesktopScope.Experiment)), TestContext.Current.CancellationToken);
+        Assert.Empty(experiment.Candles);
+        Assert.True(experiment.History!.MissingBars > 0);
+        Assert.Equal(1, fixture.Handler.Requests);
+    }
+
+    private sealed class OkxFixtureHandler : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests++;
+            Dictionary<string, string> query = request.RequestUri!.Query.TrimStart('?').Split('&')
+                .Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
+            long interval = query["bar"] == "30m" ? 1_800_000L : 3_600_000L;
+            int limit = int.Parse(query["limit"], CultureInfo.InvariantCulture);
+            long after = long.Parse(query["after"], CultureInfo.InvariantCulture);
+            long latest = (after - 1L) / interval * interval;
+            List<string[]> rows = [];
+            for (int i = 0; i < limit; i++)
+            {
+                long open = latest - i * interval;
+                if (open < 0) break;
+                decimal price = 100m + open / interval % 37 / 10m;
+                rows.Add([
+                    open.ToString(CultureInfo.InvariantCulture),
+                    price.ToString(CultureInfo.InvariantCulture),
+                    (price + 2m).ToString(CultureInfo.InvariantCulture),
+                    (price - 2m).ToString(CultureInfo.InvariantCulture),
+                    (price + .5m).ToString(CultureInfo.InvariantCulture),
+                    "102.5",
+                    "10.25",
+                    (price * 10.25m).ToString(CultureInfo.InvariantCulture),
+                    "1"
+                ]);
+            }
+            string json = JsonSerializer.Serialize(new { code = "0", msg = "", data = rows });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+        }
     }
 }

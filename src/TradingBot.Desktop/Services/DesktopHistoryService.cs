@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Text.Json;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
 using TradingBot.Exchange.Binance;
@@ -21,22 +22,26 @@ public sealed record DesktopHistoryLimits(int InitialDays = 30, int WarmupBars =
 public sealed class DesktopHistoryService : IDesktopHistoryService
 {
     public const string Venue = "BINANCE:USD-M-PERPETUAL";
+    public const string OkxVenue = "OKX:USDT-SWAP";
     private readonly string _repositoryRoot;
     private readonly SqliteDesktopHistoryCache _cache;
     private readonly IBinancePublicRestClient _rest;
+    private readonly OkxDesktopKlineClient? _okx;
     private readonly TimeProvider _clock;
     private readonly DesktopHistoryLimits _limits;
     private readonly HttpClient? _ownedHttp;
     private readonly SemaphoreSlim _serial = new(1, 1);
     private DesktopSelection? _selection;
     private long _start, _end;
-    private bool _following = true, _canLoadOlder = true, _blocked;
+    private bool _following = true, _canLoadOlder = true, _binanceBlocked;
     private DateTimeOffset _nextRequest;
     private DesktopFrame? _lastFrame;
     private DesktopSelection? _seededSelection;
     private string? _seededCommit;
     private long _lastRevision = -1;
     private long _accessStart;
+    private string _activeVenue = Venue;
+    private bool _useOkx;
     private PublicSignalProfileConfiguration? _profile;
     private SignalResearchStrategyPolicy? _research;
 
@@ -46,18 +51,20 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
         _clock = clock;
         _limits = new();
         _cache = new(Path.Combine(repositoryRoot, "artifacts", "trendbot-desktop-cache", "market-history.sqlite"));
-        _ownedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        _ownedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         _rest = new BinancePublicRestClient(_ownedHttp, new BinanceRestOptions { RequestTimeout = TimeSpan.FromSeconds(10) }, clock);
+        _okx = new OkxDesktopKlineClient(_ownedHttp, clock);
     }
 
     public DesktopHistoryService(string repositoryRoot, SqliteDesktopHistoryCache cache,
-        IBinancePublicRestClient rest, TimeProvider clock, DesktopHistoryLimits limits)
+        IBinancePublicRestClient rest, TimeProvider clock, DesktopHistoryLimits limits,
+        OkxDesktopKlineClient? okx = null)
     {
         if (limits.InitialDays <= 0 || limits.WarmupBars < 120 || limits.MaximumVisibleBars < 500
             || limits.MaximumVisibleBars + limits.WarmupBars > 20_000 || limits.PageBars is < 1 or > 499
             || limits.MaximumRequests is < 1 or > 32 || limits.RequestSpacing < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(limits));
-        _repositoryRoot = repositoryRoot; _cache = cache; _rest = rest; _clock = clock; _limits = limits;
+        _repositoryRoot = repositoryRoot; _cache = cache; _rest = rest; _okx = okx; _clock = clock; _limits = limits;
     }
 
     public Task<DesktopFrame> ReadAsync(DesktopFrame analyticalFrame, CancellationToken cancellationToken) => LoadAsync(analyticalFrame, 0, cancellationToken);
@@ -74,11 +81,17 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
             long latest = _clock.GetUtcNow().ToUnixTimeMilliseconds() / interval * interval - interval;
             if (_selection != selection || move > 0)
             {
-                _selection = selection;
-                _profile = SavedStateReader.LoadProfile(_repositoryRoot, selection);
-                _research = SavedStateReader.LoadResearchPolicy(_repositoryRoot, selection.Scope);
-                _accessStart = _profile.Setup?.HistoryStartUtc?.ToUnixTimeMilliseconds()
+                PublicSignalProfileConfiguration profile = SavedStateReader.LoadProfile(_repositoryRoot, selection);
+                SignalResearchStrategyPolicy? research = SavedStateReader.LoadResearchPolicy(_repositoryRoot, selection.Scope);
+                long accessStart = profile.Setup?.HistoryStartUtc?.ToUnixTimeMilliseconds()
                     ?? throw new InvalidDataException("Approved display-history seed is unavailable.");
+                bool useOkx = _okx is not null && IsOkxConfigured(_repositoryRoot, selection.Scope);
+                _profile = profile;
+                _research = research;
+                _accessStart = accessStart;
+                _useOkx = useOkx;
+                _activeVenue = useOkx ? OkxVenue : Venue;
+                _selection = selection;
                 _start = Math.Max(_accessStart, latest + interval - (long)TimeSpan.FromDays(_limits.InitialDays).TotalMilliseconds);
                 _end = latest; _following = true; _canLoadOlder = true; _lastFrame = null;
             }
@@ -97,13 +110,14 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
             DateTimeOffset now = _clock.GetUtcNow();
             if (_seededSelection != selection || _seededCommit != analytical.CommitHash)
             {
-                await Task.Run(() => SeedAccepted(analytical, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+                await Task.Run(() => SeedAccepted(analytical, _activeVenue, now, cancellationToken), cancellationToken).ConfigureAwait(false);
                 _seededSelection = selection; _seededCommit = analytical.CommitHash;
             }
-            List<DesktopHistoryBar> bars = (await ReadCacheAsync(selection, from, _end, now, cancellationToken).ConfigureAwait(false)).ToList();
+            List<DesktopHistoryBar> bars = (await ReadCacheAsync(_activeVenue, selection, from, _end, now, cancellationToken).ConfigureAwait(false)).ToList();
             int requests = 0;
-            string? issue = _blocked ? "HTTP 451: история заблокирована; обход и автоматический повтор отключены." : null;
-            while (!_blocked && requests < _limits.MaximumRequests
+            bool blocked = !_useOkx && _binanceBlocked;
+            string? issue = blocked ? "HTTP 451: история заблокирована; обход и автоматический повтор отключены." : null;
+            while (!blocked && requests < _limits.MaximumRequests
                 && FindGap(bars, from, _end, interval, out long gapStart, out long gapEnd))
             {
                 if (_clock.GetUtcNow() < _nextRequest)
@@ -116,15 +130,19 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
                 try
                 {
                     requests++;
-                    IReadOnlyList<BinanceKline> page = await _rest.GetKlinesAsync(selection.Symbol, selection.Timeframe,
-                        _limits.PageBars, DateTimeOffset.FromUnixTimeMilliseconds(gapStart),
-                        DateTimeOffset.FromUnixTimeMilliseconds(gapEnd + interval - 1), cancellationToken).ConfigureAwait(false);
+                    IReadOnlyList<BinanceKline> page = _useOkx
+                        ? await _okx!.GetKlinesAsync(selection.Symbol, selection.Timeframe,
+                            _limits.PageBars, DateTimeOffset.FromUnixTimeMilliseconds(gapStart),
+                            DateTimeOffset.FromUnixTimeMilliseconds(gapEnd + interval - 1), cancellationToken).ConfigureAwait(false)
+                        : await _rest.GetKlinesAsync(selection.Symbol, selection.Timeframe,
+                            _limits.PageBars, DateTimeOffset.FromUnixTimeMilliseconds(gapStart),
+                            DateTimeOffset.FromUnixTimeMilliseconds(gapEnd + interval - 1), cancellationToken).ConfigureAwait(false);
                     _nextRequest = _clock.GetUtcNow() + (_limits.RequestSpacing ?? TimeSpan.FromSeconds(1));
                     if (page.Count > _limits.PageBars || page.Any(b => b.Timeframe != selection.Timeframe
                         || b.OpenTimeMilliseconds < gapStart || b.OpenTimeMilliseconds > gapEnd))
                         throw new InvalidDataException("Public history page escaped its requested native range.");
                     DesktopHistoryBar[] closed = page.Where(b => b.IsClosed && b.CloseTimeMilliseconds + 1 <= latest + interval)
-                        .Select(b => new DesktopHistoryBar(Venue, selection.Symbol, selection.Timeframe,
+                        .Select(b => new DesktopHistoryBar(_activeVenue, selection.Symbol, selection.Timeframe,
                             BinanceKlineIdentity.Create(selection.Symbol, selection.Timeframe, b.OpenTimeMilliseconds).EventId,
                             b.OpenTimeMilliseconds, checked(b.CloseTimeMilliseconds + 1), b.Open, b.High, b.Low, b.Close,
                             b.Volume, b.QuoteAssetVolume, _clock.GetUtcNow())).ToArray();
@@ -136,14 +154,15 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
                         break;
                     }
                     await Task.Run(() => _cache.Put(closed, _clock.GetUtcNow(), cancellationToken), cancellationToken).ConfigureAwait(false);
-                    bars = (await ReadCacheAsync(selection, from, _end, now, cancellationToken).ConfigureAwait(false)).ToList();
+                    bars = (await ReadCacheAsync(_activeVenue, selection, from, _end, now, cancellationToken).ConfigureAwait(false)).ToList();
                 }
                 catch (BinanceApiException e)
                 {
-                    _blocked = (int)e.StatusCode == 451;
+                    _binanceBlocked = (int)e.StatusCode == 451;
+                    blocked = !_useOkx && _binanceBlocked;
                     TimeSpan backoff = e.RetryAfter ?? TimeSpan.FromMinutes(1);
                     _nextRequest = _clock.GetUtcNow() + (backoff > TimeSpan.FromSeconds(1) ? backoff : TimeSpan.FromSeconds(1));
-                    issue = _blocked ? "HTTP 451: история заблокирована; обход и автоматический повтор отключены."
+                    issue = blocked ? "HTTP 451: история заблокирована; обход и автоматический повтор отключены."
                         : $"REST HTTP {(int)e.StatusCode}; сохранённый кеш показан без подмены данных.";
                     break;
                 }
@@ -174,16 +193,33 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
         finally { _serial.Release(); }
     }
 
-    private void SeedAccepted(DesktopFrame frame, DateTimeOffset now, CancellationToken token)
+    private void SeedAccepted(DesktopFrame frame, string venue, DateTimeOffset now, CancellationToken token)
     {
         DesktopHistoryBar[] seed = frame.Candles.Where(c => c.QuoteVolume is not null && c.OpenAt.ToUnixTimeMilliseconds() >= _accessStart).Select(c => new DesktopHistoryBar(
-            Venue, frame.Selection.Symbol, frame.Selection.Timeframe, c.EventId, c.OpenAt.ToUnixTimeMilliseconds(),
+            venue, frame.Selection.Symbol, frame.Selection.Timeframe, c.EventId, c.OpenAt.ToUnixTimeMilliseconds(),
             c.ClosedAt.ToUnixTimeMilliseconds(), c.Open, c.High, c.Low, c.Close, c.Volume, c.QuoteVolume!.Value, c.AvailableAt)).ToArray();
         _cache.Put(seed, now, token);
     }
 
-    private Task<IReadOnlyList<DesktopHistoryBar>> ReadCacheAsync(DesktopSelection selection, long from, long through,
-        DateTimeOffset now, CancellationToken token) => Task.Run(() => _cache.Read(Venue, selection.Symbol, selection.Timeframe, from, through, now, token), token);
+    private static bool IsOkxConfigured(string repositoryRoot, DesktopScope scope)
+    {
+        if (scope != DesktopScope.Local) return false;
+        string launchPath = Path.Combine(DesktopPaths.StateDirectory(repositoryRoot, scope), "launch.json");
+        if (!File.Exists(launchPath)) return false;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(launchPath));
+            return document.RootElement.TryGetProperty("marketData", out JsonElement value)
+                && string.Equals(value.GetString(), "okx", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private Task<IReadOnlyList<DesktopHistoryBar>> ReadCacheAsync(string venue, DesktopSelection selection, long from, long through,
+        DateTimeOffset now, CancellationToken token) => Task.Run(() => _cache.Read(venue, selection.Symbol, selection.Timeframe, from, through, now, token), token);
 
     private DesktopFrame Project(DesktopFrame original, List<DesktopHistoryBar> history, int requests, int missing, long revision, string? issue)
     {
@@ -201,8 +237,20 @@ public sealed class DesktopHistoryService : IDesktopHistoryService
         DesktopCandle[] visible = bars.Where(b => b.Bar.OpenTime.Value.ToUnixTimeMilliseconds() >= _start).Select(b => new DesktopCandle(
             b.Bar.EventId, b.Bar.OpenTime.Value, b.CloseTime.Value, b.Bar.Open.Value, b.Bar.High.Value, b.Bar.Low.Value,
             b.Close.Value, b.Bar.Volume.Value, b.AvailabilityTime.Value, b.StableSequence, b.QuoteVolume)).ToArray();
-        ClosedIndicatorHistory calculated = bars.Length == 0 ? new(new([]), new([]), new([]))
-            : NativeClosedIndicatorHistory.CalculateVisual(new(bars, null), _profile!, new(bars[^1].CloseTime, bars[^1].StableSequence), _research);
+        ClosedIndicatorHistory calculated;
+        if (bars.Length == 0 || selection.Timeframe == "1d")
+            calculated = new(new([]), new([]), new([]));
+        else if (selection.Timeframe == "4h")
+        {
+            PriceContextFeatureInput context = new(selection.StreamId, new(selection.Symbol), _profile!.Setup!.Timeframe!,
+                new(_profile.Setup.HistoryStartUtc!.Value), [], "4h", bars[0].Bar.OpenTime, bars, []);
+            PriceContextStructureTimeline timeline = PriceContextFeatureCalculator.CalculateStructureTimeline(context,
+                new(bars[^1].CloseTime, bars[^1].StableSequence), _profile.CreatePriceContextConfiguration(), higherTimeframe: true);
+            MarketStructureEvidence htfStructure = MarketStructureEvaluator.Evaluate(timeline);
+            calculated = new(new([]), new([]), htfStructure.DonchianTrace, htfStructure);
+        }
+        else
+            calculated = NativeClosedIndicatorHistory.CalculateVisual(new(bars, null), _profile!, new(bars[^1].CloseTime, bars[^1].StableSequence), _research);
         CausalEventCursor originalCut = original.View.CurrentMarketState?.Cursor ?? new(new(DateTimeOffset.MinValue), 0);
         SavedOverlayPoint[] overlays = SavedStateReader.ReadOverlays(original.Snapshot, visible, originalCut, calculated);
         return original with
