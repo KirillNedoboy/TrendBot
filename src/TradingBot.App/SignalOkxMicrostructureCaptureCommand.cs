@@ -317,7 +317,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                 {
                     await Task.WhenAny(streamTask, sampleTask, timerTask).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) when (runCts.IsCancellationRequested)
+                catch (Exception) when (runCts.IsCancellationRequested)
                 {
                 }
                 finally
@@ -327,7 +327,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                     {
                         await Task.WhenAll(streamTask, sampleTask, timerTask).ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException)
+                    catch (Exception) when (runCts.IsCancellationRequested)
                     {
                     }
                 }

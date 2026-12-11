@@ -611,9 +611,12 @@ public sealed class OkxPublicWebSocketClient
                     }
                     text = await ReceiveTextAsync(ws, ReceiveTimeout, cancellationToken).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-                    && exception is WebSocketException or IOException or OperationCanceledException)
+                catch (Exception exception) when (exception is WebSocketException or IOException or OperationCanceledException)
                 {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
                     break;
                 }
 
