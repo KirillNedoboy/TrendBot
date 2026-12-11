@@ -174,6 +174,12 @@ public sealed partial class SignalOnlyInstrumentConsumer
         if (status is not null) attempt.Status = status;
     }
 
+    private void SetEntryDiagnosticContext(SetupCandidate candidate, SignalMultiLaneInput? diagnosticContext)
+    {
+        if (_entryAttempts is null || !_entryAttempts.TryGetValue((candidate.Family, candidate.Direction), out EntryAttempt? attempt)) return;
+        attempt.DiagnosticContext = diagnosticContext;
+    }
+
     private void SetEntryIdentity(SetupCandidate candidate, string signalId, SignalMultiLaneInput? diagnosticContext)
     {
         _processingSignalId = signalId;

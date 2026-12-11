@@ -406,7 +406,7 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
     };
 }
 
-/// <summary>Public OKX v5 WebSocket streamer for live candles, mark price, trades, and top-5 depth.</summary>
+/// <summary>Public OKX v5 WebSocket streamer for live candles, mark price, trades, and full depth.</summary>
 public sealed class OkxPublicWebSocketClient
 {
     public static readonly Uri BusinessUri = new("wss://ws.okx.com:8443/ws/v5/business");
@@ -550,7 +550,7 @@ public sealed class OkxPublicWebSocketClient
             {
                 new { channel = "mark-price", instId },
                 new { channel = "trades", instId },
-                new { channel = "books5", instId }
+                new { channel = "books", instId }
             }
         });
 
@@ -587,6 +587,7 @@ public sealed class OkxPublicWebSocketClient
             DateTimeOffset nextPing = _timeProvider.GetUtcNow().Add(KeepaliveInterval);
             List<BinanceStreamEnvelope> marketEvents = [];
             List<BinanceOrderBookState> bookStates = [];
+            OkxLocalOrderBook localBook = new();
 
             while (!cancellationToken.IsCancellationRequested && ws.State == WebSocketState.Open)
             {
@@ -620,7 +621,7 @@ public sealed class OkxPublicWebSocketClient
                 try
                 {
                     UtcTimestamp received = new(_timeProvider.GetUtcNow());
-                    ParsePublicMessage(text, upperSymbol, sessionId, generation, ref received, marketEvents, bookStates, ref sequence);
+                    ParsePublicMessage(text, upperSymbol, sessionId, generation, ref received, marketEvents, bookStates, ref sequence, localBook);
                 }
                 catch (Exception exception) when (exception is JsonException or InvalidDataException or FormatException or ArgumentException)
                 {
@@ -634,6 +635,10 @@ public sealed class OkxPublicWebSocketClient
                 foreach (BinanceOrderBookState book in bookStates)
                 {
                     onBook(book);
+                }
+                if (localBook.NeedsResync)
+                {
+                    break;
                 }
             }
 
@@ -686,7 +691,7 @@ public sealed class OkxPublicWebSocketClient
 
     public static void ParsePublicMessage(string json, string symbol, string sessionId, long generation,
         ref UtcTimestamp receivedAt, List<BinanceStreamEnvelope> marketEvents, List<BinanceOrderBookState> bookStates,
-        ref long sequence)
+        ref long sequence, OkxLocalOrderBook? localBook = null)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
@@ -697,6 +702,7 @@ public sealed class OkxPublicWebSocketClient
             return;
         }
         string? channel = arg.TryGetProperty("channel", out JsonElement ch) ? ch.GetString() : null;
+        string? action = root.TryGetProperty("action", out JsonElement actionEl) ? actionEl.GetString() : null;
         if (StringComparer.Ordinal.Equals(channel, "mark-price"))
         {
             string streamName = BinanceSubscription.MarkPrice(symbol).StreamName;
@@ -723,6 +729,18 @@ public sealed class OkxPublicWebSocketClient
                 BinanceAggregateTradeEvent evt = new(symbol, ts, tradeId, px, sz, tradeId, tradeId, ts, isBuyerMaker, streamName);
                 UtcTimestamp exchangeTime = new(DateTimeOffset.FromUnixTimeMilliseconds(ts));
                 marketEvents.Add(new BinanceStreamEnvelope(sessionId, sequence++, evt, receivedAt, receivedAt, exchangeTime, json));
+            }
+        }
+        else if (StringComparer.Ordinal.Equals(channel, "books"))
+        {
+            OkxLocalOrderBook book = localBook ?? new OkxLocalOrderBook();
+            foreach (JsonElement item in data.EnumerateArray())
+            {
+                BinanceOrderBookState? state = book.Apply(symbol, generation, action, item, receivedAt, ref sequence);
+                if (state is not null)
+                {
+                    bookStates.Add(state);
+                }
             }
         }
         else if (StringComparer.Ordinal.Equals(channel, "books5"))
@@ -781,5 +799,147 @@ public sealed class OkxPublicWebSocketClient
                 return Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length);
             }
         }
+    }
+}
+
+/// <summary>Maintains an in-memory OKX v5 <c>books</c> order book from snapshot + incremental updates.</summary>
+public sealed class OkxLocalOrderBook
+{
+    public const int MaxPublishedLevels = 20;
+
+    private readonly SortedDictionary<decimal, decimal> _bids =
+        new(Comparer<decimal>.Create(static (left, right) => right.CompareTo(left)));
+    private readonly SortedDictionary<decimal, decimal> _asks = [];
+    private bool _initialized;
+    private long _lastSeqId;
+    private long _snapshotSeqId;
+    private long _snapshotEventTimeMs;
+    private UtcTimestamp? _snapshotReceiveTime;
+
+    public bool NeedsResync { get; private set; }
+
+    public BinanceOrderBookState? Apply(string symbol, long generation, string? action, JsonElement item,
+        UtcTimestamp receivedAt, ref long sequence)
+    {
+        long ts = OkxPublicRestClient.ParseLong(item.GetProperty("ts"));
+        long seqId = item.TryGetProperty("seqId", out JsonElement seqEl) && seqEl.ValueKind != JsonValueKind.Null
+            ? OkxPublicRestClient.ParseLong(seqEl)
+            : ts;
+        bool hasPrevSeqId = item.TryGetProperty("prevSeqId", out JsonElement prevSeqEl)
+            && prevSeqEl.ValueKind != JsonValueKind.Null;
+        long prevSeqId = hasPrevSeqId ? OkxPublicRestClient.ParseLong(prevSeqEl) : -1L;
+        BinanceDepthLevel[] bids = OkxPublicRestClient.ParseBookLevels(item.GetProperty("bids"));
+        BinanceDepthLevel[] asks = OkxPublicRestClient.ParseBookLevels(item.GetProperty("asks"));
+        UtcTimestamp exchangeTime = new(DateTimeOffset.FromUnixTimeMilliseconds(ts));
+
+        if (StringComparer.Ordinal.Equals(action, "snapshot"))
+        {
+            _bids.Clear();
+            _asks.Clear();
+            NeedsResync = false;
+            ApplyLevels(_bids, bids);
+            ApplyLevels(_asks, asks);
+            _initialized = true;
+            _lastSeqId = seqId;
+            _snapshotSeqId = seqId;
+            _snapshotEventTimeMs = ts;
+            _snapshotReceiveTime = receivedAt;
+            return BuildState(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+        }
+
+        if (!StringComparer.Ordinal.Equals(action, "update") || !_initialized)
+        {
+            return null;
+        }
+
+        if (hasPrevSeqId)
+        {
+            if (prevSeqId == seqId && seqId == _lastSeqId && bids.Length == 0 && asks.Length == 0)
+            {
+                return null;
+            }
+            if (prevSeqId != _lastSeqId || seqId < _lastSeqId)
+            {
+                return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+            }
+        }
+        else if (seqId <= _lastSeqId)
+        {
+            return null;
+        }
+
+        ApplyLevels(_bids, bids);
+        ApplyLevels(_asks, asks);
+        _lastSeqId = seqId;
+        return BuildState(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+    }
+
+    private BinanceOrderBookState BuildState(string symbol, long generation, long ts, UtcTimestamp exchangeTime,
+        UtcTimestamp receivedAt, ref long sequence)
+    {
+        if (_bids.Count == 0 || _asks.Count == 0)
+        {
+            return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+        }
+        BinanceDepthLevel[] topBids = TakeTop(_bids, MaxPublishedLevels);
+        BinanceDepthLevel[] topAsks = TakeTop(_asks, MaxPublishedLevels);
+        if (topBids.Length == 0 || topAsks.Length == 0 || topBids[0].Price >= topAsks[0].Price)
+        {
+            return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+        }
+        return new BinanceOrderBookState(
+            symbol, BinanceOrderBookStateKind.Ready, _lastSeqId, _snapshotSeqId,
+            topBids, topAsks, generation, sequence++,
+            lastEventTimeMilliseconds: ts, lastTransactionTimeMilliseconds: ts,
+            lastReceiveTime: receivedAt, lastAvailabilityTime: receivedAt, lastExchangeTime: exchangeTime,
+            snapshotReceiveTime: _snapshotReceiveTime, snapshotAvailabilityTime: _snapshotReceiveTime,
+            snapshotEventTimeMilliseconds: _snapshotEventTimeMs, snapshotTransactionTimeMilliseconds: _snapshotEventTimeMs);
+    }
+
+    private BinanceOrderBookState ResetToRecovering(string symbol, long generation, long ts, UtcTimestamp exchangeTime,
+        UtcTimestamp receivedAt, ref long sequence)
+    {
+        _bids.Clear();
+        _asks.Clear();
+        _initialized = false;
+        NeedsResync = true;
+        return new BinanceOrderBookState(
+            symbol, BinanceOrderBookStateKind.Recovering, _lastSeqId, _snapshotSeqId,
+            [], [], generation, sequence++,
+            lastEventTimeMilliseconds: ts, lastTransactionTimeMilliseconds: ts,
+            lastReceiveTime: receivedAt, lastAvailabilityTime: receivedAt, lastExchangeTime: exchangeTime,
+            snapshotReceiveTime: _snapshotReceiveTime, snapshotAvailabilityTime: _snapshotReceiveTime,
+            snapshotEventTimeMilliseconds: _snapshotEventTimeMs, snapshotTransactionTimeMilliseconds: _snapshotEventTimeMs);
+    }
+
+    private static void ApplyLevels(SortedDictionary<decimal, decimal> side, BinanceDepthLevel[] updates)
+    {
+        foreach (BinanceDepthLevel level in updates)
+        {
+            if (level.Quantity == 0m)
+            {
+                side.Remove(level.Price);
+            }
+            else
+            {
+                side[level.Price] = level.Quantity;
+            }
+        }
+    }
+
+    private static BinanceDepthLevel[] TakeTop(SortedDictionary<decimal, decimal> side, int maxLevels)
+    {
+        int count = Math.Min(side.Count, maxLevels);
+        BinanceDepthLevel[] result = new BinanceDepthLevel[count];
+        int index = 0;
+        foreach (KeyValuePair<decimal, decimal> pair in side)
+        {
+            if (index >= count)
+            {
+                break;
+            }
+            result[index++] = new BinanceDepthLevel(pair.Key, pair.Value);
+        }
+        return result;
     }
 }

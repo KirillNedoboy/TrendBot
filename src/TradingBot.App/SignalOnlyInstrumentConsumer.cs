@@ -847,6 +847,7 @@ public sealed partial class SignalOnlyInstrumentConsumer : IDisposable
             availabilityTime = multiLaneInput.DecisionAt;
             if (!assessment.IsAllowed && candidate.Family != SetupType.DonchianFlowBreakout)
             {
+                SetEntryDiagnosticContext(candidate, multiLaneInput);
                 SetEntryStage(candidate, "qualification", "Failed", assessment.Reasons, "Rejected");
                 CommitDiagnostic(scenarioEventId, inputHash, candidate.SignalBar.EventTime,
                     availabilityTime, intakeSequence, "multi-lane-blocked",

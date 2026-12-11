@@ -145,6 +145,22 @@ public sealed partial class NativePublicKlineFeedTests
         Assert.Equal(signal.Signal.RecordHash, Assert.Single(fixture.Journal.Read(fixture.StreamId).Signals).Signal.RecordHash);
     }
 
+    [Fact]
+    public async Task MultiLaneBlockedVolatilityCompressionRetainsDiagnosticContextOnRejectedAttempt()
+    {
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("1h", 60, false,
+            composite: true, laneMode: "unknown", compressionSeed: true);
+        await fixture.AcceptAsync(145, 100m, 106m, 99.9m, 105m, 10m);
+        SignalJournalSnapshot snapshot = fixture.Journal.Read(fixture.StreamId);
+        Assert.Empty(snapshot.Signals);
+        Assert.Contains(snapshot.Diagnostics, item => item.Code == "multi-lane-blocked");
+        SignalEntryEvaluation attempt = snapshot.Diagnostics.Last(item => item.Code == "entry-evaluation").EntryEvaluations!
+            .Single(item => item.Family == SetupType.VolatilityCompressionExpansion && item.Direction == Direction.Long);
+        Assert.Equal("Rejected", attempt.Status);
+        Assert.Equal("Failed", attempt.Stages.Single(item => item.Stage == "qualification").State);
+        Assert.NotNull(attempt.DiagnosticContext);
+    }
+
     [Theory]
     [InlineData("30m", 30)]
     [InlineData("1h", 60)]

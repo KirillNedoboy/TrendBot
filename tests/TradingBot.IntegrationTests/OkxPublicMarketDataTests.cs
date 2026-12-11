@@ -116,6 +116,78 @@ public sealed class OkxPublicMarketDataTests
     }
 
     [Fact]
+    public void OkxBooksSnapshotAndIncrementalUpdatesFeedLaneCTop10AndResyncOnGap()
+    {
+        OkxLocalOrderBook localBook = new();
+        List<BinanceStreamEnvelope> marketEvents = [];
+        List<BinanceOrderBookState> bookStates = [];
+        long seq = 1;
+        UtcTimestamp t0 = new(DateTimeOffset.FromUnixTimeMilliseconds(1796932700000));
+
+        string bidsJson = string.Join(",", Enumerable.Range(0, 25)
+            .Select(i => $"[\"{(100m - i * 0.1m).ToString(System.Globalization.CultureInfo.InvariantCulture)}\",\"{(10m + i).ToString(System.Globalization.CultureInfo.InvariantCulture)}\",\"0\",\"1\"]"));
+        string asksJson = string.Join(",", Enumerable.Range(0, 25)
+            .Select(i => $"[\"{(100.1m + i * 0.1m).ToString(System.Globalization.CultureInfo.InvariantCulture)}\",\"{(5m + i).ToString(System.Globalization.CultureInfo.InvariantCulture)}\",\"0\",\"1\"]"));
+        string snapshotJson = $"{{\"arg\":{{\"channel\":\"books\",\"instId\":\"XRP-USDT-SWAP\"}},\"action\":\"snapshot\",\"data\":[{{\"asks\":[{asksJson}],\"bids\":[{bidsJson}],\"ts\":\"1796932700000\",\"seqId\":1000,\"prevSeqId\":-1}}]}}";
+
+        OkxPublicWebSocketClient.ParsePublicMessage(snapshotJson, "XRPUSDT", "okx-pub-1", 1, ref t0, marketEvents, bookStates, ref seq, localBook);
+        BinanceOrderBookState snap = Assert.Single(bookStates);
+        Assert.Equal(BinanceOrderBookStateKind.Ready, snap.Kind);
+        Assert.Equal(OkxLocalOrderBook.MaxPublishedLevels, snap.Bids.Count);
+        Assert.Equal(OkxLocalOrderBook.MaxPublishedLevels, snap.Asks.Count);
+        Assert.Equal(100m, snap.Bids[0].Price);
+        Assert.Equal(100.1m, snap.Asks[0].Price);
+        Assert.False(localBook.NeedsResync);
+
+        // Incremental update: delete top bid 100.0 (qty=0), add stronger bid 99.95, modify ask 100.1
+        bookStates.Clear();
+        UtcTimestamp t1 = new(DateTimeOffset.FromUnixTimeMilliseconds(1796932701000));
+        string updateJson = """{"arg":{"channel":"books","instId":"XRP-USDT-SWAP"},"action":"update","data":[{"asks":[["100.1","2","0","1"]],"bids":[["100","0","0","0"],["99.95","50","0","3"]],"ts":"1796932701000","seqId":1001,"prevSeqId":1000}]}""";
+        OkxPublicWebSocketClient.ParsePublicMessage(updateJson, "XRPUSDT", "okx-pub-1", 1, ref t1, marketEvents, bookStates, ref seq, localBook);
+        BinanceOrderBookState updated = Assert.Single(bookStates);
+        Assert.Equal(BinanceOrderBookStateKind.Ready, updated.Kind);
+        Assert.Equal(1001, updated.LastUpdateId);
+        Assert.Equal(99.95m, updated.Bids[0].Price);
+        Assert.Equal(50m, updated.Bids[0].Quantity);
+        Assert.Equal(2m, updated.Asks[0].Quantity);
+        Assert.Equal(OkxLocalOrderBook.MaxPublishedLevels, updated.Bids.Count);
+        Assert.Equal(OkxLocalOrderBook.MaxPublishedLevels, updated.Asks.Count);
+
+        // Verify the resulting snapshot + update pass Lane C with topN=10 (no longer lane-c-input-invalid-or-stale)
+        CaptureEnvelope book1 = LaneCHistoryCapturePipeline.CreateRecoveredSnapshot(snap, "binance-usdm-multilane:XRPUSDT", 0, t0);
+        CaptureEnvelope book2 = LaneCHistoryCapturePipeline.CreateRecoveredSnapshot(updated, "binance-usdm-multilane:XRPUSDT", 1, t1);
+        Trade coreTrade = new("trade-1", new InstrumentId("XRPUSDT"), t1, new Price(100.1m), new Quantity(25m), TradeSide.Buy);
+        CaptureProvenance tradeProv = new("binance.usdm", "xrpusdt@aggTrade", "okx-pub-1", "trade-1", "{}", new ImmutableValueList<string>([]), null, 2);
+        CaptureEnvelope tradeEnv = CaptureEnvelope.FromMarketEvent("binance-usdm-multilane:XRPUSDT", 2, coreTrade, t1, t1, 2, tradeProv, t1);
+        SignalMultiLanePolicy policy = new(SignalMultiLanePolicy.CurrentAlgorithmVersion,
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(3), TimeSpan.FromSeconds(10),
+            new LaneCFeatureConfiguration("lane-c-formulas-v1", TimeSpan.FromMinutes(1),
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), 10, 25000));
+        SignalMultiLaneInput laneInput = new(new InstrumentId("XRPUSDT"), Direction.Long, t1, policy,
+            null, null, null, new UtcTimestamp(t1.Value.AddMinutes(-2)),
+            new LaneCFeatureInput(new InstrumentId("XRPUSDT"), [book1, book2, tradeEnv], new CausalEventCursor(t1, 2), "okx-public-live"));
+        SignalMultiLaneAssessment assessment = SignalMultiLaneResearchEvaluator.Evaluate(laneInput);
+        Assert.Equal(DecisionEvidenceStatus.Confirm, assessment.LaneC);
+        Assert.DoesNotContain("lane-c-input-invalid-or-stale", assessment.Reasons);
+
+        // No-change OKX heartbeat (prevSeqId == seqId == lastSeqId, empty bids/asks) must not trigger resync
+        bookStates.Clear();
+        string heartbeatJson = """{"arg":{"channel":"books","instId":"XRP-USDT-SWAP"},"action":"update","data":[{"asks":[],"bids":[],"ts":"1796932702000","seqId":1001,"prevSeqId":1001}]}""";
+        OkxPublicWebSocketClient.ParsePublicMessage(heartbeatJson, "XRPUSDT", "okx-pub-1", 1, ref t1, marketEvents, bookStates, ref seq, localBook);
+        Assert.Empty(bookStates);
+        Assert.False(localBook.NeedsResync);
+
+        // Sequence gap must reset to Recovering and mark NeedsResync
+        bookStates.Clear();
+        UtcTimestamp t2 = new(DateTimeOffset.FromUnixTimeMilliseconds(1796932703000));
+        string gapJson = """{"arg":{"channel":"books","instId":"XRP-USDT-SWAP"},"action":"update","data":[{"asks":[["100.1","3","0","1"]],"bids":[],"ts":"1796932703000","seqId":1010,"prevSeqId":1005}]}""";
+        OkxPublicWebSocketClient.ParsePublicMessage(gapJson, "XRPUSDT", "okx-pub-1", 1, ref t2, marketEvents, bookStates, ref seq, localBook);
+        BinanceOrderBookState recovering = Assert.Single(bookStates);
+        Assert.Equal(BinanceOrderBookStateKind.Recovering, recovering.Kind);
+        Assert.True(localBook.NeedsResync);
+    }
+
+    [Fact]
     public async Task SignalOnlyCliAcceptsOkxMarketDataOptionAndRejectsUnknownVenueBeforeNetwork()
     {
         string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
