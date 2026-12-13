@@ -69,7 +69,7 @@ public static partial class SignalResearchStrategyEvaluator
             {
                 EvaluateWavesAndCompression(bars, context.Configuration, policy,
                     stochastic, rsi, atr, compression, candidates, unknown,
-                    onObservation: onObservation);
+                    onObservation: onObservation, htfContext: context.HtfContext);
             }
             catch (OverflowException)
             {

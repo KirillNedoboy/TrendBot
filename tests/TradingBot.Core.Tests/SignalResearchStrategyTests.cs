@@ -305,6 +305,74 @@ public sealed class SignalResearchStrategyTests
     }
 
     [Fact]
+    public void CompressionV2RequiresMultiBarBoxBreakoutAndCausalHtfAlignment()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompressionExpansionProfile(0, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SignalResearchStrategyPolicy(1, "invalid-box", new([]), new([]), new([]), new([]),
+                new([]), new([]), new([]), new(["15m"]), 10, 2, 1, 30m, 70m, 1m, 2,
+                compression: new CompressionExpansionProfile(3, true)));
+
+        // Bar 3 has High=103, Bar 4 (compressed) has High=101.
+        // Bar 5 closes at 102: breaks 1-bar anchor (101) but stays inside 2-bar box (max High = 103).
+        ScreenerBar[] insideBox =
+        [
+            Bar(0, 100m, 110m, 90m, 100m),
+            Bar(1, 100m, 106m, 94m, 100m),
+            Bar(2, 100m, 104m, 96m, 100m),
+            Bar(3, 100m, 103m, 97m, 100m),
+            Bar(4, 100m, 101m, 99m, 100m),
+            Bar(5, 100m, 106m, 99m, 102m)
+        ];
+        SignalResearchStrategyPolicy boxPolicy = Policy(compression: true,
+            compressionProfile: new CompressionExpansionProfile(2, false));
+        SignalResearchStrategyEvaluation blockedByBox = SignalResearchStrategyEvaluator.Evaluate(
+            Context(insideBox), boxPolicy);
+        Assert.Empty(blockedByBox.Candidates);
+
+        // Bar 5 closes at 103.5 > 2-bar box high (103): confirms v2 candidate.
+        ScreenerBar[] breaksBox = [.. insideBox[..^1], Bar(5, 100m, 106m, 99m, 103.5m)];
+        SignalResearchStrategyCandidate v2Box = Assert.Single(
+            SignalResearchStrategyEvaluator.Evaluate(Context(breaksBox), boxPolicy).Candidates);
+        Assert.Equal("volatility-compression-expansion-v2", v2Box.AlgorithmVersion);
+        Assert.Contains("box-bars:2", v2Box.Reasons);
+
+        // HTF alignment required: Unknown HTF context fails closed.
+        SignalResearchStrategyPolicy htfPolicy = Policy(compression: true,
+            compressionProfile: new CompressionExpansionProfile(2, true));
+        List<SignalResearchEntryObservation> unknownHtfObs = [];
+        SignalResearchStrategyEvaluation unknownHtf = SignalResearchStrategyEvaluator.Evaluate(
+            Context(breaksBox), htfPolicy, unknownHtfObs.Add);
+        Assert.Empty(unknownHtf.Candidates);
+        Assert.Contains("compression-htf-context-unavailable", unknownHtf.UnknownReasons);
+        Assert.All(unknownHtfObs, obs => Assert.Equal("Unknown", obs.State));
+
+        // Counter-HTF (Bear) rejects Long breakout as NoSetup.
+        List<SignalResearchEntryObservation> bearObs = [];
+        SignalResearchStrategyEvaluation counterHtf = SignalResearchStrategyEvaluator.Evaluate(
+            WithHtfRegime(Context(breaksBox), PriceContextHtfRegime.Bear), htfPolicy, bearObs.Add);
+        Assert.Empty(counterHtf.Candidates);
+        SignalResearchEntryObservation counterLong = Assert.Single(bearObs, item => item.Direction == Direction.Long);
+        Assert.Equal("NoSetup", counterLong.State);
+        Assert.Contains("compression-counter-htf-trend", counterLong.ReasonCodes);
+
+        // Aligned HTF (Bull) confirms Long v2 candidate.
+        SignalResearchStrategyCandidate aligned = Assert.Single(
+            SignalResearchStrategyEvaluator.Evaluate(
+                WithHtfRegime(Context(breaksBox), PriceContextHtfRegime.Bull), htfPolicy).Candidates);
+        Assert.Equal(Direction.Long, aligned.Direction);
+        Assert.Equal("volatility-compression-expansion-v2", aligned.AlgorithmVersion);
+        Assert.Contains("htf-aligned:bull", aligned.Reasons);
+
+        // Backward compatibility: null Compression profile omitted in JSON.
+        string v1Json = CoreJsonSerializer.Serialize(Policy(compression: true));
+        Assert.DoesNotContain("\"compression\":", v1Json, StringComparison.Ordinal);
+        string v2Json = CoreJsonSerializer.Serialize(htfPolicy);
+        Assert.Contains("\"boxBreakoutBars\":2", v2Json, StringComparison.Ordinal);
+        Assert.Contains("\"requireHtfTrendAlignment\":true", v2Json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DisabledTimeframesDoNotCreateResearchCandidates()
     {
         SignalResearchStrategyPolicy policy = Policy();
@@ -315,6 +383,24 @@ public sealed class SignalResearchStrategyTests
 
     private static SignalResearchStrategyEvaluation Evaluate(ScreenerBar[] bars,
         SignalResearchStrategyPolicy policy) => SignalResearchStrategyEvaluator.Evaluate(Context(bars), policy);
+
+    private static PriceContextFeatureResult WithHtfRegime(PriceContextFeatureResult original,
+        PriceContextHtfRegime regime)
+    {
+        PriceContextHtfCandidate candidate = regime == PriceContextHtfRegime.Bull
+            ? PriceContextHtfCandidate.Bull
+            : regime == PriceContextHtfRegime.Bear
+                ? PriceContextHtfCandidate.Bear
+                : PriceContextHtfCandidate.Neutral;
+        return new(original.Configuration, original.Input, original.Cursor,
+            original.Quality, original.ConfirmedPivots, original.StructuralLevels, original.Channel,
+            original.LocalTrend,
+            new PriceContextHtfContext(PriceContextFeatureState.Ready, candidate, 2, regime,
+                102m, 100m, 95m, 105m, 100m, original.Input.SetupBars[^1],
+                new ImmutableValueList<ScreenerBar>([original.Input.SetupBars[^1]]),
+                new ImmutableValueList<string>([])),
+            original.Vwap, original.Poc);
+    }
 
     private static PriceContextFeatureResult Context(ScreenerBar[] bars)
     {
@@ -352,14 +438,15 @@ public sealed class SignalResearchStrategyTests
         "15m", new UtcTimestamp(Start), bars, "1h", new UtcTimestamp(Start), [], []);
 
     private static SignalResearchStrategyPolicy Policy(bool reclaim = false, bool retest = false,
-        SetupType? flow = null, bool compression = false, int maxAge = 10)
+        SetupType? flow = null, bool compression = false, int maxAge = 10,
+        CompressionExpansionProfile? compressionProfile = null)
     {
         ImmutableValueList<string> Frames(bool enabled) => new(enabled ? ["15m"] : []);
         return new SignalResearchStrategyPolicy(1, "fixture-policy", Frames(true), Frames(true),
             Frames(reclaim), Frames(retest),
             Frames(flow == SetupType.FlowStochasticRecovery), Frames(flow == SetupType.FlowRsiRecovery),
             Frames(flow == SetupType.FlowAtrRecovery), Frames(compression), maxAge,
-            2, 1, 30m, 70m, 1m, 2);
+            2, 1, 30m, 70m, 1m, 2, compression: compressionProfile);
     }
 
     private static ScreenerBar[] ReclaimBars(bool mirror)

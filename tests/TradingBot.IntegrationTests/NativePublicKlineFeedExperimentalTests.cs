@@ -226,6 +226,10 @@ public sealed partial class NativePublicKlineFeedTests
         Assert.Equal(saved.ResearchStrategies!.StructuralMaximumAgeBars, experimental.ResearchStrategies!.StructuralMaximumAgeBars);
         Assert.Empty(experimental.ResearchStrategies.FailedReclaimTimeframes);
         Assert.Equal(CompressionExperimentalTimeframes, experimental.ResearchStrategies.CompressionTimeframes);
+        Assert.Equal(72, experimental.ResearchStrategies.CompressionLookbackBars);
+        Assert.NotNull(experimental.ResearchStrategies.Compression);
+        Assert.Equal(12, experimental.ResearchStrategies.Compression.BoxBreakoutBars);
+        Assert.True(experimental.ResearchStrategies.Compression.RequireHtfTrendAlignment);
         Assert.NotNull(experimental.DonchianFlowPolicy!.VolatilityGuard);
         Assert.Equal(1.25m, experimental.DonchianFlowPolicy.VolatilityGuard.MaxDailyRangeMultiple);
         Assert.Empty(experimental.ResearchStrategies.FlowAtrTimeframes);
@@ -369,22 +373,33 @@ public sealed partial class NativePublicKlineFeedTests
             }
             if (compressionSeed)
             {
-                for (int step = 0; step < 25; step++)
+                for (int step = 0; step < 80; step++)
                 {
-                    int index = 120 + step;
-                    decimal halfRange = Math.Max(0.1m, 3.0m - step * 0.12m);
+                    int index = 65 + step;
+                    decimal halfRange = Math.Max(0.1m, 4.0m - step * 0.049m);
                     bars[index] = Candle(index, 100m, 100m + halfRange, 100m - halfRange, 100m, 10m);
                 }
             }
             for (int index = 0; index < 145 * minutes / higherMinutes; index++)
+            {
+                decimal htfClose = !compressionSeed ? 101m
+                    : index < 17 ? 102m
+                    : index == 17 ? 95m
+                    : 105m + (index - 18) * 1.5m;
+                decimal htfOpen = compressionSeed ? htfClose - 0.5m : 100m;
+                decimal htfHigh = compressionSeed ? htfClose + 1m : 102m;
+                decimal htfLow = compressionSeed ? (index == 17 ? 90m : htfClose - 1m) : 98m;
                 bars.Add(CreateKline(HistoryStart.AddMinutes(index * higherMinutes), higher, true,
-                    low: 98m, openOverride: 100m, highOverride: 102m, closeOverride: 101m));
+                    low: htfLow, openOverride: htfOpen, highOverride: htfHigh, closeOverride: htfClose));
+            }
             _handler = new KlineHandler(bars, false);
             _http = new HttpClient(_handler);
             DateTimeOffset now = HistoryStart.AddMinutes(145 * minutes + minutes - 1);
             _clock = clock ?? (advancingClock ? new AdvancingCaptureClock(now) : new FixedTimeProvider(now));
             _rest = new BinancePublicRestClient(_http, new BinanceRestOptions(new Uri("https://fixture.test")), _clock);
-            _profile = CreateProfile(1, 1, TimeSpan.FromHours(8), setupTimeframe: timeframe, contextTimeframe: higher,
+            _profile = CreateProfile(1, 1, TimeSpan.FromHours(8),
+                htfSlowPeriodBars: compressionSeed ? 5 : 1,
+                setupTimeframe: timeframe, contextTimeframe: higher,
                 atrMode: composite ? PriceContextAtrMode.Rma : PriceContextAtrMode.Sma, atrPeriodBars: composite ? 14 : 1);
             if (composite)
             {

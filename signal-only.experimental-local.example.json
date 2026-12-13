@@ -141,7 +141,7 @@
     "flowLowerExtreme": 30,
     "flowUpperExtreme": 70,
     "flowAtrScale": 2,
-    "compressionLookbackBars": 14,
+    "compressionLookbackBars": 72,
     "failedReclaim": {
       "maxReclaimAgeBars": 6,
       "minBreachAtr": 0.15,
@@ -154,6 +154,10 @@
       "minSweepVolumeRatio": 1.2,
       "maxWhipsawRangeAtr": 2.0,
       "maxWhipsawBodyRatio": 0.25
+    },
+    "compression": {
+      "boxBreakoutBars": 12,
+      "requireHtfTrendAlignment": true
     }
   },
   "priceLevelsPolicy": {

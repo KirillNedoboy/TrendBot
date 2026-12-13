@@ -7,7 +7,8 @@ public static partial class SignalResearchStrategyEvaluator
         bool stochasticEnabled, bool rsiEnabled, bool atrEnabled, bool compressionEnabled,
         List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
         List<SignalIndicatorPoint>? trace = null,
-        Action<SignalResearchEntryObservation>? onObservation = null)
+        Action<SignalResearchEntryObservation>? onObservation = null,
+        PriceContextHtfContext? htfContext = null)
     {
         int period = policy.FlowLookbackBars;
         int[] highs = new int[bars.Length];
@@ -135,18 +136,21 @@ public static partial class SignalResearchStrategyEvaluator
         }
         if (compressionConfigured)
         {
-            EvaluateCompression(bars, widths, policy.CompressionLookbackBars, candidates, unknown,
-                onObservation);
+            EvaluateCompression(bars, widths, policy.CompressionLookbackBars, policy.Compression,
+                htfContext, candidates, unknown, onObservation);
         }
     }
 
     private static void EvaluateCompression(ScreenerBar[] bars, decimal?[] widths,
-        int lookback, List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
+        int lookback, CompressionExpansionProfile? compressionProfile,
+        PriceContextHtfContext? htfContext,
+        List<SignalResearchStrategyCandidate> candidates, List<string> unknown,
         Action<SignalResearchEntryObservation>? onObservation = null)
     {
         int current = bars.Length - 1;
         int compressed = current - 1;
-        if (compressed < lookback || widths[current] is not { } currentWidth
+        int boxBars = compressionProfile?.BoxBreakoutBars ?? 1;
+        if (compressed < lookback || current < boxBars || widths[current] is not { } currentWidth
             || widths[compressed] is not { } compressedWidth)
         {
             unknown.Add("research-compression-warmup");
@@ -183,8 +187,53 @@ public static partial class SignalResearchStrategyEvaluator
         }
         ScreenerBar anchor = bars[compressed];
         ScreenerBar signal = bars[current];
-        Direction? direction = signal.Close.Value > anchor.Bar.High.Value ? Direction.Long
-            : signal.Close.Value < anchor.Bar.Low.Value ? Direction.Short : null;
+        decimal boxHigh = anchor.Bar.High.Value;
+        decimal boxLow = anchor.Bar.Low.Value;
+        for (int index = current - boxBars; index < compressed; index++)
+        {
+            if (bars[index].Bar.High.Value > boxHigh)
+            {
+                boxHigh = bars[index].Bar.High.Value;
+            }
+            if (bars[index].Bar.Low.Value < boxLow)
+            {
+                boxLow = bars[index].Bar.Low.Value;
+            }
+        }
+        Direction? direction = signal.Close.Value > boxHigh ? Direction.Long
+            : signal.Close.Value < boxLow ? Direction.Short : null;
+
+        if (direction is { } triggeredDirection && compressionProfile?.RequireHtfTrendAlignment == true)
+        {
+            if (htfContext is null || htfContext.State != PriceContextFeatureState.Ready)
+            {
+                unknown.Add("compression-htf-context-unavailable");
+                EmitCompressionObservation(onObservation, "Unknown", ["compression-htf-context-unavailable"]);
+                return;
+            }
+            bool htfAligned = (triggeredDirection == Direction.Long
+                    && htfContext.ConfirmedRegime == PriceContextHtfRegime.Bull)
+                || (triggeredDirection == Direction.Short
+                    && htfContext.ConfirmedRegime == PriceContextHtfRegime.Bear);
+            if (!htfAligned)
+            {
+                if (onObservation is not null)
+                {
+                    onObservation(new SignalResearchEntryObservation(SetupType.VolatilityCompressionExpansion,
+                        Direction.Long, "NoSetup", new ImmutableValueList<string>(
+                            triggeredDirection == Direction.Long
+                                ? ["compression-counter-htf-trend"]
+                                : ["close-not-above-compressed-high"])));
+                    onObservation(new SignalResearchEntryObservation(SetupType.VolatilityCompressionExpansion,
+                        Direction.Short, "NoSetup", new ImmutableValueList<string>(
+                            triggeredDirection == Direction.Short
+                                ? ["compression-counter-htf-trend"]
+                                : ["close-not-below-compressed-low"])));
+                }
+                return;
+            }
+        }
+
         if (onObservation is not null)
         {
             onObservation(new SignalResearchEntryObservation(SetupType.VolatilityCompressionExpansion,
@@ -200,9 +249,19 @@ public static partial class SignalResearchStrategyEvaluator
         }
         if (direction is not null)
         {
+            string version = compressionProfile is null
+                ? "volatility-compression-expansion-v1"
+                : "volatility-compression-expansion-v2";
+            List<string>? extraReasons = compressionProfile is null
+                ? null
+                : [$"box-bars:{boxBars.ToString(System.Globalization.CultureInfo.InvariantCulture)}"];
+            if (extraReasons is not null && compressionProfile!.RequireHtfTrendAlignment)
+            {
+                extraReasons.Add(direction == Direction.Long ? "htf-aligned:bull" : "htf-aligned:bear");
+            }
             candidates.Add(Candidate(SetupType.VolatilityCompressionExpansion, direction.Value,
-                "volatility-compression-expansion-v1", anchor, signal,
-                compressedWidth, anchor, "compressed-width", currentWidth));
+                version, anchor, signal, compressedWidth, anchor, "compressed-width", currentWidth,
+                extraReasons));
         }
     }
 

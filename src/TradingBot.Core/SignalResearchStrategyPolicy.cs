@@ -57,6 +57,25 @@ public sealed record FailedReclaimProfile
     }
 }
 
+/// <summary>Optional multi-bar consolidation box and HTF trend alignment policy for Volatility Compression/Expansion (v2).</summary>
+public sealed record CompressionExpansionProfile
+{
+    public int BoxBreakoutBars { get; }
+    public bool RequireHtfTrendAlignment { get; }
+
+    [JsonConstructor]
+    public CompressionExpansionProfile(int boxBreakoutBars, bool requireHtfTrendAlignment)
+    {
+        if (boxBreakoutBars <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(boxBreakoutBars),
+                "Compression-expansion box breakout bars must be positive.");
+        }
+        BoxBreakoutBars = boxBreakoutBars;
+        RequireHtfTrendAlignment = requireHtfTrendAlignment;
+    }
+}
+
 /// <summary>Explicit, independent public-research strategy settings.</summary>
 public sealed record SignalResearchStrategyPolicy
 {
@@ -81,6 +100,8 @@ public sealed record SignalResearchStrategyPolicy
     public int CompressionLookbackBars { get; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FailedReclaimProfile? FailedReclaim { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CompressionExpansionProfile? Compression { get; }
 
     [JsonConstructor]
     public SignalResearchStrategyPolicy(int formatVersion, string policyVersion,
@@ -94,7 +115,8 @@ public sealed record SignalResearchStrategyPolicy
         ImmutableValueList<string> compressionTimeframes, int structuralMaximumAgeBars,
         int flowLookbackBars, int flowSmoothingBars, decimal flowLowerExtreme,
         decimal flowUpperExtreme, decimal flowAtrScale, int compressionLookbackBars,
-        FailedReclaimProfile? failedReclaim = null)
+        FailedReclaimProfile? failedReclaim = null,
+        CompressionExpansionProfile? compression = null)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(formatVersion, CurrentFormatVersion);
         ContractGuard.RequireText(policyVersion, nameof(policyVersion));
@@ -102,7 +124,8 @@ public sealed record SignalResearchStrategyPolicy
             || flowSmoothingBars <= 0 || flowLowerExtreme <= 0m
             || flowUpperExtreme >= 100m || flowLowerExtreme >= flowUpperExtreme
             || flowAtrScale <= 0m || compressionLookbackBars < 2
-            || (failedReclaim is not null && failedReclaim.MaxReclaimAgeBars > structuralMaximumAgeBars))
+            || (failedReclaim is not null && failedReclaim.MaxReclaimAgeBars > structuralMaximumAgeBars)
+            || (compression is not null && compression.BoxBreakoutBars > compressionLookbackBars))
         {
             throw new ArgumentOutOfRangeException(nameof(structuralMaximumAgeBars),
                 "Research strategy periods and thresholds must be explicit and valid.");
@@ -125,6 +148,7 @@ public sealed record SignalResearchStrategyPolicy
         FlowAtrScale = flowAtrScale;
         CompressionLookbackBars = compressionLookbackBars;
         FailedReclaim = failedReclaim;
+        Compression = compression;
     }
 
     private static ImmutableValueList<string> ValidateTimeframes(
