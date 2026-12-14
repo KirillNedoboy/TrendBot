@@ -9,7 +9,7 @@
     "bucketHours": 24
   },
   "bootstrap": {
-    "iterations": 2000,
+    "iterations": 20000,
     "meanBlockLength": 5.0,
     "seed": 20261210,
     "confidenceLevel": 0.95,

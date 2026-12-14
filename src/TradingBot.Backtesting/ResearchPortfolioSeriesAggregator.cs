@@ -46,6 +46,29 @@ public sealed record StationaryBootstrapResult(
     double OneSidedSharpePValue,
     string Reason);
 
+public sealed record MarkToMarketTradePosition(
+    ResearchPortfolioTradeRecord Trade,
+    Direction Direction,
+    decimal EntryFillPrice,
+    decimal Quantity);
+
+public sealed record MarkToMarketReturnBucket(
+    UtcTimestamp BucketStartUtc,
+    UtcTimestamp BucketEndUtc,
+    decimal StartMtmEquityUsdt,
+    decimal EndMtmEquityUsdt,
+    decimal UnrealizedPnlUsdt,
+    double MtmBucketReturnFraction,
+    int OpenPositionsAtEnd);
+
+public sealed record MarkToMarketPortfolioSummary(
+    PortfolioAggregationSummary RealizedSummary,
+    ImmutableValueList<MarkToMarketReturnBucket> MtmBuckets,
+    decimal MtmMaxDrawdownFraction,
+    double? MtmPerBucketSharpe,
+    double? MtmAnnualizedSharpe,
+    decimal PnlWithoutTop5Quote);
+
 /// <summary>
 /// Deterministic cross-symbol timestamp-aligned portfolio aggregator and Politis–Romano stationary block bootstrap.
 /// Treats simultaneous correlated trades as ONE portfolio time series rather than independent IID samples.
@@ -212,6 +235,152 @@ public static class ResearchPortfolioSeriesAggregator
             annualizedSharpe,
             skewness,
             excessKurtosis);
+    }
+
+    /// <summary>
+    /// Computes true mark-to-market bucket equity, MTM max drawdown, MTM Sharpe, and top-5 concentration
+    /// by revaluing open admitted positions at each UTC bucket close using supplied causal mark prices.
+    /// </summary>
+    public static MarkToMarketPortfolioSummary AggregateMarkToMarket(
+        IReadOnlyList<MarkToMarketTradePosition> positions,
+        ResearchPortfolioAggregationPolicy policy,
+        Func<string, UtcTimestamp, decimal?> resolveMarkPriceAtBucketEnd)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(resolveMarkPriceAtBucketEnd);
+
+        ResearchPortfolioTradeRecord[] rawTrades = positions.Select(static p => p.Trade).ToArray();
+        PortfolioAggregationSummary realized = Aggregate(rawTrades, policy);
+        if (realized.AdmittedTrades == 0 || realized.Buckets.Count == 0)
+        {
+            return new MarkToMarketPortfolioSummary(realized, new([]), 0m, null, null, 0m);
+        }
+
+        // Reproduce exact admission order to identify admitted MarkToMarketTradePositions
+        MarkToMarketTradePosition[] ordered = positions
+            .OrderBy(static p => p.Trade.EnteredAtUtc.Value)
+            .ThenBy(static p => p.Trade.Symbol, StringComparer.Ordinal)
+            .ThenBy(static p => p.Trade.ExitedAtUtc.Value)
+            .ThenBy(static p => p.Trade.HypothesisId, StringComparer.Ordinal)
+            .ToArray();
+
+        List<MarkToMarketTradePosition> active = [];
+        List<MarkToMarketTradePosition> admitted = [];
+        decimal equity = policy.InitialEquityUsdt;
+        foreach (MarkToMarketTradePosition candidate in ordered)
+        {
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                if (active[i].Trade.ExitedAtUtc.Value <= candidate.Trade.EnteredAtUtc.Value)
+                {
+                    equity = checked(equity + active[i].Trade.NetQuotePnl);
+                    active.RemoveAt(i);
+                }
+            }
+
+            if (active.Count >= policy.MaxOpenPositions)
+            {
+                continue;
+            }
+
+            int symbolOpen = 0;
+            decimal activeNotional = 0m;
+            foreach (MarkToMarketTradePosition pos in active)
+            {
+                if (StringComparer.Ordinal.Equals(pos.Trade.Symbol, candidate.Trade.Symbol))
+                {
+                    symbolOpen++;
+                }
+                activeNotional = checked(activeNotional + pos.Trade.EntryNotional);
+            }
+
+            if (symbolOpen >= policy.MaxPerSymbolPositions)
+            {
+                continue;
+            }
+
+            decimal maxAllowedExposure = equity > 0m ? checked(equity * policy.MaxGrossExposureFraction) : 0m;
+            if (checked(activeNotional + candidate.Trade.EntryNotional) > maxAllowedExposure)
+            {
+                continue;
+            }
+
+            active.Add(candidate);
+            admitted.Add(candidate);
+        }
+
+        List<MarkToMarketReturnBucket> mtmBuckets = new(realized.Buckets.Count);
+        decimal prevMtmEq = policy.InitialEquityUsdt;
+        decimal peakMtmEq = policy.InitialEquityUsdt;
+        decimal maxMtmDd = 0m;
+
+        foreach (PortfolioReturnBucket bucket in realized.Buckets)
+        {
+            DateTimeOffset bucketEnd = bucket.BucketEndUtc.Value;
+            decimal closedPnl = 0m;
+            decimal unrealizedPnl = 0m;
+            int openCount = 0;
+
+            foreach (MarkToMarketTradePosition pos in admitted)
+            {
+                if (pos.Trade.ExitedAtUtc.Value <= bucketEnd)
+                {
+                    closedPnl = checked(closedPnl + pos.Trade.NetQuotePnl);
+                }
+                else if (pos.Trade.EnteredAtUtc.Value < bucketEnd)
+                {
+                    openCount++;
+                    if (resolveMarkPriceAtBucketEnd(pos.Trade.Symbol, bucket.BucketEndUtc) is { } markPrice && markPrice > 0m)
+                    {
+                        decimal sign = pos.Direction == Direction.Long ? 1m : -1m;
+                        unrealizedPnl = checked(unrealizedPnl + checked(sign * (markPrice - pos.EntryFillPrice) * pos.Quantity));
+                    }
+                }
+            }
+
+            decimal endMtmEq = checked(policy.InitialEquityUsdt + closedPnl + unrealizedPnl);
+            double ret = prevMtmEq > 0m ? (double)((endMtmEq - prevMtmEq) / prevMtmEq) : 0.0;
+            if (endMtmEq > peakMtmEq)
+            {
+                peakMtmEq = endMtmEq;
+            }
+            if (peakMtmEq > 0m)
+            {
+                decimal dd = (peakMtmEq - endMtmEq) / peakMtmEq;
+                if (dd > maxMtmDd)
+                {
+                    maxMtmDd = dd;
+                }
+            }
+
+            mtmBuckets.Add(new MarkToMarketReturnBucket(
+                bucket.BucketStartUtc,
+                bucket.BucketEndUtc,
+                prevMtmEq,
+                endMtmEq,
+                unrealizedPnl,
+                ret,
+                openCount));
+            prevMtmEq = endMtmEq;
+        }
+
+        double[] mtmReturns = mtmBuckets.Select(static b => b.MtmBucketReturnFraction).ToArray();
+        ComputeReturnMoments(mtmReturns, policy.BucketHours, out double? mtmPerBucketSr, out double? mtmAnnSr, out _, out _);
+
+        decimal pnlWithoutTop5 = admitted
+            .Select(static p => p.Trade.NetQuotePnl)
+            .OrderByDescending(static x => x)
+            .Skip(5)
+            .Sum();
+
+        return new MarkToMarketPortfolioSummary(
+            realized,
+            new ImmutableValueList<MarkToMarketReturnBucket>(mtmBuckets),
+            maxMtmDd,
+            mtmPerBucketSr,
+            mtmAnnSr,
+            pnlWithoutTop5);
     }
 
     public static StationaryBootstrapResult RunStationaryBootstrap(

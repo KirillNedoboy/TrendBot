@@ -19,9 +19,27 @@ public sealed class SignalStage3PortfolioTests
         Assert.Equal(ResearchStage3Policy.CurrentVersion, policy.Version);
         Assert.Equal(96, policy.MaxHoldingHorizonHours);
         Assert.Equal(3, policy.Aggregation.MaxOpenPositions);
-        Assert.Equal(2000, policy.Bootstrap.Iterations);
+        Assert.Equal(20000, policy.Bootstrap.Iterations);
         Assert.Equal(3, policy.WalkForwardFolds.Count);
         Assert.NotNull(policy.BlindHoldout);
+    }
+
+    [Fact]
+    public void Stage3ExplicitlyFlagsInsufficientBootstrapIterationsForHolmAtMTotal441()
+    {
+        ResearchAblationMatrixManifest manifest = LoadExampleManifest();
+        ResearchStage3Policy basePolicy = LoadExamplePolicy();
+        // B = 2000 -> min p = 1/2001 = 0.0005 > 0.05/441 = 0.000113 -> Holm mathematically unreachable!
+        ResearchStage3Policy lowBPolicy = new(
+            basePolicy.Version, basePolicy.MaxHoldingHorizonHours, basePolicy.Aggregation,
+            new ResearchBootstrapPolicy(iterations: 2_000, meanBlockLength: 5.0, seed: 42UL),
+            basePolicy.MultipleTesting, basePolicy.WalkForwardFolds);
+
+        Stage3PortfolioReport report = SignalStage3PortfolioCommand.Evaluate(
+            manifest, [], lowBPolicy, new(new(2026, 12, 14, 0, 0, 0, TimeSpan.Zero)));
+
+        Assert.All(report.Hypotheses, h =>
+            Assert.Contains("bootstrap-iterations-insufficient-for-holm", h.FailedGates));
     }
 
     [Fact]

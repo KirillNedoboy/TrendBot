@@ -263,6 +263,11 @@ public static class SignalNetHoldingEvaluator
 
         decimal entryFeeRate = costProfile.FeeRateFor(ResearchFillRole.Entry);
         decimal stopFeeRate = costProfile.FeeRateFor(ResearchFillRole.Stop);
+        var plannedStopVarRates = costProfile.VariableExecutionRatesFor(
+            ResearchFillRole.Stop, entryCausalAtr, stop.Value);
+        decimal plannedStopSlippagePerUnit = plannedStopVarRates is { } stopRates
+            ? checked(stop.Value * (stopRates.HalfSpreadRate + stopRates.SlippageRate))
+            : 0m;
         decimal plannedFeePerUnit = checked(entryFill.Value * entryFeeRate + stop.Value * stopFeeRate);
 
         RiskMathResult riskResult;
@@ -276,7 +281,7 @@ public static class SignalNetHoldingEvaluator
                 new Price(entryFill.Value),
                 new Price(stop.Value),
                 new MoneyPerQuantityUnit(plannedFeePerUnit, sizingPolicy.Currency),
-                new MoneyPerQuantityUnit(0m, sizingPolicy.Currency)));
+                new MoneyPerQuantityUnit(plannedStopSlippagePerUnit, sizingPolicy.Currency)));
         }
         catch (ArithmeticException)
         {

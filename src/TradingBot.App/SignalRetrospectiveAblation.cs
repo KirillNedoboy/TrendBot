@@ -131,7 +131,8 @@ public static class SignalRetrospectiveAblation
             baseResearch.StructuralMaximumAgeBars, baseResearch.FlowLookbackBars,
             baseResearch.FlowSmoothingBars, baseResearch.FlowLowerExtreme,
             baseResearch.FlowUpperExtreme, baseResearch.FlowAtrScale,
-            baseResearch.CompressionLookbackBars, failedReclaim: null);
+            baseResearch.CompressionLookbackBars, failedReclaim: null,
+            compression: baseResearch.Compression);
 
         Dictionary<string, SignalResearchStrategyPolicy> reclaimPolicies = new(StringComparer.Ordinal);
         foreach (ResearchAblationHypothesis h in activeHypotheses)

@@ -274,6 +274,11 @@ public static class SignalStage3PortfolioCommand
             {
                 failed.Add("stress-2.0x-net-pnl-negative");
             }
+            if (policy.MultipleTesting.RequireHolmBonferroni
+                && (1.0 / (policy.Bootstrap.Iterations + 1.0)) > (policy.MultipleTesting.Alpha / manifest.TotalTrials))
+            {
+                failed.Add("bootstrap-iterations-insufficient-for-holm");
+            }
             if (policy.MultipleTesting.RequireHolmBonferroni && !mt.PassesHolm)
             {
                 failed.Add("holm-bonferroni-failed");

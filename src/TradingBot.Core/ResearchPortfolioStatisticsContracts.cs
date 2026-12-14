@@ -135,9 +135,9 @@ public sealed record ResearchBootstrapPolicy
         int minBuckets = 10,
         int minAdmittedTrades = 5)
     {
-        if (iterations is < 200 or > 50_000)
+        if (iterations is < 200 or > 200_000)
         {
-            throw new ArgumentOutOfRangeException(nameof(iterations), "Bootstrap iterations must be in [200, 50000].");
+            throw new ArgumentOutOfRangeException(nameof(iterations), "Bootstrap iterations must be in [200, 200000].");
         }
         if (double.IsNaN(meanBlockLength) || double.IsInfinity(meanBlockLength) || meanBlockLength < 1.0)
         {

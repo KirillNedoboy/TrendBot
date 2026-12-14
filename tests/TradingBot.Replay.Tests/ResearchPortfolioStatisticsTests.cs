@@ -203,4 +203,36 @@ public sealed class ResearchPortfolioStatisticsTests
             }
         }
     }
+
+    [Fact]
+    public void MarkToMarketAggregatorCapturesIntraTradeUnrealizedDrawdownMissedByRealizedPnl()
+    {
+        // Reproduces exact 4-day multi-day trade: Day 1 -100, Day 2 -200, Day 3 +150, Day 4 closes at +100.
+        // Realized MaxDD = 0%, whereas true Mark-to-Market MaxDD = 2.0% (200 / 10,000)!
+        DateTimeOffset day0 = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        ResearchPortfolioAggregationPolicy policy = new(10_000m, 3, 1, 1.5m, 24);
+        ResearchPortfolioTradeRecord trade = new(
+            "H9", "BTCUSDT", "q1", "oos", 1.0m,
+            new(day0), new(day0.AddDays(3).AddHours(12)),
+            entryNotional: 1_000m, netQuotePnl: 100m, netReturnOnNotional: 0.10m, netRMultiple: 2.0m);
+        MarkToMarketTradePosition pos = new(trade, Direction.Long, EntryFillPrice: 100m, Quantity: 10m);
+
+        Dictionary<DateTimeOffset, decimal> markByDayEnd = new()
+        {
+            [day0.AddDays(1)] = 90m,  // Day 1 unrealized = -100 -> MTM eq = 9,900
+            [day0.AddDays(2)] = 80m,  // Day 2 unrealized = -200 -> MTM eq = 9,800 (2% DD!)
+            [day0.AddDays(3)] = 115m, // Day 3 unrealized = +150 -> MTM eq = 10,150
+            [day0.AddDays(4)] = 110m  // Day 4 closed at +100 -> MTM eq = 10,100
+        };
+
+        MarkToMarketPortfolioSummary summary = ResearchPortfolioSeriesAggregator.AggregateMarkToMarket(
+            [pos], policy, (_, bucketEnd) => markByDayEnd.TryGetValue(bucketEnd.Value, out decimal px) ? px : null);
+
+        Assert.Equal(0m, summary.RealizedSummary.MaxDrawdownFraction);
+        Assert.Equal(0.02m, summary.MtmMaxDrawdownFraction);
+        Assert.Equal(4, summary.MtmBuckets.Count);
+        Assert.Equal(9_800m, summary.MtmBuckets[1].EndMtmEquityUsdt);
+        Assert.Equal(10_100m, summary.MtmBuckets[3].EndMtmEquityUsdt);
+        Assert.Equal(0m, summary.PnlWithoutTop5Quote);
+    }
 }

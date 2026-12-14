@@ -303,6 +303,32 @@ public sealed class SignalNetHoldingEvaluatorTests
         Assert.Equal("quantity-or-notional-below-venue-minimum", tooSmall.Reason);
     }
 
+    [Fact]
+    public void StopSizingBudgetsExitSpreadAndSlippageSoActualStopLossStaysWithinRiskCap()
+    {
+        // Decision bar 0 ATR = 2.0, bar 1 ATR = 2.0 (constant ATR across entry and stop exit)
+        // Entry near 100, initial stop = 95, 0.5% risk of 10,000 USDT = 50 USDT cap.
+        ScreenerBar[] bars =
+        [
+            Bar(0, 100m, 101m, 99m, 100m),
+            Bar(1, 100m, 101m, 99m, 100m),
+            Bar(2, 100m, 100.5m, 94m, 94.5m)
+        ];
+        decimal?[] atrs = [2m, 2m, 2m];
+        ResearchSizingPolicy halfPercentSizing = new(10_000m, 0.005m, 5_000m);
+
+        ResearchNetHoldingOutcome stopped = SignalNetHoldingEvaluator.Evaluate(
+            Direction.Long, bars[0].CloseTime, 95m, 120m, bars, atrs,
+            Holding(ResearchHoldingExit.FixedTarget), TakerProfile(1.0m), FineFilters(),
+            halfPercentSizing, VerifiedEmptyMarchFunding(), IntrabarCollisionPolicy.PessimisticStopFirst);
+
+        Assert.Equal(ResearchNetOutcomeState.Closed, stopped.State);
+        Assert.True(stopped.NetQuotePnl < 0m);
+        // With stop spread + slippage budgeted in sizing, worst-case 1.0x stop-out stays strictly <= 50.00 USDT!
+        Assert.True(stopped.NetQuotePnl >= -50.00m,
+            $"Expected stop loss >= -50.00 USDT, observed {stopped.NetQuotePnl:0.####} USDT.");
+    }
+
     private static ScreenerBar Bar(int index, decimal open, decimal high, decimal low, decimal close)
     {
         UtcTimestamp start = new(BaseTime.AddHours(index));
