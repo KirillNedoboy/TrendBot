@@ -12,26 +12,29 @@ public sealed partial class TerminalViewModel
     private readonly IDesktopHistoryService _history;
     private DesktopJournalState _journal = DesktopJournalState.Empty(DesktopScope.Experiment);
     private string? _journalFingerprint;
+    private DateTimeOffset _fourHourCut, _expectedSourceHour;
+    private IReadOnlyList<SignalRow> _hourlyRows = [];
+    private bool _applyingSignalRows;
     private DesktopFrame? _chartFrame;
-    private CancellationTokenSource? _historyStop;
-    private Task? _historyTask, _currentHistoryTask;
-    private long _historyRequest;
-    private bool _historyBusy;
-    private string _historyIssue = string.Empty;
+    private const string ChartlessHistoryMessage = "Display history disabled; committed journal snapshot is used.";
     private string _signalSymbol = "Все", _signalTimeframe = "Все", _signalStrategy = "Все", _signalStatus = "Все";
     private int _acknowledgedEntries, _entryCount, _acknowledgedEvents, _outboxEvents, _integrityIssues;
 
     public AsyncCommand LoadOlderCommand { get; }
     public AsyncCommand LatestHistoryCommand { get; }
     public AsyncCommand OpenSignalChartCommand { get; }
-    public IReadOnlyList<string> SignalSymbols { get; } = ["Все", "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
-    public IReadOnlyList<string> SignalTimeframes { get; } = ["Все", "30m", "1h"];
-    public IReadOnlyList<string> SignalStrategies { get; } = ["Все", "Donchian", "Failed Breakout Reclaim"];
-    public IReadOnlyList<string> SignalStatuses { get; } = ["Все", "Active", "Completed", "Unknown"];
-    public string SignalSymbol { get => _signalSymbol; set { if (Set(ref _signalSymbol, value)) FilterSignals(); } }
-    public string SignalTimeframe { get => _signalTimeframe; set { if (Set(ref _signalTimeframe, value)) FilterSignals(); } }
-    public string SignalStrategy { get => _signalStrategy; set { if (Set(ref _signalStrategy, value)) FilterSignals(); } }
-    public string SignalStatus { get => _signalStatus; set { if (Set(ref _signalStatus, value)) FilterSignals(); } }
+    public IReadOnlyList<string> SignalSymbols { get; private set; } = ["Все", .. Symbols];
+    public IReadOnlyList<string> SignalTimeframes => IsReadOnly ? ["Все", "30m", "1h"] : ["Все", "30m", "1h", "4h"];
+    private static readonly string[] ReadOnlyFamilies = ["Donchian", "Failed Breakout Reclaim"];
+    public IReadOnlyList<string> SignalStrategies { get; private set; } = ["Все", .. ReadOnlyFamilies];
+    public IReadOnlyList<string> SignalStatuses { get; } = ["Все", "Candidate", "Pending", "Active", "Closed", "Expired", "Rejected", "Ambiguous", "Unknown", "Mixed"];
+    public IReadOnlyList<string> SignalSamples { get; } = ["Все", StrategyPerformance.Observed, StrategyPerformance.Recovery, StrategyPerformance.History, "Кандидаты · происхождение Unknown"];
+    private string _signalSample = "Все";
+    public string SignalSample { get => _signalSample; set { if (value is not null && Set(ref _signalSample, value)) FilterSignals(); } }
+    public string SignalSymbol { get => _signalSymbol; set { if (value is not null && Set(ref _signalSymbol, value)) FilterSignals(); } }
+    public string SignalTimeframe { get => _signalTimeframe; set { if (value is not null && Set(ref _signalTimeframe, value)) FilterSignals(); } }
+    public string SignalStrategy { get => _signalStrategy; set { if (value is not null && Set(ref _signalStrategy, value)) FilterSignals(); } }
+    public string SignalStatus { get => _signalStatus; set { if (value is not null && Set(ref _signalStatus, value)) FilterSignals(); } }
     public IReadOnlyList<SignalRow> VisibleSignals { get; private set; } = [];
     public IReadOnlyList<StreamHealthRow> StreamHealth { get; private set; } = [];
     public DesktopFrame? ChartFrame
@@ -47,17 +50,15 @@ public sealed partial class TerminalViewModel
             }
         }
     }
-    public bool IsHistoryBusy
-    {
-        get => _historyBusy;
-        private set { if (Set(ref _historyBusy, value)) { NotifyHistoryCommands(); Raise(nameof(HistoryText)); } }
-    }
-    public string HistoryText => IsHistoryBusy ? "История: загрузка public REST / локальный кеш…"
-        : ChartFrame?.History is { } history
-            ? $"График: {ChartFrame.Candles.Count} свечей · close {DisplayText.Utc(ChartFrame.LastClosedAt)} UTC · warmup {history.WarmupBars} · пропуски {history.MissingBars} · seed {DisplayText.Utc(history.SeedAt)} UTC · визуализация, не PIT"
-                + (_historyIssue.Length == 0 ? "" : " · " + _historyIssue)
-            : _historyIssue.Length != 0 ? _historyIssue : "История графика: только сохранённые данные";
-    public string SignalSummary => $"Все инструменты: {Signals.Count} Signal ID · показано {VisibleSignals.Count} · входы Telegram Ack {_acknowledgedEntries}/{_entryCount} · события Ack {_acknowledgedEvents}/{_outboxEvents}"
+    public bool IsHistoryBusy { get; }
+    public string HistoryText => ChartFrame?.FourHour is not null
+        ? $"{HistoryReadiness} · закрытие {DisplayText.Utc(ChartFrame.LastClosedAt)} UTC"
+        : ChartlessHistoryMessage;
+    public string SignalSummary => $"Все инструменты: {Signals.Count} Signal ID · "
+        + (_showCandidates || _candidateRows.Count == 0
+            ? $"кандидатов {_candidateRows.Count}"
+            : $"архив кандидатов {_candidateRows.Count} (скрыт)")
+        + $" · показано {VisibleUnifiedSignals.Count} · входы Telegram Ack {_acknowledgedEntries}/{_entryCount} · события Ack {_acknowledgedEvents}/{_outboxEvents}"
         + (_integrityIssues == 0 ? "" : $" · несогласованных связей: {_integrityIssues}")
         + (_journal.DeliveryError is null ? "" : " · Telegram receipt: Unknown");
     public string SignalInspectorText
@@ -65,6 +66,18 @@ public sealed partial class TerminalViewModel
         get
         {
             if (SelectedSignal is not { } row) return "Выберите сигнал в таблице; новые значения не рассчитываются.";
+            if (row.IsCandidate) return $"Candidate ID: {row.SignalId}\n{row.Source} · {row.Mode} · {row.Variant}\n"
+                + $"Доступен {DisplayText.Utc(row.AvailableAt)} UTC · {row.Reason}";
+            if (row.VariantTrade is not null)
+            {
+                SignalInspectorView inspector = SignalInspector;
+                return string.Join(Environment.NewLine, new[] { inspector.Headline, inspector.StatusMessage }.Concat(inspector.Lifecycle));
+            }
+            if (row.FourHour is not null)
+            {
+                SignalInspectorView inspector = SignalInspector;
+                return string.Join(Environment.NewLine, new[] { inspector.Headline, inspector.StatusMessage }.Concat(inspector.Lifecycle));
+            }
             if (CurrentFrame is not { } frame || frame.Selection.Symbol != row.Symbol || frame.Selection.Timeframe != row.Timeframe)
                 return "Journal выбранного потока загружается; пока доступны только сохранённые поля строки.";
             SignalOnlySignalCard? signal = frame.View.Signals.FirstOrDefault(item => item.SignalId == row.SignalId);
@@ -75,15 +88,17 @@ public sealed partial class TerminalViewModel
                     && e.EventTime.Value <= cut && e.AvailabilityTime.Value <= cut)
                 .OrderBy(e => e.AvailabilityTime.Value).ThenBy(e => e.StableSequence).ToArray();
             SignalExitScenarioData[] snapshots = events.Where(e => e.ExitScenario is not null)
-                .Select(e => e.ExitScenario!).ToArray();
+                .Select(e => e.ExitScenario!).Concat(frame.View.ExitScenarios.Select(x => x.Data)
+                    .Where(x => x.SignalId == row.SignalId && x.UpdatedAt.Value <= cut && x.AvailabilityTime.Value <= cut))
+                .OrderBy(x => x.AvailabilityTime.Value).ThenBy(x => x.StableSequence).ToArray();
             decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
             List<string> lines =
             [
                 $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {signal.Venue} · {signal.SetupTimeframe} · {signal.Family}",
-                $"Entry {DisplayText.Number(signal.ReferencePrice.Price)} · Initial SL {DisplayText.Number(initialStop)} · TP1 {DisplayText.Number(signal.PriceLevels.TakeProfit1)} · TP2 {DisplayText.Number(signal.PriceLevels.TakeProfit2)}"
+                $"Цена сигнала {DisplayText.Number(signal.ReferencePrice.Price)} · Entry {DisplayText.Number(ExitPresentation.CommonEntry(snapshots))} · Initial SL {DisplayText.Number(initialStop)} · TP1 {DisplayText.Number(signal.PriceLevels.TakeProfit1)} · TP2 {DisplayText.Number(signal.PriceLevels.TakeProfit2)}"
             ];
             decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
-            if (signal.ReferencePrice.Price is { } entry && initialStop is { } initial && target is { } takeProfit)
+            if (ExitPresentation.CommonEntry(snapshots) is { } entry && initialStop is { } initial && target is { } takeProfit)
             {
                 decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
                 bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
@@ -118,6 +133,16 @@ public sealed partial class TerminalViewModel
                     DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown,
                     message, [], [], []);
             if (SelectedSignal is not { } row) return Empty("Выберите сигнал в таблице; новые значения не рассчитываются.");
+            if (row.IsCandidate) return new(true, $"Кандидат · {row.Symbol} · {row.Variant}", row.DirectionBrush,
+                row.SignalId, DisplayText.Unknown, row.Stop, DisplayText.Unknown, DisplayText.Unknown, DisplayText.Unknown,
+                row.Reason, [], [], [$"Наблюдение {row.Time} UTC; подтверждённого Signal ID, ордера, fill и позиции нет."]);
+            if (row.VariantTrade is { } vt)
+                return InspectVariantTrade(row, vt);
+            if (row.FourHour is not null)
+                return ChartFrame is { FourHour: not null } chart && chart.Selection == Selection
+                    && row.Symbol == chart.Selection.Symbol && row.Timeframe == chart.Selection.Timeframe
+                    && FourHourJournalProjection.VisibleSignals(chart).FirstOrDefault(s => s.SignalId == row.SignalId) is { } saved
+                    ? InspectFourHour(row, saved, chart) : Empty("Нет доступного среза выбранного сигнала 4h.", row.SignalId);
             if (CurrentFrame is not { } frame || frame.Selection.Symbol != row.Symbol || frame.Selection.Timeframe != row.Timeframe)
                 return Empty("Journal выбранного потока загружается; пока доступны только сохранённые поля строки.", row.SignalId);
             SignalOnlySignalCard? signal = frame.View.Signals.FirstOrDefault(item => item.SignalId == row.SignalId);
@@ -128,11 +153,13 @@ public sealed partial class TerminalViewModel
                     && e.EventTime.Value <= cut && e.AvailabilityTime.Value <= cut)
                 .OrderBy(e => e.AvailabilityTime.Value).ThenBy(e => e.StableSequence).ToArray();
             SignalExitScenarioData[] snapshots = events.Where(e => e.ExitScenario is not null)
-                .Select(e => e.ExitScenario!).ToArray();
+                .Select(e => e.ExitScenario!).Concat(frame.View.ExitScenarios.Select(x => x.Data)
+                    .Where(x => x.SignalId == row.SignalId && x.UpdatedAt.Value <= cut && x.AvailabilityTime.Value <= cut))
+                .OrderBy(x => x.AvailabilityTime.Value).ThenBy(x => x.StableSequence).ToArray();
             decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
             decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
             string riskReward = DisplayText.Unknown;
-            if (signal.ReferencePrice.Price is { } entry && initialStop is { } initial && target is { } takeProfit)
+            if (ExitPresentation.CommonEntry(snapshots) is { } entry && initialStop is { } initial && target is { } takeProfit)
             {
                 decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
                 bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
@@ -159,7 +186,27 @@ public sealed partial class TerminalViewModel
                     DisplayText.Price(s.Target),
                     DisplayText.CompactPercent(s.MaximumFavorablePercent),
                     DisplayText.CompactPercent(s.MaximumAdversePercent),
-                    HumanizeReason(s.TerminalReason ?? s.OutcomeState)))
+                    HumanizeReason(s.TerminalReason ?? s.OutcomeState))
+                {
+                    Entry = DisplayText.Price(ExitPresentation.HasModeledEntry(s) ? s.Entry : null),
+                    Exit = DisplayText.Price(ExitPresentation.Exit(s)),
+                    State = s.State.ToString(),
+                    Gross = DisplayText.CompactPercent(ExitPresentation.Realized(s) ? s.GrossPriceReturnPercent : null),
+                    Net = DisplayText.CompactPercent(ExitPresentation.Realized(s) ? s.NetBasePercent : null),
+                    R = ExitPresentation.Realized(s) && s.NetBasePercent is { } net && ExitPresentation.Risk(s.Entry, s.InitialStop) is > 0m and { } riskPct
+                        ? (net / riskPct).ToString("0.###", CultureInfo.InvariantCulture) : DisplayText.Unknown,
+                    Duration = s.DurationHours is { } hours ? hours.ToString("0.#' ч'", CultureInfo.InvariantCulture) : DisplayText.Unknown,
+                    Mark = DisplayText.CompactPercent(s.State == SignalExitScenarioState.Active ? s.MarkGrossPercent : null),
+                    Levels = ExitPresentation.Levels(s.ReachedPercent, s.UnknownPercent),
+                    EntryValue = ExitPresentation.HasModeledEntry(s) ? s.Entry : null,
+                    InitialStopValue = s.InitialStop,
+                    CurrentStopValue = s.CurrentStop,
+                    TargetValue = s.Target,
+                    ExitValue = ExitPresentation.Exit(s),
+                    NetValue = ExitPresentation.Realized(s) ? s.NetBasePercent : null,
+                    EntryUtcValue = s.EnteredAt?.Value,
+                    ExitUtcValue = ExitPresentation.Realized(s) ? s.UpdatedAt.Value : null
+                })
                 .ToArray();
             string[] lifecycle = events.Length == 0
                 ? ["Unknown: нет доступных событий"]
@@ -167,27 +214,168 @@ public sealed partial class TerminalViewModel
                     + (string.IsNullOrWhiteSpace(e.ReasonCode) ? string.Empty : " · " + HumanizeReason(e.ReasonCode))).ToArray();
             string headline = $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {signal.SetupTimeframe} · {TerminalPresentation.Family(signal.Family)}";
             return new(true, headline, row.DirectionBrush, signal.SignalId,
-                DisplayText.Price(signal.ReferencePrice.Price),
+                DisplayText.Price(ExitPresentation.CommonEntry(snapshots)),
                 DisplayText.Price(initialStop),
                 DisplayText.Price(signal.PriceLevels.TakeProfit1),
                 DisplayText.Price(signal.PriceLevels.TakeProfit2),
-                riskReward, string.Empty, scenarios, stopHistory, lifecycle);
+                riskReward, $"Сигнал {DisplayText.Utc(decision)} UTC · цена {DisplayText.Price(signal.ReferencePrice.Price)} · модельный вход {DisplayText.Utc(snapshots.FirstOrDefault(ExitPresentation.HasModeledEntry)?.EnteredAt?.Value)} UTC · риск {DisplayText.CompactPercent(ExitPresentation.Risk(ExitPresentation.CommonEntry(snapshots), initialStop))}", scenarios, stopHistory, lifecycle);
         }
+    }
+
+    private static SignalInspectorView InspectFourHour(SignalRow row, FourHourSignal signal, DesktopFrame chart)
+    {
+        string origin = signal.Origin switch
+        {
+            "Live" => "Наблюдение",
+            "History" => "Реконструкция истории",
+            "Recovery" => "Восстановление после паузы",
+            _ => DisplayText.Unknown
+        };
+        decimal? signalPrice = chart.FourHour?.Candles.FirstOrDefault(x => x.CloseUtc == signal.DecisionUtc
+            && x.AvailableUtc <= chart.FourHourCut)?.Close;
+        string status = $"{origin} · решение {DisplayText.Utc(signal.DecisionUtc)} UTC · цена сигнала {DisplayText.Price(signalPrice)} · риск {DisplayText.CompactPercent(signal.EntryUtc is null ? null : ExitPresentation.Risk(signal.Limit, signal.InitialStop))} · модель OKX · {row.State} · лимит {DisplayText.Number(signal.Limit)} · динамический выход";
+        string[] history = signal.Stops.Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}").ToArray();
+        List<string> lifecycle = [$"{DisplayText.Utc(signal.DecisionUtc)} UTC · решение · начальный SL {DisplayText.Number(signal.InitialStop)}"];
+        if (signal.EntryUtc is { } entry)
+            lifecycle.Add($"{DisplayText.Utc(entry)} UTC · модельный вход {DisplayText.Number(signal.Limit)}");
+        else if (signal.State is "Pending" or "Expired")
+            lifecycle.Add($"Срок лимита до {DisplayText.Utc(signal.ExpiresUtc)} UTC");
+        lifecycle.AddRange(signal.Stops.Where(s => s.AtUtc > signal.DecisionUtc)
+            .Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}"));
+        if (signal.ExitUtc is { } exit)
+            lifecycle.Add($"{DisplayText.Utc(exit)} UTC · выход {DisplayText.Number(signal.ExitPrice)} · net {DisplayText.Percent(signal.NetPercent)}");
+        if (signal.Reason is { } reason) lifecycle.Add(HumanizeReason(reason));
+        string initial = DisplayText.Price(signal.InitialStop);
+        return new(true, $"{signal.Side.ToUpperInvariant()} · {signal.Symbol} · 4h · {signal.Strategy}",
+            row.DirectionBrush, signal.SignalId, DisplayText.Price(signal.EntryUtc is null ? null : signal.Limit), initial, "—", "—", "—", status,
+            [new SignalInspectorScenarioRow("Динамический SL", initial, DisplayText.Price(signal.CurrentStop), "—", "—", "—", signal.Reason ?? signal.State)
+            {
+                State = signal.State, Entry = DisplayText.Price(signal.EntryUtc is null ? null : signal.Limit),
+                Exit = DisplayText.Price(signal.State == "Closed" ? signal.ExitPrice : null),
+                Gross = DisplayText.CompactPercent(signal.State == "Closed" ? signal.GrossPercent : null),
+                Net = DisplayText.CompactPercent(signal.State == "Closed" ? signal.NetPercent : null),
+                R = signal.State == "Closed" && signal.NetPercent is { } net && ExitPresentation.Risk(signal.Limit, signal.InitialStop) is > 0m and { } risk
+                    ? (net / risk).ToString("0.###", CultureInfo.InvariantCulture) : DisplayText.Unknown,
+                Duration = signal.EntryUtc is { } en && signal.ExitUtc is { } ex ? (ex - en).TotalHours.ToString("0.#' ч'", CultureInfo.InvariantCulture) : DisplayText.Unknown,
+                EntryValue = signal.EntryUtc is null ? null : signal.Limit,
+                InitialStopValue = signal.InitialStop,
+                CurrentStopValue = signal.CurrentStop,
+                ExitValue = signal.State == "Closed" ? signal.ExitPrice : null,
+                NetValue = signal.State == "Closed" ? signal.NetPercent : null,
+                EntryUtcValue = signal.EntryUtc,
+                ExitUtcValue = signal.ExitUtc
+            }, .. FourHourJournalProjection.VisibleAlternatives(chart, signal).Select(x => new SignalInspectorScenarioRow(x.Model,
+                DisplayText.Price(x.InitialStop), DisplayText.Price(x.InitialStop), DisplayText.Price(x.Target),
+                DisplayText.CompactPercent(x.MfePercent), DisplayText.CompactPercent(x.MaePercent), (x.Reason ?? x.Status) + " · " + x.Origin)
+                {
+                    Entry = DisplayText.Price(x.Entry), Exit = DisplayText.Price(x.ExitPrice), State = x.Status,
+                    Mark = DisplayText.CompactPercent(x.MtmPercent), Gross = DisplayText.CompactPercent(x.GrossPercent),
+                    Net = DisplayText.CompactPercent(x.NetPercent), R = DisplayText.Number(x.NetR),
+                    Duration = DisplayText.Number(x.DurationHours) + " ч", Levels = ExitPresentation.Levels(x.ReachedPercent, x.UnknownPercent),
+                    EntryValue = x.Entry, InitialStopValue = x.InitialStop, CurrentStopValue = x.InitialStop,
+                    TargetValue = x.Target, ExitValue = x.ExitPrice, NetValue = x.NetPercent,
+                    EntryUtcValue = x.EnteredAt, ExitUtcValue = x.ExitedAt
+                })], history, lifecycle);
+    }
+
+    private static SignalInspectorView InspectVariantTrade(SignalRow row, UnifiedVariantTrade trade)
+    {
+        string origin = trade.Origin switch
+        {
+            "Live" => "Наблюдение",
+            "History" => "Реконструкция истории",
+            "Recovery" => "Восстановление после паузы",
+            _ => DisplayText.Unknown
+        };
+        decimal? risk = trade.EntryUtc.HasValue && trade.EntryPrice is > 0m
+            ? ExitPresentation.Risk(trade.EntryPrice, trade.InitialStop) : null;
+        string status = $"{origin} · {trade.Variant} · {trade.EntryKind} · {trade.ExitPolicy} · решение {DisplayText.Utc(trade.DecisionUtc)} UTC · риск {DisplayText.CompactPercent(risk)} · {row.State}";
+        string[] history = trade.Stops.Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}").ToArray();
+        List<string> lifecycle = [$"{DisplayText.Utc(trade.DecisionUtc)} UTC · решение · начальный SL {DisplayText.Number(trade.InitialStop)}"];
+        if (trade.EntryUtc is { } en)
+            lifecycle.Add($"{DisplayText.Utc(en)} UTC · модельный вход {DisplayText.Number(trade.EntryPrice)} ({trade.EntryKind})");
+        lifecycle.AddRange(trade.Stops.Where(s => s.AtUtc > trade.DecisionUtc)
+            .Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}"));
+        if (trade.ExitUtc is { } ex)
+            lifecycle.Add($"{DisplayText.Utc(ex)} UTC · выход {DisplayText.Number(trade.ExitPrice)} · net {DisplayText.Percent(trade.NetPercent)}");
+        lifecycle.Add(HumanizeReason(trade.Reason));
+        var scenarios = new List<SignalInspectorScenarioRow>
+        {
+            new(trade.ExitPolicy, DisplayText.Price(trade.InitialStop), DisplayText.Price(trade.CurrentStop),
+                DisplayText.Price(trade.Target), DisplayText.CompactPercent(trade.MfePercent),
+                DisplayText.CompactPercent(trade.MaePercent), HumanizeReason(trade.Reason))
+            {
+                State = trade.State,
+                Entry = DisplayText.Price(trade.EntryUtc.HasValue ? trade.EntryPrice : null),
+                Exit = DisplayText.Price(trade.State == "Closed" ? trade.ExitPrice : null),
+                Gross = DisplayText.CompactPercent(trade.State == "Closed" ? trade.GrossPercent : null),
+                Net = DisplayText.CompactPercent(trade.State == "Closed" ? trade.NetPercent : null),
+                R = trade.State == "Closed" ? DisplayText.Number(trade.NetR) : DisplayText.Unknown,
+                Duration = trade.DurationHours is { } h ? h.ToString("0.#' ч'", CultureInfo.InvariantCulture) : DisplayText.Unknown,
+                EntryValue = trade.EntryUtc.HasValue ? trade.EntryPrice : null,
+                InitialStopValue = trade.InitialStop,
+                CurrentStopValue = trade.CurrentStop,
+                TargetValue = trade.Target,
+                ExitValue = trade.State == "Closed" ? trade.ExitPrice : null,
+                NetValue = trade.State == "Closed" ? trade.NetPercent : null,
+                EntryUtcValue = trade.EntryUtc,
+                ExitUtcValue = trade.ExitUtc
+            }
+        };
+        foreach (FourHourExitAlternative x in trade.ExitAlternatives)
+        {
+            scenarios.Add(new(x.Model, DisplayText.Price(x.InitialStop), DisplayText.Price(x.InitialStop),
+                DisplayText.Price(x.Target), DisplayText.CompactPercent(x.MfePercent),
+                DisplayText.CompactPercent(x.MaePercent), $"{x.Reason} · {x.Origin}")
+            {
+                Entry = DisplayText.Price(x.Entry),
+                Exit = DisplayText.Price(x.ExitPrice),
+                State = x.Status,
+                Mark = DisplayText.CompactPercent(x.MtmPercent),
+                Gross = DisplayText.CompactPercent(x.GrossPercent),
+                Net = DisplayText.CompactPercent(x.NetPercent),
+                R = DisplayText.Number(x.NetR),
+                Duration = DisplayText.Number(x.DurationHours) + " ч",
+                Levels = ExitPresentation.Levels(x.ReachedPercent, x.UnknownPercent),
+                EntryValue = x.Entry,
+                InitialStopValue = x.InitialStop,
+                CurrentStopValue = x.InitialStop,
+                TargetValue = x.Target,
+                ExitValue = x.ExitPrice,
+                NetValue = x.NetPercent,
+                EntryUtcValue = x.EnteredAt,
+                ExitUtcValue = x.ExitedAt
+            });
+        }
+        return new(true, $"{trade.Side.ToUpperInvariant()} · {trade.Symbol} · {trade.Timeframe} · {trade.Family} · {trade.Variant}",
+            row.DirectionBrush, trade.SignalId,
+            DisplayText.Price(trade.EntryUtc.HasValue ? trade.EntryPrice : null),
+            DisplayText.Price(trade.InitialStop),
+            DisplayText.Price(trade.Target),
+            "—", DisplayText.Unknown, status, scenarios, history, lifecycle);
     }
 
     private static string HumanizeReason(string? reason) => string.IsNullOrWhiteSpace(reason)
         ? DisplayText.Unknown
         : reason.Replace('-', ' ');
 
-    public bool HasAnalyticalWarning => !Status.IsRunning || SelectedStream?.FaultStage is not null
+    public bool HasAnalyticalWarning => IsLocalFourHour ? CurrentFrame?.FourHour is not { } series || !FourHourReady(series) || IsAnalyticallyLate
+        : (!_attachReadOnly && !Status.IsRunning) || SelectedStream?.FaultStage is not null
         || SelectedStream?.ReadError is not null || IsAnalyticallyLate;
-    public string AnalyticalWarning => !Status.IsRunning
+    public string AnalyticalWarning => IsLocalFourHour && CurrentFrame?.FourHour is null
+        ? _journal.FourHourError ?? "Нет локальных закрытых свечей OKX 4h. Проверьте наблюдатель Prizrak и Retest."
+        : CurrentFrame?.FourHour is { } series ? FourHourReady(series) && IsAnalyticallyLate
+            ? "Закрытые свечи OKX 4h устарели." : FourHourHealth(series)
+        : !_attachReadOnly && !Status.IsRunning
         ? $"Аналитический runtime: {Status.State}. Public WS и актуальная история графика НЕ означают работающие сигналы. Требуется отдельное переключение процесса."
         : SelectedStream?.FaultStage is { } stage ? $"Инструмент в карантине: {stage}. Live-график независим; подтверждённая аналитика остановилась."
         : SelectedStream?.ReadError is { } error ? $"Чтение journal: {error}. Последний срез сохранён, актуальность Unknown."
-        : IsAnalyticallyLate ? "Закрытая аналитика отстаёт от ожидаемого закрытия. Live WS — отдельный канал; пропущенные решения не пересчитываются Desktop."
+        : IsAnalyticallyLate ? _attachReadOnly
+            ? "Нет закрытой аналитики журнала на ожидаемое время. Статус процесса 1ч не проверен."
+            : "Закрытая аналитика отстаёт от ожидаемого закрытия. Live WS — отдельный канал; пропущенные решения не пересчитываются Desktop."
         : string.Empty;
-    public string RuntimeColor => Status.IsRunning && SelectedStream?.FaultStage is null ? "#8EC4AE" : "#E3A28C";
+    public string RuntimeColor => _attachReadOnly ? "#8F9DAD"
+        : Status.IsRunning && SelectedStream?.FaultStage is null ? "#8EC4AE" : "#E3A28C";
     private DesktopStreamJournal? SelectedStream => _journal.Streams.FirstOrDefault(s => s.Selection == Selection);
     private bool IsAnalyticallyLate => CurrentFrame?.LastClosedAt is not { } last
         || ExpectedClose(_clock.GetUtcNow(), Selection.Interval) - last > TimeSpan.FromSeconds(10);
@@ -197,12 +385,64 @@ public sealed partial class TerminalViewModel
 
     private void ApplyJournal(DesktopJournalState journal)
     {
+        if (journal.Scope != Selection.Scope) return;
         string fingerprint = journal.Scope + string.Join(";", journal.Streams.Select(s =>
             $"{s.Selection}:{s.Snapshot.Checkpoint?.CommitHash}:{s.NativeThrough:O}:{s.FaultStage}:{s.ReadError}"))
             + string.Join(";", journal.Deliveries.Select(d => $"{d.StreamId}:{d.OutboxId}:{d.Status}:{d.AttemptsStarted}")) + journal.DeliveryError;
+        DateTimeOffset now = _clock.GetUtcNow();
+        DateTimeOffset updated = journal.FourHour?.UpdatedUtc ?? DateTimeOffset.MinValue;
+        DateTimeOffset cut = updated < now ? updated : now;
+        DateTimeOffset expected = ExpectedClose(now, TimeSpan.FromHours(1));
+        bool fourHourChanged = !IsReadOnly && (_journal.FourHour?.UpdatedUtc != journal.FourHour?.UpdatedUtc
+            || _journal.FourHour?.State != journal.FourHour?.State || _journal.FourHourError != journal.FourHourError
+            || _journal.VariantModels?.TradesSha256 != journal.VariantModels?.TradesSha256
+            || journal.FourHour is not null && (_fourHourCut != cut || _expectedSourceHour != expected));
+        _fourHourCut = cut;
+        _expectedSourceHour = expected;
         _journal = journal;
-        if (_journalFingerprint == fingerprint) return;
-        _journalFingerprint = fingerprint;
+        RefreshModelStatistics(journal);
+        if (_journalFingerprint != fingerprint)
+        {
+            _hourlyRows = ReadHourlyRows(journal);
+            _journalFingerprint = fingerprint;
+            Raise(nameof(Events));
+        }
+        else if (!fourHourChanged)
+        {
+            UpdateStrategyOverview();
+            return;
+        }
+        IReadOnlyList<FourHourSeries> series = IsReadOnly ? [] : journal.FourHour?.Streams ?? [];
+        IEnumerable<SignalRow> variantRows = IsReadOnly || journal.VariantModels is null
+            ? []
+            : journal.VariantModels.Trades
+                .Where(t => t.AvailableUtc <= cut && t.AvailableUtc <= now)
+                .Select(VariantRow);
+        Signals = _hourlyRows
+            .Concat(series.SelectMany(s => FourHourJournalProjection.VisibleSignals(s, cut).Select(signal => FourHourRow(s, signal))))
+            .Concat(variantRows)
+            .DistinctBy(r => r.SignalId).OrderByDescending(r => r.DecisionAt).ThenBy(r => r.SignalId, StringComparer.Ordinal).ToArray();
+        RefreshSignalOptions();
+        StreamHealth = journal.Streams.Select(s => new StreamHealthRow(s.Selection.Symbol, s.Selection.Timeframe,
+            DisplayText.Utc(s.NativeThrough), DisplayText.Utc(s.Snapshot.Checkpoint?.EventTime.Value),
+            DisplayText.Utc(s.View.CurrentMarketState?.Cursor.AsOf.Value),
+            s.ReadError ?? (s.FaultStage is { } stage ? "Quarantined: " + stage : "Journal: сохранённый срез")))
+            .Concat(series.Select(s => new StreamHealthRow(s.Symbol, "4h", DisplayText.Utc(s.SourceCloseUtc),
+                DisplayText.Utc(journal.FourHour?.UpdatedUtc), DisplayText.Utc(s.Candles.Count == 0 ? null : s.Candles[^1].CloseUtc),
+                FourHourHealth(s)))).ToArray();
+        Performance = StrategyPerformance.Project(journal, Signals);
+        UpdateStrategyOverview();
+        FilterSignals();
+        Raise(nameof(Signals)); Raise(nameof(Performance)); Raise(nameof(StreamHealth));
+        if (_candleStore is not null)
+        {
+            _ = LoadMarketChartAsync();
+            if (SelectedSignal is { } activeRow) _ = LoadSignalChartAsync(activeRow);
+        }
+    }
+
+    private List<SignalRow> ReadHourlyRows(DesktopJournalState journal)
+    {
         List<SignalRow> rows = [];
         List<TerminalRow> events = [];
         Dictionary<(string Stream, string Outbox), SignalOutboxDeliverySnapshot> deliveries = journal.Deliveries
@@ -240,14 +480,8 @@ public sealed partial class TerminalViewModel
             events.AddRange(TerminalPresentation.Events(frame));
         }
         _integrityIssues += rows.GroupBy(r => r.SignalId, StringComparer.Ordinal).Sum(group => group.Count() - 1);
-        Signals = rows.DistinctBy(r => r.SignalId).OrderByDescending(r => r.DecisionAt).ThenBy(r => r.SignalId, StringComparer.Ordinal).ToArray();
         Events = events.OrderByDescending(e => e.ObservedAt).Take(500).ToArray();
-        StreamHealth = journal.Streams.Select(s => new StreamHealthRow(s.Selection.Symbol, s.Selection.Timeframe,
-            DisplayText.Utc(s.NativeThrough), DisplayText.Utc(s.Snapshot.Checkpoint?.EventTime.Value),
-            DisplayText.Utc(s.View.CurrentMarketState?.Cursor.AsOf.Value),
-            s.ReadError ?? (s.FaultStage is { } stage ? "Quarantined: " + stage : "Journal: сохранённый срез"))).ToArray();
-        FilterSignals();
-        Raise(nameof(Signals)); Raise(nameof(Events)); Raise(nameof(StreamHealth)); Raise(nameof(SignalSummary));
+        return rows;
     }
 
     private static bool Matches(SignalJournalOutboxItem item, SignalOutboxDeliverySnapshot receipt) =>
@@ -255,19 +489,54 @@ public sealed partial class TerminalViewModel
 
     private void FilterSignals()
     {
-        VisibleSignals = Signals.Where(r => (SignalSymbol == "Все" || r.Symbol == SignalSymbol)
+        bool Includes(SignalRow r) => (SignalSymbol == "Все" || r.Symbol == SignalSymbol)
             && (SignalTimeframe == "Все" || r.Timeframe == SignalTimeframe)
             && (SignalStrategy == "Все" || r.Family == SignalStrategy)
-            && (SignalStatus == "Все" || r.StatusKey == SignalStatus)).ToArray();
-        Raise(nameof(VisibleSignals)); Raise(nameof(SignalSummary));
+            && (SignalSample == "Все" || r.Sample == SignalSample)
+            && (SignalStatus == "Все" || r.StatusKey == SignalStatus)
+            && (SignalVariant == "Все" || r.Variant == SignalVariant)
+            && (SignalMode == "Все" || r.Mode == SignalMode)
+            && (SignalKind == "Все" || r.EntityKind == SignalKind);
+        VisibleSignals = Signals.Where(Includes).ToArray();
+        IEnumerable<SignalRow> candidateSource = _showCandidates || SignalKind == "Кандидат" ? _candidateRows : [];
+        VisibleUnifiedSignals = Signals.Concat(candidateSource).Where(Includes).OrderByDescending(r => r.DecisionAt)
+            .ThenBy(r => r.SignalId, StringComparer.Ordinal).ToArray();
+        // Avalonia may clear SelectedItem while replacing ItemsSource. Rebind by ID without navigating again.
+        SignalRow? selected = SelectedSignal is { } previous ? VisibleUnifiedSignals.FirstOrDefault(s => s.SignalId == previous.SignalId) : null;
+        _applyingSignalRows = true;
+        try { Raise(nameof(VisibleSignals)); Raise(nameof(VisibleUnifiedSignals)); }
+        finally { _applyingSignalRows = false; }
+        if (selected is null) SelectedSignal = null;
+        else
+        {
+            _selectedSignal = selected;
+            Raise(nameof(SelectedSignal)); Raise(nameof(SignalInspector)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalLifecycle));
+            ChartRevision++;
+        }
+        Raise(nameof(SignalSummary));
+        RefreshSignalStatistics();
     }
 
     private void ResetJournalScope()
     {
         _journal = DesktopJournalState.Empty(Selection.Scope); _journalFingerprint = null;
-        Signals = []; VisibleSignals = []; Events = []; StreamHealth = []; SelectedSignal = null;
+        _candidateRows = []; _lastCandidateRead = DateTimeOffset.MinValue;
+        CandidateStatus = "Состояние кандидатов Unknown.";
+        _signalVariant = _signalMode = _signalKind = "Все";
+        RefreshModelStatistics(_journal);
+        _hourlyRows = []; Signals = []; VisibleSignals = []; VisibleUnifiedSignals = []; Events = []; StreamHealth = []; SelectedSignal = null;
+        RefreshSignalStatistics();
+        Performance = StrategyPerformance.Project(_journal, Signals);
+        StrategyOverview = [];
+        _signalTimeframe = _signalStatus = _signalStrategy = _signalSample = "Все";
+        RefreshSignalOptions();
+        UpdateStrategyOverview();
+        foreach (string property in new[] { nameof(IsReadOnly), nameof(SignalTimeframes), nameof(SignalStrategies), nameof(SignalStatuses),
+            nameof(SignalTimeframe), nameof(SignalStrategy), nameof(SignalStatus), nameof(SignalSample),
+            nameof(Performance), nameof(StrategyOverview), nameof(InitialStatisticsTab) }) Raise(property);
         _entryCount = _acknowledgedEntries = _outboxEvents = _acknowledgedEvents = _integrityIssues = 0;
-        foreach (string property in new[] { nameof(Signals), nameof(VisibleSignals), nameof(Events), nameof(StreamHealth), nameof(SignalSummary) }) Raise(property);
+        foreach (string property in new[] { nameof(Signals), nameof(VisibleSignals), nameof(VisibleUnifiedSignals), nameof(CandidateStatus),
+            nameof(SignalVariant), nameof(SignalMode), nameof(SignalKind), nameof(Events), nameof(StreamHealth), nameof(SignalSummary) }) Raise(property);
     }
 
     internal async Task NavigateChartAsync(string symbol, string timeframe)
@@ -282,7 +551,6 @@ public sealed partial class TerminalViewModel
         }
         finally { _deferSelectionRefresh = false; }
         await RefreshAsync(_lifetime.Token).ConfigureAwait(false);
-        await (_currentHistoryTask ?? Task.CompletedTask).ConfigureAwait(false);
     }
 
     private async Task OpenSignalChartAsync()
@@ -290,79 +558,21 @@ public sealed partial class TerminalViewModel
         if (SelectedSignal is not { } row) return;
         try
         {
-            if (SelectedSignal?.SignalId != row.SignalId) return;
-            await NavigateChartAsync(row.Symbol, row.Timeframe).ConfigureAwait(false);
-            if (SelectedSignal?.SignalId != row.SignalId || Selection.Symbol != row.Symbol || Selection.Timeframe != row.Timeframe) return;
+            SignalFocusRevision++;
+            Raise(nameof(SignalFocusRevision));
+            ChartRevision++;
+            await NavigateChartAsync(row.Symbol, row.Timeframe);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception exception) { ShowCommandError(exception); }
     }
 
-    private void QueueHistory() => _ = ChangeHistoryAsync(0);
-
     public Task ChangeHistoryAsync(int move)
     {
-        Task? previousTask = _historyTask;
-        CancellationTokenSource? previousStop = _historyStop;
-        CancellationTokenSource requestStop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _historyStop = requestStop;
-        long request = Interlocked.Increment(ref _historyRequest);
-        previousStop?.Cancel();
-        Task current = LoadHistoryCoreAsync(move, requestStop, request);
-        _currentHistoryTask = current;
-        _historyTask = previousTask is { IsCompleted: false } ? Task.WhenAll(previousTask, current) : current;
-        return current;
-    }
-
-    private async Task LoadHistoryCoreAsync(int move, CancellationTokenSource requestStop, long request)
-    {
-        DesktopSelection selection = Selection;
-        long version = Interlocked.Read(ref _selectionVersion);
-        string? commit = CurrentFrame?.CommitHash;
-        DesktopFrame source = CurrentFrame ?? EmptyFrame(selection);
-        CancellationToken token = requestStop.Token;
-        IsHistoryBusy = true; _historyIssue = string.Empty;
-        try
-        {
-            DesktopFrame frame = move switch
-            {
-                < 0 => await _history.LoadOlderAsync(source, token).ConfigureAwait(false),
-                > 0 => await _history.ReturnToLatestAsync(source, token).ConfigureAwait(false),
-                _ => await _history.ReadAsync(source, token).ConfigureAwait(false)
-            };
-            await _dispatch(() =>
-            {
-                if (request != Interlocked.Read(ref _historyRequest)
-                    || version != Interlocked.Read(ref _selectionVersion) || CurrentFrame?.CommitHash != commit) return;
-                ChartFrame = frame;
-                _historyIssue = frame.History?.Issue ?? string.Empty;
-                if (move != 0) FollowLatest = move > 0;
-                if (move > 0) FitRevision++;
-                Raise(nameof(HistoryText)); NotifyHistoryCommands();
-            }).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception e) when (IsReadFailure(e) || e is HttpRequestException or InvalidOperationException)
-        {
-            await _dispatch(() =>
-            {
-                if (request != Interlocked.Read(ref _historyRequest) || version != Interlocked.Read(ref _selectionVersion)) return;
-                _historyIssue = $"История: {e.GetType().Name}; последний настоящий график сохранён.";
-                Raise(nameof(HistoryText));
-            }).ConfigureAwait(false);
-        }
-        finally
-        {
-            try
-            {
-                await _dispatch(() =>
-                {
-                    if (ReferenceEquals(_historyStop, requestStop)) _historyStop = null;
-                    if (request == Interlocked.Read(ref _historyRequest)) { IsHistoryBusy = false; Raise(nameof(HistoryText)); }
-                }).ConfigureAwait(false);
-            }
-            finally { requestStop.Dispose(); }
-        }
+        // The chartless shell never issues public REST/archive history requests.  Keep the
+        // old command seam as a deterministic no-op for callers compiled against the prior UI.
+        if (move > 0) FollowLatest = true;
+        return Task.CompletedTask;
     }
 
     private static DesktopFrame EmptyFrame(DesktopSelection selection)
@@ -373,12 +583,11 @@ public sealed partial class TerminalViewModel
 
     private void CancelHistory()
     {
-        Interlocked.Increment(ref _historyRequest);
-        _historyStop?.Cancel(); ChartFrame = null; _historyIssue = string.Empty;
+        ChartFrame = null;
         Raise(nameof(HistoryText));
     }
     private void NotifyHistoryCommands()
     {
-        LoadOlderCommand.Notify(); LatestHistoryCommand.Notify(); OpenSignalChartCommand.Notify();
+        OpenSignalChartCommand.Notify();
     }
 }

@@ -22,15 +22,6 @@
           "Avalonia": "12.1.0"
         }
       },
-      "Avalonia.Controls.WebView": {
-        "type": "Direct",
-        "requested": "[12.1.2, )",
-        "resolved": "12.1.2",
-        "contentHash": "vMP8KLA0avtchWxqP/NAhU6MyTbJcExPGvkj8sW73cn7XvcCSW68XOWG6OEv/G34MAQIBlLChxbhKPJ1C6LWPw==",
-        "dependencies": {
-          "Avalonia": "12.0.0"
-        }
-      },
       "Avalonia.Desktop": {
         "type": "Direct",
         "requested": "[12.2.1, )",
@@ -52,17 +43,6 @@
         "contentHash": "Da+juhSGx7lg/X/JPaT/FNr+w2oGdgl+Ezc3nGn/pKBBCvl8cWFNApBbhXLVarMeKpqZQ826Bb9EF3cNc3GWMw==",
         "dependencies": {
           "Avalonia": "12.2.1"
-        }
-      },
-      "ScottPlot.Avalonia": {
-        "type": "Direct",
-        "requested": "[5.1.59, )",
-        "resolved": "5.1.59",
-        "contentHash": "VbWAjgrkyniSQaelgE5tO1KvDLccoOquO5ZXojQRAQJ2LiLPW4fmNc2PiSrOxajgpMZTRLgH0OBJ1q3gq7TgPw==",
-        "dependencies": {
-          "Avalonia": "12.0.0",
-          "Avalonia.Skia": "12.0.0",
-          "ScottPlot": "5.1.59"
         }
       },
       "Avalonia.Angle.Windows.Natives": {
@@ -204,17 +184,6 @@
         "resolved": "3.0.1",
         "contentHash": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
       },
-      "ScottPlot": {
-        "type": "Transitive",
-        "resolved": "5.1.59",
-        "contentHash": "a2xnmMNfhspakKobDfAX5s1GPLFgmEXtRewR9p6bWM91QuCxF5SjHnDbixAcZoU50LPicrCe04sWzIVzdSrmNw==",
-        "dependencies": {
-          "HarfBuzzSharp.NativeAssets.Linux": "8.3.1.1",
-          "SkiaSharp": "3.119.0",
-          "SkiaSharp.HarfBuzz": "3.119.0",
-          "SkiaSharp.NativeAssets.Linux.NoDependencies": "3.119.0"
-        }
-      },
       "SkiaSharp": {
         "type": "Transitive",
         "resolved": "3.119.4",
@@ -224,24 +193,10 @@
           "SkiaSharp.NativeAssets.macOS": "3.119.4"
         }
       },
-      "SkiaSharp.HarfBuzz": {
-        "type": "Transitive",
-        "resolved": "3.119.0",
-        "contentHash": "5ocGzl+RYEZFnUPUbModshnEFvKTku4hTtOBsLvy5MCK2KAHjq5Nw2+uAVUx79Rjh0z8fTojT6ZVav8MJgW0ug==",
-        "dependencies": {
-          "HarfBuzzSharp": "8.3.1.1",
-          "SkiaSharp": "3.119.0"
-        }
-      },
       "SkiaSharp.NativeAssets.Linux": {
         "type": "Transitive",
         "resolved": "3.119.4",
         "contentHash": "UAyVzbqNfZsZbKbzj68zXLyUyF/SbTKmzTfOO6qDu++dtIUMMTzPBe8oOuzU/DiewpfKoUUlOSsJmqWc6blxBw=="
-      },
-      "SkiaSharp.NativeAssets.Linux.NoDependencies": {
-        "type": "Transitive",
-        "resolved": "3.119.0",
-        "contentHash": "e92vdqf1VOETPjy1T67Fs1zPxfGMM1nbrpt69GM5foXSI/iIbq6L9avPz/bl/DbWtb81D0yF/NKjRmXuOZoLcg=="
       },
       "SkiaSharp.NativeAssets.macOS": {
         "type": "Transitive",

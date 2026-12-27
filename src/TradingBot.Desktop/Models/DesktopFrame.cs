@@ -43,9 +43,13 @@ public sealed record DesktopFrame(DesktopSelection Selection, string CommitHash,
     DateTimeOffset? LastWebSocketObservation)
 {
     public DesktopHistoryWindow? History { get; init; }
+    public string? ClosedCandleVenue { get; init; }
+    public FourHourSeries? FourHour { get; init; }
+    public DateTimeOffset? FourHourCut { get; init; }
+    public DateTimeOffset? JournalClosedAt { get; init; }
     public DesktopCandle? LastCandle => Candles.Count == 0 ? null : Candles[^1];
-    public DateTimeOffset? LastClosedAt => LastCandle?.ClosedAt;
-    public DateTimeOffset? CapturedAt => View.CurrentMarketState?.Cursor.AsOf.Value;
+    public DateTimeOffset? LastClosedAt => LastCandle?.ClosedAt ?? JournalClosedAt;
+    public DateTimeOffset? CapturedAt => FourHourCut ?? View.CurrentMarketState?.Cursor.AsOf.Value;
     public int IndicatorCoverage => Overlays.Count(point => point.Features is not null || point.ExitFeatures is not null);
     public int ReconstructedIndicatorPoints => Overlays.Count(static point => point.Reconstructed);
 }
@@ -72,12 +76,25 @@ public sealed record AttemptRow(string Family, string Direction, string Status, 
 public sealed record SignalRow(string SignalId, string Time, string Family, string Direction,
     string Entry, string Stop, string Target, string State)
 {
+    public bool IsCandidate { get; init; }
+    public string EntityKind { get; init; } = "Сигнал";
+    public string Variant { get; init; } = DisplayText.Unknown;
+    public string Version { get; init; } = DisplayText.Unknown;
+    public string Mode { get; init; } = DisplayText.Unknown;
+    public string Source { get; init; } = DisplayText.Unknown;
+    public string Reason { get; init; } = DisplayText.Unknown;
+    public DateTimeOffset? AvailableAt { get; init; }
     public string Symbol { get; init; } = string.Empty;
     public string Timeframe { get; init; } = string.Empty;
     public string StatusKey { get; init; } = "Unknown";
+    public FourHourSignal? FourHour { get; init; }
+    public UnifiedVariantTrade? VariantTrade { get; init; }
+    public string Sample { get; init; } = "Наблюдения";
     public string Delivery { get; init; } = "Unknown";
     public DateTimeOffset? DecisionAt { get; init; }
     public string ShortSignalId => DisplayText.ShortId(SignalId);
+    public bool IsContinuation { get; init; }
+    public string SignalPrice { get; init; } = DisplayText.Unknown;
     public string DisplayEntry { get; init; } = Entry;
     public string DisplayStop { get; init; } = Stop;
     public string DisplayTarget { get; init; } = Target;
@@ -86,7 +103,26 @@ public sealed record SignalRow(string SignalId, string Time, string Family, stri
 }
 public sealed record StatusBadge(string Text, string Foreground, string Background, string Border);
 public sealed record SignalInspectorScenarioRow(string Policy, string InitialStop, string CurrentStop,
-    string Target, string Mfe, string Mae, string Outcome);
+    string Target, string Mfe, string Mae, string Outcome)
+{
+    public string Entry { get; init; } = DisplayText.Unknown;
+    public string Exit { get; init; } = DisplayText.Unknown;
+    public string Gross { get; init; } = DisplayText.Unknown;
+    public string Net { get; init; } = DisplayText.Unknown;
+    public string R { get; init; } = DisplayText.Unknown;
+    public string Duration { get; init; } = DisplayText.Unknown;
+    public string State { get; init; } = DisplayText.Unknown;
+    public string Mark { get; init; } = DisplayText.Unknown;
+    public string Levels { get; init; } = DisplayText.Unknown;
+    public decimal? EntryValue { get; init; }
+    public decimal? InitialStopValue { get; init; }
+    public decimal? CurrentStopValue { get; init; }
+    public decimal? TargetValue { get; init; }
+    public decimal? ExitValue { get; init; }
+    public decimal? NetValue { get; init; }
+    public DateTimeOffset? EntryUtcValue { get; init; }
+    public DateTimeOffset? ExitUtcValue { get; init; }
+}
 public sealed record SignalInspectorView(bool HasSignal, string Headline, string DirectionBrush, string SignalId,
     string Entry, string InitialStop, string Tp1, string Tp2, string RiskReward, string StatusMessage,
     IReadOnlyList<SignalInspectorScenarioRow> Scenarios, IReadOnlyList<string> StopHistory,

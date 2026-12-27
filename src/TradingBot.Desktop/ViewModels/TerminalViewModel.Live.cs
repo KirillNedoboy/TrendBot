@@ -11,14 +11,26 @@ public sealed partial class TerminalViewModel
     private LiveMarketView _liveView = LiveMarketView.Empty("BTCUSDT", "30m");
     public LiveMarketView LiveView => _liveView;
     public AsyncCommand ReconnectCommand { get; }
-    public string ConnectionText => $"Binance public WS: {LiveView.State} · {LiveView.Symbol}/{LiveView.Timeframe} · reconnects {LiveView.Reconnects}";
-    public string LatestPrice => DisplayText.Number(LiveView.Price);
-    public string PriceStateText => LiveView.TickerFreshness switch
-    {
-        DataFreshness.Fresh => "LIVE",
-        DataFreshness.Stale => "STALE",
-        _ => "PRICE UNKNOWN"
-    };
+    private string? _journalVenue = DesktopMarket.Venue;
+    internal string? JournalVenue => IsLocalFourHour ? DesktopMarket.OkxVenue : _journalVenue;
+    internal bool AllowsBinanceChartLive => !_attachReadOnly && JournalVenue == DesktopMarket.Venue;
+    public string ConnectionText => IsLocalFourHour ? $"OKX USDT-SWAP · {SelectedSymbol}/4h · локальный журнал"
+        : _attachReadOnly && CurrentFrame?.ClosedCandleVenue == DesktopMarket.OkxVenue
+            ? $"OKX USDT-SWAP · {SelectedSymbol}/{SelectedTimeframe} · локальный журнал"
+        : _attachReadOnly ? "Локальный журнал · биржевые котировки отключены"
+        : JournalVenue == DesktopMarket.OkxVenue ? $"OKX USDT-SWAP · {SelectedSymbol}/{SelectedTimeframe} · закрытые свечи"
+        : JournalVenue is null ? "Рынок локального процесса не подтверждён"
+        : $"Binance public WS: {LiveView.State} · {LiveView.Symbol}/{LiveView.Timeframe} · reconnects {LiveView.Reconnects}";
+    private decimal? JournalClosePrice => CurrentFrame is { FourHour: { } series, FourHourCut: { } cut }
+        ? series.Candles.LastOrDefault(c => c.CloseUtc <= cut && c.AvailableUtc <= cut)?.Close : CurrentFrame?.LastCandle?.Close;
+    public string LatestPrice => DisplayText.Number(IsLocalFourHour || _attachReadOnly ? JournalClosePrice : LiveView.Price);
+    public string PriceStateText => IsLocalFourHour || _attachReadOnly ? JournalClosePrice is null ? "НЕТ ДАННЫХ" : "ЗАКРЫТИЕ"
+        : LiveView.TickerFreshness switch
+        {
+            DataFreshness.Fresh => "LIVE",
+            DataFreshness.Stale => "STALE",
+            _ => "PRICE UNKNOWN"
+        };
     public string PriceStateBrush => LiveView.TickerFreshness switch
     {
         DataFreshness.Fresh => "#7FC4A8",
@@ -44,20 +56,30 @@ public sealed partial class TerminalViewModel
     private void ApplyLiveView()
     {
         DateTimeOffset now = _clock.GetUtcNow();
-        LiveMarketView next = _liveFeed.Read(SelectedSymbol, SelectedTimeframe, now);
-        if (Set(ref _liveView, next, nameof(LiveView)))
+        string? confirmedVenue = _attachReadOnly ? null : _history.ConfiguredVenue(Selection);
+        bool venueChanged = _journalVenue != confirmedVenue;
+        _journalVenue = confirmedVenue;
+        // Both chart renderers consume LiveView. Keep the independent Binance watchlist out of OKX candles.
+        bool allowLive = AllowsBinanceChartLive;
+        LiveMarketView next = !allowLive ? LiveMarketView.Empty(SelectedSymbol, SelectedTimeframe)
+            : _liveFeed.Read(SelectedSymbol, SelectedTimeframe, now);
+        if (Set(ref _liveView, next, nameof(LiveView)) || venueChanged)
         {
             Raise(nameof(ConnectionText)); Raise(nameof(LatestPrice)); Raise(nameof(PriceStateText)); Raise(nameof(PriceStateBrush));
             Raise(nameof(CompactIntegrityText)); Raise(nameof(IntegrityBadges)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(HistoryReadiness));
             Raise(nameof(SignalReadiness)); ReconnectCommand.Notify();
         }
+        if (venueChanged) ChartRevision++;
         Raise(nameof(LiveTimingText)); Raise(nameof(TechnicalDiagnosticsText));
         foreach (InstrumentItem item in Instruments)
         {
-            LiveMarketView live = item.Symbol == SelectedSymbol ? next : _liveFeed.Read(item.Symbol, SelectedTimeframe, now);
+            LiveMarketView live = _attachReadOnly ? LiveMarketView.Empty(item.Symbol, SelectedTimeframe)
+                : allowLive && item.Symbol == SelectedSymbol
+                ? next : _liveFeed.Read(item.Symbol, SelectedTimeframe, now);
             item.Price = DisplayText.Number(live.Price);
             item.UpdatedAt = live.ReceivedAt is { } at
-                ? $"{Freshness(live.TickerFreshness)} {Clock(at)} UTC" : $"нет public live-данных · {live.State}";
+                ? $"Binance USD-M · {Freshness(live.TickerFreshness)} {Clock(at)} UTC"
+                : _attachReadOnly ? "Котировки отключены" : $"нет Binance USD-M live-данных · {live.State}";
             item.FreshnessBrush = live.ReceivedAt is null ? "#8F9DAD"
                 : live.TickerFreshness switch
                 {

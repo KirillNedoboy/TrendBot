@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using TradingBot.Core;
 using TradingBot.Desktop.Models;
+using TradingBot.Desktop.Services;
 using TradingBot.Infrastructure;
 
 namespace TradingBot.Desktop.ViewModels;
@@ -27,20 +28,51 @@ public static class TerminalPresentation
                 .Select(static e => e.Data).ToArray();
             decimal? stop = signal.PriceLevels.StopLoss ?? alternatives.FirstOrDefault()?.InitialStop;
             decimal? target = signal.PriceLevels.TakeProfit1 ?? alternatives.FirstOrDefault(e => e.Target is not null)?.Target;
-            string state = alternatives.Length == 0 ? signal.AssessmentState
-                : $"active {alternatives.Count(e => e.State == SignalExitScenarioState.Active)} / {alternatives.Length}";
+            bool missingStructuralTarget = signal.Family == nameof(SetupType.DonchianFlowBreakout)
+                && signal.SetupTimeframe.Equals("1h", StringComparison.OrdinalIgnoreCase)
+                && signal.PriceLevels.TakeProfit1 is null && signal.PriceLevels.TakeProfit2 is null
+                && (signal.QualityReasons.Contains("model-target:unknown", StringComparer.Ordinal)
+                    || alternatives.Any(e => e.PolicyKey == "fixed-target" && e.Target is null
+                        && e.State == SignalExitScenarioState.Rejected
+                        && e.TerminalReason == "fixed-structural-target-unavailable"));
+            string targetLabel = missingStructuralTarget
+                ? alternatives.Any(e => e.PolicyKey == "trailing21" && e.State == SignalExitScenarioState.Active)
+                    ? "Нет фикс. TP · трейл. 21"
+                    : "Нет фикс. TP"
+                : DisplayText.Price(target);
+            decimal? modelEntry = ExitPresentation.CommonEntry(alternatives);
+            bool continuation = signal.Family == nameof(SetupType.DonchianFlowBreakout)
+                && signal.SetupTimeframe.Equals("1h", StringComparison.OrdinalIgnoreCase)
+                && signal.QualityReasons.Contains("donchian-continuation-v1", StringComparer.Ordinal);
+            var distinctStates = alternatives.Select(e => e.State).Distinct().ToArray();
+            string aggregate = distinctStates.Length == 0 ? signal.Scenario?.State ?? "Unknown"
+                : distinctStates.Length == 1 ? distinctStates[0].ToString()
+                : distinctStates.Contains(SignalExitScenarioState.Active) ? "Active" : "Mixed";
+            string state = continuation ? "Продолжение" : distinctStates.Length == 0 ? signal.AssessmentState
+                : distinctStates.Length == 1 ? aggregate : string.Join(" · ", alternatives.GroupBy(e => e.State).Select(g => $"{g.Key} {g.Count()}"));
             return new SignalRow(signal.SignalId, Utc(signal.DecisionAt), Family(signal.Family), signal.Direction,
-                DisplayText.Number(signal.ReferencePrice.Price), DisplayText.Number(stop), DisplayText.Number(target), state)
+                DisplayText.Number(modelEntry), DisplayText.Number(stop), DisplayText.Number(target), state)
             {
                 Symbol = signal.Instrument,
+                EntityKind = modelEntry.HasValue ? "Модельный вход" : "Сигнал",
+                Variant = signal.Family switch
+                {
+                    nameof(SetupType.DonchianFlowBreakout) => "Original Donchian Flow",
+                    nameof(SetupType.VolatilityCompressionExpansion) => "Original Compression",
+                    _ => signal.Family
+                },
+                Version = signal.FamilyAlgorithmVersion,
+                Mode = signal.ProfileVersion,
+                Source = signal.Venue + " · journal",
+                Reason = signal.PriceLevels.UnknownReason ?? string.Join("; ", signal.QualityReasons),
                 Timeframe = signal.SetupTimeframe,
                 DecisionAt = DateTimeOffset.Parse(signal.DecisionAt, CultureInfo.InvariantCulture),
-                DisplayEntry = DisplayText.Price(signal.ReferencePrice.Price),
+                DisplayEntry = DisplayText.Price(modelEntry),
+                SignalPrice = DisplayText.Price(signal.ReferencePrice.Price),
                 DisplayStop = DisplayText.Price(stop),
-                DisplayTarget = DisplayText.Price(target),
-                StatusKey = alternatives.Any(e => e.State == SignalExitScenarioState.Active) || alternatives.Length == 0 && signal.Scenario?.State == "Active"
-                    ? "Active" : alternatives.Length != 0 && alternatives.All(e => e.State is SignalExitScenarioState.Closed or SignalExitScenarioState.Expired or SignalExitScenarioState.Rejected)
-                        ? "Completed" : "Unknown"
+                IsContinuation = continuation,
+                DisplayTarget = targetLabel,
+                StatusKey = continuation ? "Unknown" : aggregate
             };
         }).ToArray();
     }
