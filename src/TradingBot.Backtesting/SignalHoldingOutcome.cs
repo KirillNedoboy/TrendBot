@@ -12,7 +12,9 @@ public sealed record ResearchHoldingOutcome(string PolicyVersion, ResearchHoldin
     decimal? MaximumFavorablePercent, decimal? DurationHours, string Reason)
 {
     public bool ActualExecutionObserved { get; }
-    public string ExcursionBasis { get; } = "whole-OHLC-bar-extremum-bounds;intrabar-exit-bar-can-include-post-exit-prices";
+    public string ExcursionBasis => PolicyVersion == FilledSignalExitModels.Version
+        ? "observed-held-price-bounds;intrabar-exit-bar-extrema-excluded"
+        : "whole-OHLC-bar-extremum-bounds;intrabar-exit-bar-can-include-post-exit-prices";
 }
 
 public sealed record ResearchStopChange(UtcTimestamp EffectiveAt, UtcTimestamp EvidenceAvailableAt,

@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using TradingBot.Backtesting;
 using TradingBot.Core;
 using TradingBot.Exchange.Binance;
 using TradingBot.Infrastructure;
@@ -101,6 +102,18 @@ public static class SignalOnlyCommand
 
         if (args.Length >= 2 && args[0] == CommandName && args[1] == "bober-study")
             return await BoberResearchStudyCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "desktop-four-hour")
+            return await ConfirmedBreakoutObserver.RunDesktopAsync(args, output, error, Directory.GetCurrentDirectory(),
+                TimeProvider.System, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == "confirmed-breakout")
+            return await ConfirmedBreakoutObserver.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName
+            && args[1] is "prizrak-study" or "prizrak-c-study" or "prizrak-c-validation" or "prizrak-c45-study" or "prizrak-timeframe-study"
+                or "confirmed-breakout-study")
+            return PrizrakStudyCommand.Run(args, output, error, cancellationToken);
 
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
@@ -554,7 +567,7 @@ public static class SignalOnlyCommand
 
     private static async Task RunConfiguredAsync(SignalOnlyConfiguration configuration,
         TextWriter output, CancellationTokenSource runStop, string? deliveryPath,
-        string? botToken, string? chatId, IReadOnlyList<string> selectedSymbols, bool useOkx = false)
+        string? botToken, string? chatId, string[] selectedSymbols, bool useOkx = false)
     {
         output = TextWriter.Synchronized(output);
         SignalOnlyRuntimeDiagnostics diagnostics = new(configuration.SignalJournalPath + ".runtime-faults.jsonl",
@@ -593,9 +606,11 @@ public static class SignalOnlyCommand
             signalJournal, deliveryStore, telegramHttpClient!,
             SignalOutboxDeliveryPolicy.Default, botToken!, chatId!,
             savedChartDirectory: configuration.SignalJournalPath + ".charts");
+        using SemaphoreSlim? okxStartupGate = useOkx && selectedSymbols.Length > 5
+            ? new SemaphoreSlim(2, 2) : null;
         List<Task> tasks = selectedSymbols
             .Select(symbol => SignalOnlyRuntimeDiagnostics.SuperviseAsync(
-                localStop => RunInstrumentAsync(symbol, configuration, restClient, inputLedger, signalJournal, output, localStop, useOkx),
+                localStop => RunInstrumentAsync(symbol, configuration, restClient, inputLedger, signalJournal, output, localStop, useOkx, okxStartupGate),
                 new(symbol, null, "instrument-worker"), runStop, diagnostics))
             .ToList();
         Task marketCompletion = Task.WhenAll(tasks);
@@ -644,11 +659,31 @@ public static class SignalOnlyCommand
         }
     }
 
+    // The signal worker never requests metadata on its decision path. Consume the existing
+    // instrument-specific observer's point evidence, only if known at the model entry boundary.
+    private static Func<DateTimeOffset, decimal?> CreateFilledExitTickResolver(
+        string journalPath, string symbol, bool useOkx)
+    {
+        if (useOkx)
+        {
+            for (DirectoryInfo? parent = new FileInfo(journalPath).Directory; parent is not null; parent = parent.Parent)
+            {
+                if (!File.Exists(Path.Combine(parent.FullName, "TradingBot.slnx"))) continue;
+                var store = new ProposalTickEvidenceStore(Path.Combine(parent.FullName, StrategyProposalSignalScanner.OutputDirectory));
+                return asOf => store.LastObservedTickAt(symbol, asOf)
+                    ?? (FourHourSignalEngine.TryGetTickSize(symbol, out decimal tick) ? tick : null);
+            }
+        }
+        // No evidence of tick size for this venue; never borrow a different venue's grid.
+        return _ => null;
+    }
+
     private static async Task RunInstrumentAsync(string symbol,
         SignalOnlyConfiguration configuration, IBinancePublicRestClient restClient,
         SqliteNativeBarInputLedger inputLedger,
         SqliteSignalJournalStore signalJournal, TextWriter output,
-        CancellationTokenSource runStop, bool useOkx = false)
+        CancellationTokenSource runStop, bool useOkx = false,
+        SemaphoreSlim? startupGate = null)
     {
         SignalOnlyProcessingContext processing = new(symbol, null, "instrument-initialization");
         try
@@ -666,47 +701,67 @@ public static class SignalOnlyCommand
                 : null;
             try
             {
-                foreach (SignalOnlyTimeframeProfile setting in profiles)
+                bool gateAcquired = false;
+                try
                 {
-                    string setupTimeframe = setting.Profile.Setup!.Timeframe!;
-                    string streamId = SignalOnlyStreamId.For(symbol, setupTimeframe);
-                    processing = new(symbol, setupTimeframe, "native-history-restore");
-                    NativeBarInputLedgerSnapshot snapshot = inputLedger.Read(streamId);
-                    NativePublicKlineFeed feed = snapshot.Receipts.Count != 0
-                        ? configuration.DonchianFlowPolicy is not null
-                            && configuration.ResearchStrategies is null
-                            ? NativePublicKlineFeed.RestoreSetupOnlyFromLedger(restClient, symbol,
-                                setting.Profile, inputLedger)
-                            : NativePublicKlineFeed.RestoreFromLedger(restClient, symbol,
-                                setting.Profile, inputLedger)
-                        : configuration.DonchianFlowPolicy is not null
-                            && configuration.ResearchStrategies is null
-                            ? await NativePublicKlineFeed.WarmupSetupOnlyAsync(restClient, symbol,
-                                setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false)
-                            : await NativePublicKlineFeed.WarmupAsync(restClient, symbol,
-                                setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false);
-                    processing = processing with { Stage = "signal-state-recovery" };
-                    SignalOnlyInstrumentConsumer consumer = new(symbol, setting.Profile,
-                        setting.ScenarioPolicies, feed, inputLedger, signalJournal, multiLane,
-                        configuration.ResearchStrategies, configuration.PriceLevelsPolicy,
-                        configuration.DonchianFlowPolicy, configuration.ExperimentalExitSetVersion,
-                        configuration.ExperimentalExitSetVersion is null ? null
-                            : configuration.SignalJournalPath + ".charts");
-                    consumers.Add((feed, consumer));
-                    if (snapshot.Receipts.Count != 0)
+                    if (startupGate is not null)
                     {
-                        processing = processing with { Stage = "history-backfill" };
-                        await consumer.BackfillAsync(runStop.Token).ConfigureAwait(false);
+                        await startupGate.WaitAsync(runStop.Token).ConfigureAwait(false);
+                        gateAcquired = true;
                     }
-                    processing = processing with { Stage = "initial-market-state" };
-                    await consumer.CaptureExperimentalMarketStateAsync(runStop.Token).ConfigureAwait(false);
-                    await output.WriteLineAsync(JsonSerializer.Serialize(new
+                    foreach (SignalOnlyTimeframeProfile setting in profiles)
                     {
-                        mode = SignalOnlyConfiguration.SignalOnlyMode,
-                        symbol,
-                        setupTimeframe,
-                        inputSequence = inputLedger.Read(streamId).Checkpoint.LastIntakeSequence
-                    })).ConfigureAwait(false);
+                        string setupTimeframe = setting.Profile.Setup!.Timeframe!;
+                        string streamId = SignalOnlyStreamId.For(symbol, setupTimeframe);
+                        processing = new(symbol, setupTimeframe, "native-history-restore");
+                        NativeBarInputLedgerSnapshot snapshot = inputLedger.Read(streamId);
+                        NativePublicKlineFeed feed = snapshot.Receipts.Count != 0
+                            ? configuration.DonchianFlowPolicy is not null
+                                && configuration.ResearchStrategies is null
+                                ? NativePublicKlineFeed.RestoreSetupOnlyFromLedger(restClient, symbol,
+                                    setting.Profile, inputLedger)
+                                : NativePublicKlineFeed.RestoreFromLedger(restClient, symbol,
+                                    setting.Profile, inputLedger)
+                            : configuration.DonchianFlowPolicy is not null
+                                && configuration.ResearchStrategies is null
+                                ? await NativePublicKlineFeed.WarmupSetupOnlyAsync(restClient, symbol,
+                                    setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false)
+                                : await NativePublicKlineFeed.WarmupAsync(restClient, symbol,
+                                    setting.Profile, inputLedger, cancellationToken: runStop.Token).ConfigureAwait(false);
+                        processing = processing with { Stage = "signal-state-recovery" };
+                        SignalOnlyInstrumentConsumer consumer = new(symbol, setting.Profile,
+                            setting.ScenarioPolicies, feed, inputLedger, signalJournal, multiLane,
+                            configuration.ResearchStrategies, configuration.PriceLevelsPolicy,
+                            configuration.DonchianFlowPolicy, configuration.ExperimentalExitSetVersion,
+                            configuration.ExperimentalExitSetVersion is null ? null
+                                : configuration.SignalJournalPath + ".charts",
+                            filledExitTickAt: configuration.ExperimentalExitSetVersion is null ? null
+                                : CreateFilledExitTickResolver(configuration.SignalJournalPath, symbol, useOkx));
+                        consumers.Add((feed, consumer));
+                        if (snapshot.Receipts.Count != 0)
+                        {
+                            processing = processing with { Stage = "history-backfill" };
+                            await consumer.BackfillAsync(runStop.Token).ConfigureAwait(false);
+                        }
+                        processing = processing with { Stage = "initial-market-state" };
+                        await consumer.CaptureExperimentalMarketStateAsync(runStop.Token).ConfigureAwait(false);
+                        await output.WriteLineAsync(JsonSerializer.Serialize(new
+                        {
+                            mode = SignalOnlyConfiguration.SignalOnlyMode,
+                            symbol,
+                            setupTimeframe,
+                            inputSequence = inputLedger.Read(streamId).Checkpoint.LastIntakeSequence
+                        })).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    if (gateAcquired)
+                    {
+                        try { await Task.Delay(TimeSpan.FromMilliseconds(400), runStop.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { }
+                        startupGate!.Release();
+                    }
                 }
 
                 processing = new(symbol, null, "shared-market-stream");
@@ -794,11 +849,78 @@ public static class SignalOnlyCommand
                 : new[] { item.Feed.SetupTimeframe, item.Feed.ContextTimeframe })
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        SignalOnlyInstrumentConsumer[] hourly = consumers.Where(static item => item.Feed.SetupTimeframe == "1h")
+            .Select(static item => item.Consumer).ToArray();
+        if (hourly.Length == 0)
+        {
+            await PumpAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        DateTimeOffset cooldownUntil = DateTimeOffset.MinValue;
+        bool recoveryBlocked = false;
+        TimeSpan phase = TimeSpan.FromSeconds(1 + symbol.Sum(static c => (int)c) % 15);
+        Task market = PumpAsync(lifetime.Token);
+        Task recovery = OkxClosedBarRecovery.RunAsync(TimeProvider.System, phase, OkxClosedBarRecovery.Cadence,
+            RecoverAsync, lifetime.Token);
+        try { await (await Task.WhenAny(market, recovery).ConfigureAwait(false)).ConfigureAwait(false); }
+        finally
+        {
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            try { await Task.WhenAll(market, recovery).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        }
+
+        async Task RecoverAsync(CancellationToken token)
+        {
+            if (recoveryBlocked || DateTimeOffset.UtcNow < cooldownUntil) return;
+            foreach (SignalOnlyInstrumentConsumer consumer in hourly)
+            {
+                try { await consumer.BackfillAsync(scheduledOkx: true, token).ConfigureAwait(false); }
+                catch (OkxScheduledRestException error)
+                {
+                    (recoveryBlocked, cooldownUntil) = OkxClosedBarRecovery.HandleHttpFailure(error, DateTimeOffset.UtcNow);
+                    output.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        kind = recoveryBlocked ? "scheduled-okx-recovery-blocked" : "scheduled-okx-recovery-cooldown",
+                        symbol,
+                        code = $"http-{(int)error.Status}",
+                        retryAt = recoveryBlocked ? (DateTimeOffset?)null : cooldownUntil
+                    }));
+                    return;
+                }
+                catch (HttpRequestException)
+                {
+                    ReportCooldown("transport");
+                    return;
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    ReportCooldown("timeout");
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    SignalOnlyRuntimeDiagnostics.Attach(exception, consumer.ProcessingContext);
+                    throw;
+                }
+            }
+        }
+
+        void ReportCooldown(string code) => output.WriteLine(JsonSerializer.Serialize(new
+        {
+            kind = "scheduled-okx-recovery-cooldown",
+            symbol,
+            code
+        }));
+
         void OnDiagnostic(BinanceStreamDiagnostic diagnostic)
         {
-            foreach ((NativePublicKlineFeed feed, _) in consumers)
+            foreach ((NativePublicKlineFeed feed, SignalOnlyInstrumentConsumer consumer) in consumers)
             {
-                feed.OnStreamDiagnostic(diagnostic);
+                if (feed.SetupTimeframe == "1h") consumer.QueueScheduledOkxDiagnostic(diagnostic);
+                else feed.OnStreamDiagnostic(diagnostic);
             }
             if (diagnostic.Kind != BinanceStreamDiagnosticKind.Duplicate)
             {
@@ -811,38 +933,41 @@ public static class SignalOnlyCommand
                 }));
             }
         }
-        await foreach (BinanceStreamEnvelope envelope in okxStream.ReadKlinesAsync(
-            symbol, timeframes, OnDiagnostic, cancellationToken).ConfigureAwait(false))
+        async Task PumpAsync(CancellationToken token)
         {
-            if (envelope.Payload is not BinanceKlineEvent kline
-                || !StringComparer.Ordinal.Equals(kline.Symbol, symbol))
+            await foreach (BinanceStreamEnvelope envelope in okxStream.ReadKlinesAsync(
+                symbol, timeframes, OnDiagnostic, token).ConfigureAwait(false))
             {
-                throw new InvalidDataException("The OKX public candle stream has an unexpected symbol or event.");
-            }
-            foreach ((NativePublicKlineFeed feed, SignalOnlyInstrumentConsumer consumer) in consumers)
-            {
-                if (kline.Kline.Timeframe != feed.SetupTimeframe
-                    && (feed.SetupOnly || kline.Kline.Timeframe != feed.ContextTimeframe))
+                if (envelope.Payload is not BinanceKlineEvent kline
+                    || !StringComparer.Ordinal.Equals(kline.Symbol, symbol))
                 {
-                    continue;
+                    throw new InvalidDataException("The OKX public candle stream has an unexpected symbol or event.");
                 }
-                try
+                foreach ((NativePublicKlineFeed feed, SignalOnlyInstrumentConsumer consumer) in consumers)
                 {
-                    await consumer.ProcessStreamEnvelopeAsync(envelope,
-                        update => WritePublicCloseAsync(update, symbol, feed.StreamId, journal, output,
-                            feed.SetupTimeframe, consumer.CaptureLiveMarketContext(update)),
-                        () => output.WriteLineAsync(JsonSerializer.Serialize(new
-                        {
-                            kind = "public-stream-receiving",
-                            marketData = "okx-usdt-swap",
-                            symbol,
-                            setupTimeframe = feed.SetupTimeframe
-                        })), cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    SignalOnlyRuntimeDiagnostics.Attach(exception, consumer.ProcessingContext);
-                    throw;
+                    if (kline.Kline.Timeframe != feed.SetupTimeframe
+                        && (feed.SetupOnly || kline.Kline.Timeframe != feed.ContextTimeframe))
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        await consumer.ProcessStreamEnvelopeAsync(envelope,
+                            update => WritePublicCloseAsync(update, symbol, feed.StreamId, journal, output,
+                                feed.SetupTimeframe, consumer.CaptureLiveMarketContext(update)),
+                            () => output.WriteLineAsync(JsonSerializer.Serialize(new
+                            {
+                                kind = "public-stream-receiving",
+                                marketData = "okx-usdt-swap",
+                                symbol,
+                                setupTimeframe = feed.SetupTimeframe
+                            })), scheduledOkx: feed.SetupTimeframe == "1h", token).ConfigureAwait(false);
+                    }
+                    catch (Exception exception)
+                    {
+                        SignalOnlyRuntimeDiagnostics.Attach(exception, consumer.ProcessingContext);
+                        throw;
+                    }
                 }
             }
         }

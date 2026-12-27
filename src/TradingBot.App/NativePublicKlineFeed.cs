@@ -304,19 +304,28 @@ public sealed class NativePublicKlineFeed
     }
 
     /// <summary>Backfills missing native bars without re-evaluating past inputs.</summary>
-    public async Task BackfillAsync(CancellationToken cancellationToken = default)
+    public Task BackfillAsync(CancellationToken cancellationToken = default) =>
+        BackfillAsync(scheduledOkx: false, cancellationToken);
+
+    // Only the 1h OKX consumer may call this; context keeps the identical venue and native TF.
+    internal bool NeedsScheduledOkxBackfill => _restClient is OkxPublicRestClient && SetupTimeframe == "1h"
+        && (RequiresStreamRecovery || !HasCompleteHistory(_timeProvider.GetUtcNow() - OkxClosedBarRecovery.CloseGrace));
+
+    internal async Task BackfillAsync(bool scheduledOkx, CancellationToken cancellationToken)
     {
+        if (scheduledOkx && (_restClient is not OkxPublicRestClient || SetupTimeframe != "1h"))
+            throw new InvalidOperationException("Scheduled closed-bar recovery requires the existing OKX hourly source.");
         ThrowIfLedgerFailed();
         DateTimeOffset requestedAt = _timeProvider.GetUtcNow();
-        await LoadHistoryAsync(_profile.Setup, SetupTimeframe, requestedAt,
-            _setupHistoryBudget, cancellationToken).ConfigureAwait(false);
+        DateTimeOffset cut = scheduledOkx ? requestedAt - OkxClosedBarRecovery.CloseGrace : requestedAt;
+        await LoadHistoryAsync(_profile.Setup, SetupTimeframe, cut,
+            _setupHistoryBudget, scheduledOkx, cancellationToken).ConfigureAwait(false);
         if (!_setupOnly)
         {
-            await LoadHistoryAsync(_profile.Context, ContextTimeframe, requestedAt,
-                _contextHistoryBudget, cancellationToken).ConfigureAwait(false);
+            await LoadHistoryAsync(_profile.Context, ContextTimeframe, cut,
+                _contextHistoryBudget, scheduledOkx, cancellationToken).ConfigureAwait(false);
         }
-        if (HasCompleteCoverage(_profile.Setup, SetupTimeframe, requestedAt)
-            && (_setupOnly || HasCompleteCoverage(_profile.Context, ContextTimeframe, requestedAt)))
+        if (HasCompleteHistory(requestedAt))
         {
             _unresolvedStreamDiagnostics.Remove("websocket-gap");
             _unresolvedStreamDiagnostics.Remove("websocket-disconnect");
@@ -325,12 +334,10 @@ public sealed class NativePublicKlineFeed
         }
     }
 
-    internal bool HasCompleteHistoryNow()
-    {
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        return HasCompleteCoverage(_profile.Setup, SetupTimeframe, now)
-            && (_setupOnly || HasCompleteCoverage(_profile.Context, ContextTimeframe, now));
-    }
+    internal bool HasCompleteHistoryNow() => HasCompleteHistory(_timeProvider.GetUtcNow());
+
+    private bool HasCompleteHistory(DateTimeOffset now) => HasCompleteCoverage(_profile.Setup, SetupTimeframe, now)
+        && (_setupOnly || HasCompleteCoverage(_profile.Context, ContextTimeframe, now));
 
     private void RestoreLedger()
     {
@@ -608,9 +615,14 @@ public sealed class NativePublicKlineFeed
         }
     }
 
+    private Task LoadHistoryAsync(PublicSignalTimeframeConfiguration? timeframe,
+        string expectedTimeframe, DateTimeOffset requestedAt,
+        NativePublicKlineRestHistoryBudget? budget, CancellationToken cancellationToken) =>
+        LoadHistoryAsync(timeframe, expectedTimeframe, requestedAt, budget, singleScheduledPage: false, cancellationToken);
+
     private async Task LoadHistoryAsync(PublicSignalTimeframeConfiguration? timeframe,
         string expectedTimeframe, DateTimeOffset requestedAt,
-        NativePublicKlineRestHistoryBudget? budget, CancellationToken cancellationToken)
+        NativePublicKlineRestHistoryBudget? budget, bool singleScheduledPage, CancellationToken cancellationToken)
     {
         if (timeframe?.HistoryStartUtc is not { } historyStart
             || timeframe.Timeframe is not { } declaredTimeframe
@@ -637,13 +649,15 @@ public sealed class NativePublicKlineFeed
             return;
         }
 
+        // Keep the historical stream/event identity, but record the actual REST venue for new receipts.
+        string restSource = _restClient is OkxPublicRestClient ? "okx-usdt-swap-rest" : "binance-usdm-rest";
         DateTimeOffset pageStart = DateTimeOffset.FromUnixTimeMilliseconds(missingOpen.Value);
         int pagesRequested = 0;
         int rowsRequested = 0;
         long requestedAtMilliseconds = requestedAt.ToUnixTimeMilliseconds();
         while (pageStart < requestedAt)
         {
-            int pageLimit = RestKlinePageLimit;
+            int pageLimit = singleScheduledPage ? OkxClosedBarRecovery.MaximumPageRows : RestKlinePageLimit;
             if (budget is not null)
             {
                 if (pagesRequested >= budget.MaximumPages)
@@ -659,9 +673,13 @@ public sealed class NativePublicKlineFeed
                         $"The {expectedTimeframe} REST row budget was exhausted before history was complete.");
                 }
 
-                pageLimit = Math.Min(RestKlinePageLimit, remainingRows);
+                pageLimit = Math.Min(pageLimit, remainingRows);
             }
 
+            DateTimeOffset pageThrough = singleScheduledPage
+                ? DateTimeOffset.FromUnixTimeMilliseconds(Math.Min(requestedAtMilliseconds,
+                    checked(pageStart.ToUnixTimeMilliseconds() + pageLimit * interval - 1)))
+                : requestedAt;
             IReadOnlyList<BinanceKline> page;
             for (int attempt = 0; ; attempt++)
             {
@@ -676,12 +694,14 @@ public sealed class NativePublicKlineFeed
 
                 try
                 {
-                    page = await _restClient.GetKlinesAsync(_symbol,
-                        expectedTimeframe, pageLimit, pageStart, requestedAt, cancellationToken)
-                        .ConfigureAwait(false);
+                    page = singleScheduledPage
+                        ? await ((OkxPublicRestClient)_restClient).GetScheduledClosedKlinesAsync(_symbol,
+                            expectedTimeframe, pageLimit, pageStart, pageThrough, cancellationToken).ConfigureAwait(false)
+                        : await _restClient.GetKlinesAsync(_symbol, expectedTimeframe, pageLimit,
+                            pageStart, pageThrough, cancellationToken).ConfigureAwait(false);
                     break;
                 }
-                catch (OperationCanceledException) when (budget is null
+                catch (OperationCanceledException) when (!singleScheduledPage && budget is null
                     && !cancellationToken.IsCancellationRequested && attempt < 2)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(attempt + 1), cancellationToken)
@@ -711,26 +731,45 @@ public sealed class NativePublicKlineFeed
                 break;
             }
 
+            if (singleScheduledPage && (page.Count > pageLimit
+                || page.Select(static kline => kline.OpenTimeMilliseconds).Distinct().Count() != page.Count
+                || page.Any(kline => kline.Timeframe != expectedTimeframe
+                    || kline.OpenTimeMilliseconds < pageStart.ToUnixTimeMilliseconds()
+                    || kline.OpenTimeMilliseconds > pageThrough.ToUnixTimeMilliseconds()
+                    || kline.OpenTimeMilliseconds % interval != 0
+                    || kline.CloseTimeMilliseconds != checked(kline.OpenTimeMilliseconds + interval - 1))))
+                throw new InvalidDataException("Scheduled OKX recovery escaped its native range.");
+
             DateTimeOffset receivedAt = _timeProvider.GetUtcNow();
+            long nextOpen = pageStart.ToUnixTimeMilliseconds();
             foreach (BinanceKline kline in page.OrderBy(static item =>
                          item.OpenTimeMilliseconds))
             {
-                if (!kline.IsClosed
-                    || kline.CloseTimeMilliseconds > requestedAtMilliseconds)
+                if (singleScheduledPage)
                 {
-                    continue;
+                    // Recover only the missing prefix. Never reach across a hole, replace a
+                    // committed WS bar, or report an unconfirmed/next-boundary bar as recovered.
+                    while (nextOpen < kline.OpenTimeMilliseconds && HistoryFor(expectedTimeframe).ContainsKey(nextOpen))
+                        nextOpen = checked(nextOpen + interval);
+                    if (kline.OpenTimeMilliseconds != nextOpen || !kline.IsClosed
+                        || kline.CloseTimeMilliseconds >= requestedAtMilliseconds) break;
+                    nextOpen = checked(nextOpen + interval);
+                    if (HistoryFor(expectedTimeframe).ContainsKey(kline.OpenTimeMilliseconds)) continue;
                 }
+                else if (!kline.IsClosed || kline.CloseTimeMilliseconds > requestedAtMilliseconds) continue;
 
                 long sequence = ReserveIntakeSequence();
                 UtcTimestamp observedAt = new(receivedAt);
                 BinanceKlineSourceMetadata source = new(BinanceKlineSourceKind.Rest,
-                    $"binance-usdm-rest:{_symbol}:{expectedTimeframe}", null,
+                    $"{restSource}:{_symbol}:{expectedTimeframe}", null,
                     observedAt, observedAt, sequence);
                 BinanceKlineIngestionResult ingestion = Ingest(_symbol, kline, source);
                 RecordReceipt(sequence, ingestion, _symbol, kline, source,
                     ingestion.Diagnostic?.Code, ingestion.Diagnostic?.Message, null);
                 RecordIngestionDiagnostic(ingestion);
             }
+
+            if (singleScheduledPage) return;
 
             long lastOpen = page.Max(static item => item.OpenTimeMilliseconds);
             long nextStart = checked(lastOpen + interval);

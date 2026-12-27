@@ -10,6 +10,7 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetLockFilePath Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifiers)' == 'win-x64') and '$(NuGetLockFilePath)' == ''">$(MSBuildProjectDirectory)/packages.win-x64.lock.json</NuGetLockFilePath>
     <NuGetAudit>true</NuGetAudit>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
@@ -18,4 +19,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <AssemblyMetadata Include="RepositoryRoot" Value="$(MSBuildThisFileDirectory)" />
+  </ItemGroup>
 </Project>

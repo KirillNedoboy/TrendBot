@@ -3,10 +3,14 @@
 namespace TradingBot.Backtesting;
 
 /// <summary>Finite, availability-ordered scenario replay. No exchange execution or actual-net authority.</summary>
-public static class ModeledEconomicReplayCoordinator
+public static partial class ModeledEconomicReplayCoordinator
 {
     public static ModeledEconomicReplayResult Replay(EconomicReplayPolicy policy, IEnumerable<EconomicPositionRequest> requests,
-        IEnumerable<EconomicReplayObservation> observations, CancellationToken cancellationToken = default)
+        IEnumerable<EconomicReplayObservation> observations, CancellationToken cancellationToken = default) =>
+        ReplayCore(policy, requests, observations, null, cancellationToken);
+
+    internal static ModeledEconomicReplayResult ReplayCore(EconomicReplayPolicy policy, IEnumerable<EconomicPositionRequest> requests,
+        IEnumerable<EconomicReplayObservation> observations, ProposalHistoricalOrder? historical, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(requests);
@@ -43,7 +47,7 @@ public static class ModeledEconomicReplayCoordinator
         ordered.Sort(static (a, b) => a.AvailableAt.Value != b.AvailableAt.Value
             ? a.AvailableAt.Value.CompareTo(b.AvailableAt.Value) : a.EventTime.Value != b.EventTime.Value
                 ? a.EventTime.Value.CompareTo(b.EventTime.Value) : a.StableSequence.CompareTo(b.StableSequence));
-        ReplayState state = new(policy, candidates);
+        ReplayState state = new(policy, candidates, historical);
         foreach (EconomicReplayObservation observation in ordered)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -92,7 +96,7 @@ public static class ModeledEconomicReplayCoordinator
         }
     }
 
-    private sealed class ReplayState
+    private sealed partial class ReplayState
     {
         private readonly EconomicReplayPolicy _policy;
         private readonly Position[] _positions;
@@ -103,9 +107,10 @@ public static class ModeledEconomicReplayCoordinator
         private readonly List<string> _diagnostics = [];
         private decimal _cash, _peak, _drawdown, _tradeRemaining;
 
-        public ReplayState(EconomicReplayPolicy policy, List<EconomicPositionRequest> requests)
+        public ReplayState(EconomicReplayPolicy policy, List<EconomicPositionRequest> requests, ProposalHistoricalOrder? historical)
         {
             _policy = policy;
+            _historical = historical;
             _positions = new Position[requests.Count];
             for (int i = 0; i < requests.Count; i++) _positions[i] = new(requests[i], policy);
             _cash = _peak = policy.InitialCash.Amount;
@@ -163,6 +168,7 @@ public static class ModeledEconomicReplayCoordinator
             foreach (Position position in _positions)
             {
                 if (position.Request.InstrumentId != observation.InstrumentId || position.State != EconomicPositionState.Open || position.Open == 0m) continue;
+                if (HistoricalClockExit(position, observation)) continue;
                 if (position.ReverseDue is not null)
                 {
                     if (observation.EventTime.Value < position.ReverseDue.Value) continue;
@@ -192,7 +198,11 @@ public static class ModeledEconomicReplayCoordinator
                     continue;
                 }
                 bool stop = StopHit(position, observation), target = TargetHit(position, observation);
-                if (stop && target) { Ambiguous(position, "same-OHLC-bar-stop-target-order-unknown"); continue; }
+                if (stop && target)
+                {
+                    if (_historical is null) { Ambiguous(position, "same-OHLC-bar-stop-target-order-unknown"); continue; }
+                    _diagnostics.Add(position.Request.PositionId + ":pessimistic-stop-first-OHLC-collision");
+                }
                 if (!stop && !target) continue;
                 position.Unfilled = 0m;
                 position.ExitRole = stop ? EconomicFillRole.Stop : EconomicFillRole.Target;
@@ -202,7 +212,11 @@ public static class ModeledEconomicReplayCoordinator
                 if (!stop && position.Request.Management.Rule == EconomicExitManagement.PartialTargetTrailing13)
                     position.TargetRemaining ??= position.Open * position.Request.Management.PartialFraction!.Value;
                 if (execution.EventTimeLatency == TimeSpan.Zero)
+                {
                     Fill(position, position.ExitRole.Value, execution, observation, position.TriggerPrice, null);
+                    if (stop && target && _historical is not null && position.State == EconomicPositionState.Closed)
+                        position.Reason = "pessimistic-stop-first-OHLC-collision";
+                }
             }
         }
 
@@ -223,7 +237,7 @@ public static class ModeledEconomicReplayCoordinator
             if (execution.OrderType == EconomicOrderType.Limit)
             {
                 if (observation is not EconomicTradeObservation tick || (buy ? tick.Price.Value > execution.LimitPrice!.Value : tick.Price.Value < execution.LimitPrice!.Value)) return;
-                if (execution.Liquidity == EconomicLiquidity.Maker)
+                if (execution.Liquidity == EconomicLiquidity.Maker && !HistoricalRestingProxy(position, role, observation))
                 {
                     if (observation.Bid is null || observation.Ask is null) { position.Reason = "maker-book-evidence-unknown"; return; }
                     if (buy ? execution.LimitPrice!.Value >= observation.Ask.Value : execution.LimitPrice!.Value <= observation.Bid.Value)
@@ -306,6 +320,7 @@ public static class ModeledEconomicReplayCoordinator
             foreach (Position position in _positions)
             {
                 if (position.Request.InstrumentId != bar.InstrumentId || position.State != EconomicPositionState.Open) continue;
+                if (HistoricalAdaptiveManagement(position, bar)) continue;
                 EconomicExitManagement rule = position.Request.Management.Rule;
                 if (rule == EconomicExitManagement.Reverse55 && history.Count == 55)
                 {

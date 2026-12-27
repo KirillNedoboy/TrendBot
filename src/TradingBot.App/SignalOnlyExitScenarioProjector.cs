@@ -66,7 +66,8 @@ internal static class SignalOnlyExitScenarioProjector
     public static SignalScenarioProjectionSnapshot AddCreated(
         SignalScenarioProjectionSnapshot snapshot, SignalScenarioInput input,
         SignalRecord signal, decimal initialStop, decimal? fixedTarget,
-        SignalScenarioPolicySet policies, out SignalScenarioEvent[] createdEvents)
+        SignalScenarioPolicySet policies, out SignalScenarioEvent[] createdEvents,
+        bool includeFilledAlternatives = false, decimal? modelTick = null, string? origin = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(input);
@@ -83,6 +84,9 @@ internal static class SignalOnlyExitScenarioProjector
 
         List<SignalExitScenarioSnapshot> states = snapshot.ExitScenarioStates.ToList();
         List<SignalScenarioEvent> events = [];
+        if (includeFilledAlternatives)
+            exitPolicies = [.. exitPolicies, .. FilledSignalExitModels.Keys.Select(key =>
+                new ExitPolicy(key, FilledSignalExitModels.Version, ResearchHoldingExit.FixedTarget, false))];
         foreach (ExitPolicy policy in exitPolicies)
         {
             string scenarioId = SignalExitScenarioData.ComputeScenarioId(
@@ -94,13 +98,14 @@ internal static class SignalOnlyExitScenarioProjector
                 SignalExitScenarioState.Active, input.EventTime, input.EventTime,
                 input.AvailabilityTime, input.StableSequence,
                 signal.ReferencePrice.EventId, initialStop, initialStop,
-                policy.Exit == ResearchHoldingExit.FixedTarget ? fixedTarget : null,
+                policy.Version != FilledSignalExitModels.Version && policy.Exit == ResearchHoldingExit.FixedTarget ? fixedTarget : null,
                 entry: null, enteredAt: null, exitedAt: null,
                 grossPriceReturnPercent: null, netBasePercent: null,
                 netElevatedPercent: null, netStressPercent: null,
                 maximumAdversePercent: null, maximumFavorablePercent: null,
                 durationHours: null, outcomeState: "Active:AwaitingNextNativeOpen",
-                terminalReason: null);
+                terminalReason: null, modelTickSize: policy.Version == FilledSignalExitModels.Version ? modelTick : null,
+                filledExitOrigin: policy.Version == FilledSignalExitModels.Version ? origin : null);
             SignalScenarioEvent created = SignalScenarioEvent.CreateExitScenarioEvent(
                 SignalScenarioEventKind.ExitScenarioCreated, episode.AlertEventId,
                 input, data, policies);
@@ -118,7 +123,7 @@ internal static class SignalOnlyExitScenarioProjector
         SignalScenarioInput input, SignalScenarioPolicySet policies,
         IReadOnlyList<ScreenerBar> bars,
         IReadOnlyList<BoberExitResearchPoint> exitFeatures,
-        IReadOnlyDictionary<string, SignalJournalSignal> signals, Action<string>? onSignal = null)
+        IReadOnlyDictionary<string, SignalJournalSignal> signals, Action<string>? onSignal = null, bool isRecovery = false)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -164,33 +169,39 @@ internal static class SignalOnlyExitScenarioProjector
                 continue;
             onSignal?.Invoke(before.SignalId);
 
-            ExitPolicy policy = PoliciesFor(signal).SingleOrDefault(item =>
-                item.Key == before.PolicyKey && item.Version == before.PolicyVersion)
-                ?? throw new InvalidDataException("A persisted exit scenario has no registered policy.");
-            UtcTimestamp confirmedAt = signal.BarInterval.CloseTime;
-            TimeSpan maximumHold = signal.Identity.SetupTimeframe == "30m"
-                ? TimeSpan.FromHours(48) : TimeSpan.FromHours(96);
-            ResearchHoldingPolicy holding = new(policy.Version, policy.Exit,
-                maximumHold, 0.5m, null);
-            ResearchHoldingOutcome outcome;
-            if (policy.UsesBoberReversal)
-            {
-                ResearchReversal? reversal = FindBoberReversal(before, signal,
-                    bars, exitFeatures);
-                outcome = SignalHoldingOutcomeObserver.ObserveCausalReversal(
-                    signal.Identity.Direction, confirmedAt, before.InitialStop!.Value,
-                    bars, holding, reversal);
-            }
+            SignalExitScenarioData after;
+            if (before.PolicyVersion == FilledSignalExitModels.Version)
+                after = ObserveFilled(before, signal, input, bars, isRecovery);
             else
             {
-                ResearchHoldingTrace trace = SignalHoldingOutcomeObserver.ObserveWithTrace(
-                    signal.Identity.Direction, confirmedAt, before.InitialStop!.Value,
-                    before.Target, bars, holding);
-                outcome = trace.Outcome;
-            }
+                ExitPolicy policy = PoliciesFor(signal).SingleOrDefault(item =>
+                    item.Key == before.PolicyKey && item.Version == before.PolicyVersion)
+                    ?? throw new InvalidDataException("A persisted exit scenario has no registered policy.");
+                UtcTimestamp confirmedAt = signal.BarInterval.CloseTime;
+                TimeSpan maximumHold = signal.Identity.SetupTimeframe == "30m"
+                    ? TimeSpan.FromHours(48) : TimeSpan.FromHours(96);
+                ResearchHoldingPolicy holding = new(policy.Version, policy.Exit,
+                    maximumHold, 0.5m, null);
+                ResearchHoldingOutcome outcome;
+                if (policy.UsesBoberReversal)
+                {
+                    ResearchReversal? reversal = FindBoberReversal(before, signal,
+                        bars, exitFeatures);
+                    outcome = SignalHoldingOutcomeObserver.ObserveCausalReversal(
+                        signal.Identity.Direction, confirmedAt, before.InitialStop!.Value,
+                        bars, holding, reversal);
+                }
+                else
+                {
+                    ResearchHoldingTrace trace = SignalHoldingOutcomeObserver.ObserveWithTrace(
+                        signal.Identity.Direction, confirmedAt, before.InitialStop!.Value,
+                        before.Target, bars, holding);
+                    outcome = trace.Outcome;
+                }
 
-            SignalExitScenarioData after = FromOutcome(before, outcome, input,
-                bars[^1].Bar.EventId);
+                after = FromOutcome(before, outcome, input,
+                    bars[^1].Bar.EventId);
+            }
             bool stopChanged = before.CurrentStop != after.CurrentStop;
             bool entryChanged = before.Entry != after.Entry;
             bool terminal = after.State != SignalExitScenarioState.Active;
@@ -217,8 +228,30 @@ internal static class SignalOnlyExitScenarioProjector
         return (result, [.. emitted]);
     }
 
+    private static SignalExitScenarioData ObserveFilled(SignalExitScenarioData before, SignalRecord signal,
+        SignalScenarioInput input, IReadOnlyList<ScreenerBar> bars, bool isRecovery)
+    {
+        var confirmed = signal.BarInterval.CloseTime;
+        var first = bars.FirstOrDefault(b => b.Bar.OpenTime.Value >= confirmed.Value);
+        // Legacy confirmed hourly/half-hour signals share the strict immediate next open;
+        // never use the candidate's reference price or a later available substitute.
+        if (first is null || first.Bar.OpenTime.Value != confirmed.Value)
+        {
+            var missing = new ResearchHoldingOutcome(before.PolicyVersion, ResearchHoldingState.MissingPath,
+                before.EnteredAt, null, before.Entry, before.InitialStop, null, null,
+                before.MaximumAdversePercent, before.MaximumFavorablePercent, null, "immediate-next-open-missing");
+            return FromOutcome(before, missing, input, bars[^1].Bar.EventId, isRecovery: isRecovery);
+        }
+        var result = FilledSignalExitModels.Observe(before.PolicyKey, before.Direction,
+            first.Bar.Open.Value, first.Bar.OpenTime, before.InitialStop!.Value, before.ModelTickSize,
+            bars, input.AvailabilityTime);
+        // A rejected policy (including a gap across the initial stop) is never a filled position.
+        return FromOutcome(before, result.Holding, input, bars[^1].Bar.EventId, result, isRecovery);
+    }
+
     private static SignalExitScenarioData FromOutcome(SignalExitScenarioData before,
-        ResearchHoldingOutcome outcome, SignalScenarioInput input, string sourceEventId)
+        ResearchHoldingOutcome outcome, SignalScenarioInput input, string sourceEventId,
+        FilledSignalExitResult? modeled = null, bool isRecovery = false)
     {
         SignalExitScenarioState state = outcome.State switch
         {
@@ -238,13 +271,14 @@ internal static class SignalOnlyExitScenarioProjector
             ? null : outcome.Reason;
         decimal? duration = outcome.DurationHours;
         if (state != SignalExitScenarioState.Active && duration is null
+            && (before.PolicyVersion != FilledSignalExitModels.Version || state == SignalExitScenarioState.Closed)
             && outcome.EnteredAt is { } entered)
             duration = (decimal)(exitedAt!.Value - entered.Value).TotalHours;
         return new SignalExitScenarioData(before.ScenarioId, before.SignalId,
             before.PolicyKey, before.PolicyVersion, before.Direction, state,
             before.CreatedAt, input.EventTime, input.AvailabilityTime,
             input.StableSequence, sourceEventId, before.InitialStop, currentStop,
-            before.Target, outcome.Entry, outcome.EnteredAt, exitedAt,
+            modeled?.Target ?? before.Target, outcome.Entry, outcome.EnteredAt, exitedAt,
             outcome.GrossPriceReturnPercent,
             SignalValidationAnalysis.ModeledNet(before.Direction,
                 outcome.GrossPriceReturnPercent, BaseCost),
@@ -255,7 +289,13 @@ internal static class SignalOnlyExitScenarioProjector
             outcome.MaximumAdversePercent, outcome.MaximumFavorablePercent,
             duration, state == SignalExitScenarioState.Active
                 ? "Active:" + outcome.State + ":" + outcome.Reason
-                : state + ":" + outcome.Reason, terminalReason);
+                : state + ":" + outcome.Reason, terminalReason,
+            exitPrice: modeled?.ExitPrice, modelTickSize: before.ModelTickSize, markPrice: modeled?.MarkPrice,
+            markedAt: modeled?.MarkedAt, markGrossPercent: modeled?.MarkGrossPercent,
+            reachedPercent: modeled is null ? null : new(modeled.ReachedPercent),
+            unknownPercent: modeled is null ? null : new(modeled.UnknownPercent),
+            filledExitOrigin: before.FilledExitOrigin,
+            filledExitRecoveryObserved: before.FilledExitRecoveryObserved == true || isRecovery ? true : null);
     }
 
     private static ResearchReversal? FindBoberReversal(SignalExitScenarioData scenario,

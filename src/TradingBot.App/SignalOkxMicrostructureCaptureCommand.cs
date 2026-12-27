@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using TradingBot.Core;
@@ -23,8 +24,14 @@ public static class SignalOkxMicrostructureCaptureCommand
         WriteIndented = true
     };
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error,
-        CancellationToken cancellationToken = default)
+    public static Task<int> RunAsync(string[] args, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken = default) =>
+        RunCoreAsync(args, output, error, null, null, cancellationToken);
+
+    internal static async Task<int> RunCoreAsync(string[] args, TextWriter output, TextWriter error,
+        Func<Action<object>, CancellationToken, Task>? synthetic,
+        Func<string, long>? freeBytes, CancellationToken cancellationToken,
+        Action<SignalOkxCapturePublicationStage>? onStage = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -32,13 +39,71 @@ public static class SignalOkxMicrostructureCaptureCommand
 
         if (!TryParseOptions(args, out CaptureOptions? options, out string? parseError))
         {
-            await error.WriteLineAsync(parseError).ConfigureAwait(false);
+            await SignalOkxCaptureReceipt.TryReportErrorAsync(error, parseError!).ConfigureAwait(false);
             return 2;
         }
 
-        Directory.CreateDirectory(options!.OutputDirectory);
-        string eventsPath = Path.Combine(options.OutputDirectory, "events.jsonl.gz");
-        string summaryPath = Path.Combine(options.OutputDirectory, "capture-summary.json");
+        try
+        {
+            CaptureOptions parsed = options!;
+            bool stopBeforeStart = parsed.StopFile is not null && File.Exists(parsed.StopFile);
+            if (synthetic is null && !stopBeforeStart)
+            {
+                await SignalOkxCaptureReceipt.TryReportErrorAsync(error, "OKX capture rejected: NETWORK NO-GO")
+                    .ConfigureAwait(false);
+                return 1;
+            }
+
+            return await CaptureAsync(parsed, output, error, synthetic,
+                freeBytes ?? (static path => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace), stopBeforeStart, onStage, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // No exception messages: transports may include sensitive URLs.
+            await SignalOkxCaptureReceipt.TryReportErrorAsync(error, $"OKX capture failed before verified commit: {ex.GetType().Name}")
+                .ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    private static async Task<int> CaptureAsync(CaptureOptions options, TextWriter output, TextWriter error,
+        Func<Action<object>, CancellationToken, Task>? synthetic,
+        Func<string, long> freeBytes, bool stopBeforeStart, Action<SignalOkxCapturePublicationStage>? onStage,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const int summaryReserve = SignalOkxCaptureReceipt.MaxMarkerBytes;
+        const string eventsFile = "events.jsonl.gz";
+        const string summaryFile = "capture-summary.json";
+        const string summaryKind = "okx-microstructure-capture-summary-v1";
+        long maxBytes = options.MaxMegabytes * 1024L * 1024L;
+        SignalOkxCaptureReceiptState existing = SignalOkxCaptureReceipt.Inspect(options.OutputDirectory, summaryKind,
+            eventsFile, summaryFile, maxBytes);
+        if (existing is not SignalOkxCaptureReceiptState.Empty)
+        {
+            // Preserve existing retry refusal, distinguishing verified, incomplete and unknown sessions.
+            await SignalOkxCaptureReceipt.TryReportErrorAsync(error, $"OKX capture retry refused: {existing}")
+                .ConfigureAwait(false);
+            return 1;
+        }
+        long reserve = stopBeforeStart ? 0 : 5L * 1024 * 1024 * 1024;
+        void RequireSpace(long pending)
+        {
+            if (freeBytes(options.OutputDirectory) < reserve + pending)
+            {
+                throw new IOException("Capture disk reserve.");
+            }
+        }
+
+        RequireSpace(summaryReserve);
+        Directory.CreateDirectory(options.OutputDirectory);
+        if (Directory.EnumerateFileSystemEntries(options.OutputDirectory).Any())
+        {
+            throw new IOException("Capture requires an empty directory.");
+        }
+        string eventsPath = Path.Combine(options.OutputDirectory, eventsFile);
+        string summaryPath = Path.Combine(options.OutputDirectory, summaryFile);
 
         LaneCFeatureConfiguration laneCConfig = new(
             "lane-c-formulas-v1",
@@ -62,10 +127,9 @@ public static class SignalOkxMicrostructureCaptureCommand
         using SignalMultiLaneMarketData multiLane = new(options.Symbol, multiLanePolicy, rest);
         OkxPublicWebSocketClient ws = new();
 
-        long maxBytes = options.MaxMegabytes * 1024L * 1024L;
         DateTimeOffset startedUtc = DateTimeOffset.UtcNow;
-        DateTimeOffset? deadlineUtc = options.DurationSeconds > 0
-            ? startedUtc.AddSeconds(options.DurationSeconds) : null;
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        bool DeadlineReached() => options.DurationSeconds > 0 && elapsed.Elapsed.TotalSeconds >= options.DurationSeconds;
 
         long bookEvents = 0;
         long bookSnapshotsWritten = 0;
@@ -76,16 +140,23 @@ public static class SignalOkxMicrostructureCaptureCommand
         long laneCReadySamples = 0;
         long absorptionCandidates = 0;
         long bytesWrittenUncompressed = 0;
+        long marketRecordsWritten = 0;
         string stopReason = "completed";
         DateTimeOffset lastBookWriteUtc = DateTimeOffset.MinValue;
         object writeSync = new();
 
         using CancellationTokenSource runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        await using (FileStream fileStream = new(eventsPath, FileMode.Create, FileAccess.Write, FileShare.Read))
-        await using (GZipStream gzipStream = new(fileStream, CompressionLevel.Fastest, leaveOpen: true))
-        await using (StreamWriter writer = new(gzipStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+        // The quota sits below gzip so buffered writes and the footer cannot overshoot it.
+        using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using FileStream fileStream = new(eventsPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1);
+        using (var bounded = new CaptureSink(fileStream, digest, maxBytes - summaryReserve,
+            n => RequireSpace(n + summaryReserve)))
+        using (GZipStream gzipStream = new(bounded, CompressionLevel.Fastest, leaveOpen: true))
+        using (StreamWriter writer = new(gzipStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
         {
-            void WriteRecord(object record)
+            void WriteRecord(object record) => WriteLine(record, marketRecord: true);
+
+            void WriteLine(object record, bool marketRecord)
             {
                 string line = JsonSerializer.Serialize(record, JsonOptions);
                 lock (writeSync)
@@ -94,14 +165,18 @@ public static class SignalOkxMicrostructureCaptureCommand
                     {
                         return;
                     }
-                    if (fileStream.Length >= maxBytes)
+                    if (DeadlineReached())
                     {
-                        stopReason = "max-bytes-reached";
+                        stopReason = "duration-elapsed";
                         runCts.Cancel();
                         return;
                     }
                     writer.WriteLine(line);
-                    bytesWrittenUncompressed += Encoding.UTF8.GetByteCount(line) + 1;
+                    if (marketRecord)
+                    {
+                        marketRecordsWritten++;
+                    }
+                    bytesWrittenUncompressed += Encoding.UTF8.GetByteCount(line) + Encoding.UTF8.GetByteCount(writer.NewLine);
                 }
             }
 
@@ -143,13 +218,13 @@ public static class SignalOkxMicrostructureCaptureCommand
                 Interlocked.Increment(ref bookEvents);
                 if (state.Kind != BinanceOrderBookStateKind.Ready)
                 {
-                    WriteRecord(new
+                    WriteLine(new
                     {
                         kind = "book-recovering",
                         symbol = options.Symbol,
                         seqId = state.LastUpdateId,
                         receivedUtc = (state.LastReceiveTime?.Value ?? DateTimeOffset.UtcNow).ToString("O", CultureInfo.InvariantCulture)
-                    });
+                    }, marketRecord: false);
                     return;
                 }
                 DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -190,14 +265,16 @@ public static class SignalOkxMicrostructureCaptureCommand
                 }
             }
 
-            if (options.StopFile is not null && File.Exists(options.StopFile))
+            if (stopBeforeStart)
             {
                 stopReason = "stop-file-requested";
             }
             else
             {
-                Task streamTask = ws.ReadPublicMultiLaneAsync(options.Symbol, OnMarket, OnBook, OnLiquidation, runCts.Token);
-                Task sampleTask = Task.Run(async () =>
+                Task streamTask = synthetic is null
+                    ? ws.ReadPublicMultiLaneAsync(options.Symbol, OnMarket, OnBook, OnLiquidation, runCts.Token)
+                    : synthetic(WriteRecord, runCts.Token);
+                Task sampleTask = synthetic is not null ? Task.Delay(Timeout.Infinite, runCts.Token) : Task.Run(async () =>
                 {
                     TimeSpan interval = TimeSpan.FromSeconds(options.SampleIntervalSeconds);
                     while (!runCts.IsCancellationRequested)
@@ -217,7 +294,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                             break;
                         }
                         DateTimeOffset now = DateTimeOffset.UtcNow;
-                        if (deadlineUtc is { } limit && now >= limit)
+                        if (DeadlineReached())
                         {
                             stopReason = "duration-elapsed";
                             runCts.Cancel();
@@ -247,7 +324,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                                 Interlocked.Increment(ref absorptionCandidates);
                             }
                         }
-                        WriteRecord(new
+                        WriteLine(new
                         {
                             kind = "lane-c-sample",
                             symbol = options.Symbol,
@@ -278,7 +355,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                                 eventUtc = latestLiq.EventTime.Value.ToString("O", CultureInfo.InvariantCulture)
                             },
                             reasons = laneC?.Reasons.ToArray() ?? ["microstructure-warming-up"]
-                        });
+                        }, marketRecord: false);
                         lock (writeSync)
                         {
                             writer.Flush();
@@ -296,7 +373,7 @@ public static class SignalOkxMicrostructureCaptureCommand
                             runCts.Cancel();
                             break;
                         }
-                        if (deadlineUtc is { } limit && DateTimeOffset.UtcNow >= limit)
+                        if (DeadlineReached())
                         {
                             stopReason = "duration-elapsed";
                             runCts.Cancel();
@@ -313,23 +390,27 @@ public static class SignalOkxMicrostructureCaptureCommand
                     }
                 }, CancellationToken.None);
 
+                Task first = await Task.WhenAny(streamTask, sampleTask, timerTask).ConfigureAwait(false);
+                bool requestedStop = runCts.IsCancellationRequested;
+                runCts.Cancel();
+                Task workers = Task.WhenAll(streamTask, sampleTask, timerTask);
                 try
                 {
-                    await Task.WhenAny(streamTask, sampleTask, timerTask).ConfigureAwait(false);
+                    await workers.ConfigureAwait(false);
                 }
-                catch (Exception) when (runCts.IsCancellationRequested)
+                catch (OperationCanceledException) when (workers.IsCanceled && !first.IsCanceled)
                 {
+                    // Other workers were cancelled during cleanup, not faulted.
                 }
-                finally
+                catch (OperationCanceledException) when (workers.IsCanceled && requestedStop)
                 {
-                    runCts.Cancel();
-                    try
-                    {
-                        await Task.WhenAll(streamTask, sampleTask, timerTask).ConfigureAwait(false);
-                    }
-                    catch (Exception) when (runCts.IsCancellationRequested)
-                    {
-                    }
+                    // A timer or stop file can cancel the stream before the timer task exits.
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((!requestedStop && synthetic is null) || marketRecordsWritten == 0)
+                {
+                    throw new InvalidDataException("Unexpected stream termination or empty capture.");
                 }
             }
 
@@ -339,14 +420,20 @@ public static class SignalOkxMicrostructureCaptureCommand
             }
         }
 
-        long compressedBytes = new FileInfo(eventsPath).Length;
+        fileStream.Flush(flushToDisk: true);
+        long compressedBytes = fileStream.Length;
+        fileStream.Dispose(); // All payload I/O has succeeded before the commit marker is written.
 
         DateTimeOffset endedUtc = DateTimeOffset.UtcNow;
         var summary = new
         {
-            kind = "okx-microstructure-capture-summary-v1",
+            kind = summaryKind,
             execution = "none",
-            marketData = "okx-usdt-swap",
+            synthetic = synthetic is not null,
+            hasRecords = bytesWrittenUncompressed > 0,
+            coverageVerified = false,
+            marketRecordsWritten,
+            marketData = synthetic is null ? "okx-usdt-swap" : "synthetic",
             symbol = options.Symbol,
             instId = OkxPublicRestClient.ToOkxInstId(options.Symbol),
             startedUtc = startedUtc.ToString("O", CultureInfo.InvariantCulture),
@@ -369,15 +456,48 @@ public static class SignalOkxMicrostructureCaptureCommand
                 laneCReadySamples,
                 absorptionCandidates
             },
+            eventsSha256 = Convert.ToHexString(digest.GetHashAndReset()),
             compressedBytes,
             uncompressedBytes = bytesWrittenUncompressed,
             eventsFile = Path.GetFileName(eventsPath)
         };
         string summaryJson = JsonSerializer.Serialize(summary, IndentedJsonOptions);
-        await File.WriteAllTextAsync(summaryPath, summaryJson, new UTF8Encoding(false), CancellationToken.None)
-            .ConfigureAwait(false);
-        await output.WriteLineAsync(summaryJson).ConfigureAwait(false);
-        return 0;
+        byte[] summaryBytes = Encoding.UTF8.GetBytes(summaryJson);
+        if (summaryBytes.Length > summaryReserve || compressedBytes + summaryBytes.Length > maxBytes)
+        {
+            throw new IOException("Capture summary quota exceeded.");
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireSpace(summaryBytes.Length);
+        SignalOkxCaptureReceipt.Publish(summaryPath, summaryBytes, cancellationToken, onStage);
+        return await SignalOkxCaptureReceipt.ReportCommittedAsync(output, error, summaryJson, onStage).ConfigureAwait(false);
+    }
+
+    // Synchronous, single writer under writeSync. Tracks logical bytes, not filesystem allocation.
+    internal sealed class CaptureSink(Stream target, IncrementalHash digest, long limit, Action<long> requireSpace) : Stream
+    {
+        private long written;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => written;
+        public override long Position { get => written; set => throw new NotSupportedException(); }
+        public override void Flush() => target.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (buffer.Length > limit - written)
+            {
+                throw new IOException("Capture quota exceeded.");
+            }
+            requireSpace(buffer.Length);
+            target.Write(buffer);
+            digest.AppendData(buffer);
+            written += buffer.Length;
+        }
     }
 
     internal static bool TryParseOptions(string[] args, out CaptureOptions? options, out string? error)

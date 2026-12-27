@@ -39,19 +39,21 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IHistoryD
 
     public async Task<HistoryDisplayPage> GetDisplayClosedAsync(MarketSeriesKey series, HistoryTimeRange range, CancellationToken cancellationToken)
     {
-        try { return await ReadClosedAsync(series, range, cancellationToken).ConfigureAwait(false); }
+        try { return await ReadClosedAsync(series, range, cancellationToken, publicDisplay: true).ConfigureAwait(false); }
         catch (HistorySourceException error) when (error.HttpStatus is 429 or 418)
         { throw new HistorySourceException(error.HttpStatus, error.RetryAt, true); }
     }
 
-    private async Task<HistoryDisplayPage> ReadClosedAsync(MarketSeriesKey series, HistoryTimeRange range, CancellationToken cancellationToken)
+    private async Task<HistoryDisplayPage> ReadClosedAsync(MarketSeriesKey series, HistoryTimeRange range,
+        CancellationToken cancellationToken, bool publicDisplay = false)
     {
         RequireDisplaySeries(series); policy.RequireAllowed(series, range);
         long expected = series.Interval.CountBars(range);
         if (expected > options.PageBars) throw new ArgumentOutOfRangeException(nameof(range));
         if (range.EndExclusiveUtc > clock.GetUtcNow()) throw new InvalidOperationException("REST range is not closed yet.");
-        string endpoint = series.Product == HistoryMarketProduct.Spot
-            ? "https://api.binance.com/api/v3/klines" : "https://fapi.binance.com/fapi/v1/klines";
+        // The read-only Spot chart uses Binance's documented market-data-only host, not trading or account access.
+        string endpoint = series.Product != HistoryMarketProduct.Spot ? "https://fapi.binance.com/fapi/v1/klines"
+            : publicDisplay ? "https://data-api.binance.vision/api/v3/klines" : "https://api.binance.com/api/v3/klines";
         string query = string.Create(CultureInfo.InvariantCulture,
             $"?symbol={Uri.EscapeDataString(series.Instrument)}&interval={series.Interval.Code}&startTime={range.StartUtc.ToUnixTimeMilliseconds()}&endTime={range.EndExclusiveUtc.ToUnixTimeMilliseconds() - 1}&limit={expected}");
         await requestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -142,18 +144,19 @@ public sealed class BinanceHistoryPublicSource : IHistoryPublicSource, IHistoryD
     public async Task<IHistoryDisplaySession> ConnectDisplayAsync(MarketSeriesKey series, CancellationToken cancellationToken)
     {
         RequireDisplaySeries(series);
-        try { return await ConnectCoreAsync(series, cancellationToken).ConfigureAwait(false); }
+        try { return await ConnectCoreAsync(series, cancellationToken, publicDisplay: true).ConfigureAwait(false); }
         catch (HistorySourceException error) when (error.HttpStatus is 429 or 418)
         { throw new HistorySourceException(error.HttpStatus, error.RetryAt, true); }
     }
 
-    private async Task<Session> ConnectCoreAsync(MarketSeriesKey series, CancellationToken cancellationToken)
+    private async Task<Session> ConnectCoreAsync(MarketSeriesKey series, CancellationToken cancellationToken,
+        bool publicDisplay = false)
     {
         // The entire current forming interval must be explicitly granted, including its future close.
         DateTimeOffset open = series.Interval.Floor(clock.GetUtcNow());
         policy.RequireAllowed(series, new(open, series.Interval.EndExclusive(open)));
-        string prefix = series.Product == HistoryMarketProduct.Spot
-            ? "wss://stream.binance.com:9443/ws/" : "wss://fstream.binance.com/market/ws/";
+        string prefix = series.Product != HistoryMarketProduct.Spot ? "wss://fstream.binance.com/market/ws/"
+            : publicDisplay ? "wss://data-stream.binance.vision/ws/" : "wss://stream.binance.com:9443/ws/";
         Uri uri = new(prefix + series.Instrument.ToLowerInvariant() + "@kline_" + series.Interval.Code);
         IBinanceWebSocketTransport transport = sockets.Create();
         try

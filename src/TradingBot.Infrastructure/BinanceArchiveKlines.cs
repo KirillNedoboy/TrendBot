@@ -84,12 +84,20 @@ public static class BinanceArchiveKlines
         return capture with { Rows = rows };
     }
 
-    public static ImmutableValueList<ArchiveKline> Parse(byte[] zipBytes, string symbol, string timeframe, DateOnly month)
+    public static ImmutableValueList<ArchiveKline> Parse(byte[] zipBytes, string symbol, string timeframe, DateOnly month) =>
+        ParseArchive(zipBytes, symbol, timeframe, month, daily: false);
+
+    public static ImmutableValueList<ArchiveKline> ParseDaily(byte[] zipBytes, string symbol, string timeframe, DateOnly day) =>
+        ParseArchive(zipBytes, symbol, timeframe, day, daily: true);
+
+    private static ImmutableValueList<ArchiveKline> ParseArchive(byte[] zipBytes, string symbol, string timeframe,
+        DateOnly date, bool daily)
     {
         ArgumentNullException.ThrowIfNull(zipBytes);
         using MemoryStream source = new(zipBytes, writable: false);
         using ZipArchive archive = new(source, ZipArchiveMode.Read);
-        string expected = $"{symbol}-{timeframe}-{month:yyyy-MM}.csv";
+        string key = date.ToString(daily ? "yyyy-MM-dd" : "yyyy-MM", CultureInfo.InvariantCulture);
+        string expected = $"{symbol}-{timeframe}-{key}.csv";
         if (archive.Entries.Count != 1 || archive.Entries[0].FullName != expected || archive.Entries[0].Length > MaximumCsvBytes)
             throw new InvalidDataException("Unexpected archive member or size; extraction is forbidden.");
         using StreamReader reader = new(archive.Entries[0].Open());
@@ -103,7 +111,8 @@ public static class BinanceArchiveKlines
             if (values.Length != 12 || rows.Count >= 4000) throw new InvalidDataException("Unexpected kline schema or row bound.");
             long open = long.Parse(values[0], CultureInfo.InvariantCulture), close = long.Parse(values[6], CultureInfo.InvariantCulture);
             DateTimeOffset at = DateTimeOffset.FromUnixTimeMilliseconds(open);
-            if (at.Year != month.Year || at.Month != month.Month || open % duration != 0 || close != open + duration - 1
+            if (at.Year != date.Year || at.Month != date.Month || (daily && at.Day != date.Day)
+                || open % duration != 0 || close != open + duration - 1
                 || rows.Count != 0 && rows[^1].OpenMilliseconds >= open)
                 throw new InvalidDataException("Archive timestamps are not strictly ordered native UTC milliseconds.");
             decimal o = Number(1), h = Number(2), l = Number(3), c = Number(4), volume = Number(5), quote = Number(7);

@@ -19,6 +19,21 @@ public static partial class PriceContextFeatureCalculator
     public static bool IsSupportedAlgorithmVersion(string? version) =>
         version is CurrentAlgorithmVersion or RecoveryAlgorithmVersion or BranchRecoveryAlgorithmVersion;
 
+    /// <summary>For a validated archive, compute only the higher-timeframe veto at this causal cut.</summary>
+    public static PriceContextHtfContext CalculateArchiveHtf(PriceContextFeatureInput input,
+        CausalEventCursor cursor, PriceContextFeatureConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(cursor);
+        ArgumentNullException.ThrowIfNull(configuration);
+        List<string> reasons = [];
+        PreparedHistory htf = PrepareHistory(input.HtfBars, input.HtfHistoryStart, input.HtfTimeframe, cursor, reasons);
+        reasons.AddRange(ValidateConfiguration(input, configuration));
+        if (htf.HistoryStartAfterCursor)
+            return UnknownHtf(PriceContextFeatureState.UnknownInput, ["history-start-after-cursor"]);
+        return CalculateHtfContext(htf.Bars, cursor, configuration, HasBlockingQuality(reasons), reasons, precomputeAverages: true);
+    }
+
     public static PriceContextFeatureResult Calculate(PriceContextFeatureInput input,
         CausalEventCursor cursor, PriceContextFeatureConfiguration configuration)
     {
@@ -89,7 +104,7 @@ public static partial class PriceContextFeatureCalculator
             channel = CalculateChannel(setup.Bars, configuration, blockedByQuality, reasons);
             localTrend = CalculateLocalTrend(setup.Bars, channel, reasons);
             htfContext = CalculateHtfContext(htf.Bars, cursor, configuration,
-                blockedByQuality, reasons);
+                blockedByQuality, reasons, precomputeAverages: false);
         }
 
         PriceContextFeatureValue vwap = CalculateVwap(trades.Observations, configuration,
@@ -909,7 +924,7 @@ public static partial class PriceContextFeatureCalculator
 
     private static PriceContextHtfContext CalculateHtfContext(ScreenerBar[] bars,
         CausalEventCursor cursor, PriceContextFeatureConfiguration configuration,
-        bool blockedByQuality, IEnumerable<string> inputReasons)
+        bool blockedByQuality, IEnumerable<string> inputReasons, bool precomputeAverages)
     {
         List<string> reasons = [.. inputReasons];
         if (!HasHtfConfiguration(configuration))
@@ -966,6 +981,22 @@ public static partial class PriceContextFeatureCalculator
         decimal? rawSupport = null;
         decimal? rawResistance = null;
         decimal[] seenCloses = [];
+        decimal[]? fastSeries = null, slowSeries = null;
+        if (precomputeAverages)
+        {
+            decimal[] closes = structural.Steps.Select(static s => s.Bar.Close.Value).ToArray();
+            try
+            {
+                fastSeries = MovingAverageSeries(closes, fastPeriod, htfMovingAverageKind);
+                slowSeries = MovingAverageSeries(closes, slowPeriod, htfMovingAverageKind);
+            }
+            catch (OverflowException)
+            {
+                // A later overflow cannot invalidate earlier prefixes. Use the original per-prefix check.
+                fastSeries = slowSeries = null;
+            }
+        }
+        int seen = 0;
         bool hadUnknown = false;
         foreach (StructuralStep step in structural.Steps)
         {
@@ -974,7 +1005,9 @@ public static partial class PriceContextFeatureCalculator
             close = closeValue;
             rawSupport = step.Before.Support?.Anchor;
             rawResistance = step.Before.Resistance?.Anchor;
-            seenCloses = seenCloses.Append(closeValue).ToArray();
+            seen++;
+            if (fastSeries is null)
+                seenCloses = seenCloses.Append(closeValue).ToArray();
             if (!step.Before.IsCertain)
             {
                 hadUnknown = true;
@@ -983,10 +1016,21 @@ public static partial class PriceContextFeatureCalculator
                 confirmed = null;
                 continue;
             }
-            if (!TryMovingAverage(seenCloses, fastPeriod, htfMovingAverageKind,
-                    out decimal fastValue)
-                || !TryMovingAverage(seenCloses, slowPeriod, htfMovingAverageKind,
-                    out decimal slowValue))
+            decimal fastValue, slowValue;
+            if (fastSeries is not null && slowSeries is not null)
+            {
+                if (seen < required)
+                {
+                    hadUnknown = true;
+                    pendingCandidate = null;
+                    pendingCount = 0;
+                    continue;
+                }
+                fastValue = fastSeries[seen - 1];
+                slowValue = slowSeries[seen - 1];
+            }
+            else if (!TryMovingAverage(seenCloses, fastPeriod, htfMovingAverageKind, out fastValue)
+                || !TryMovingAverage(seenCloses, slowPeriod, htfMovingAverageKind, out slowValue))
             {
                 hadUnknown = true;
                 pendingCandidate = null;

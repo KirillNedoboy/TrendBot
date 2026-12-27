@@ -153,6 +153,16 @@ public static class SignalNetHoldingEvaluator
         ResearchSizingPolicy sizingPolicy,
         ResearchFundingSeries? fundingSeries,
         IntrabarCollisionPolicy collisionPolicy)
+        => Evaluate(direction, confirmedAt, initialStop, target, bars, causalAtrByBarIndex,
+            policy, costProfile, symbolFilters, sizingPolicy, fundingSeries, collisionPolicy, null);
+
+    internal static ResearchNetHoldingOutcome Evaluate(
+        Direction direction, UtcTimestamp confirmedAt, decimal initialStop, decimal? target,
+        IReadOnlyList<ScreenerBar> bars, IReadOnlyList<decimal?> causalAtrByBarIndex,
+        ResearchHoldingPolicy policy, ResearchExecutionCostProfile costProfile,
+        ResearchSymbolFilters? symbolFilters, ResearchSizingPolicy sizingPolicy,
+        ResearchFundingSeries? fundingSeries, IntrabarCollisionPolicy collisionPolicy,
+        NetHoldingTrace? trace, PrizrakCExecution? experiment = null)
     {
         ArgumentNullException.ThrowIfNull(confirmedAt);
         ArgumentNullException.ThrowIfNull(bars);
@@ -215,8 +225,36 @@ public static class SignalNetHoldingEvaluator
             ? causalAtrByBarIndex[first - 1]
             : null;
 
-        entryRef = opening.Bar.Open.Value;
-        entered = opening.Bar.OpenTime;
+        bool passive = experiment?.Limit == true;
+        if (passive)
+        {
+            if (costProfile.EntryLiquidity != ResearchLiquidityRole.Maker
+                || costProfile.StopLiquidity != ResearchLiquidityRole.Taker
+                || costProfile.TargetLiquidity != ResearchLiquidityRole.Taker)
+            {
+                throw new ArgumentException("Passive research requires maker entry and taker exits.", nameof(costProfile));
+            }
+            if (entryCausalAtr is not > 0m || bars[first - 1].InstrumentId != opening.InstrumentId
+                || bars[first - 1].ClosedValueAvailableAt.Value > confirmedAt.Value
+                || experiment!.PassivePrice(longSide, bars[first - 1].Close.Value, symbolFilters.TickSize) is not { } limit)
+            {
+                return Incomplete(ResearchNetOutcomeState.Unknown, "entry-causal-atr-unavailable");
+            }
+            if (limit <= 0m)
+            {
+                return Incomplete(ResearchNetOutcomeState.Rejected, "entry-execution-price-nonpositive");
+            }
+            entryRef = limit;
+            if (Signed(opening.Bar.Open.Value - limit) <= 0m)
+            {
+                return Incomplete(ResearchNetOutcomeState.Rejected, "limit-marketable");
+            }
+        }
+        else
+        {
+            entryRef = opening.Bar.Open.Value;
+            entered = opening.Bar.OpenTime;
+        }
 
         var entryVarRates = costProfile.VariableExecutionRatesFor(
             ResearchFillRole.Entry, entryCausalAtr, entryRef.Value);
@@ -247,10 +285,14 @@ public static class SignalNetHoldingEvaluator
         activeTarget = target is { } rawTarget && rawTarget > 0m
             ? symbolFilters.ConservativePrice(direction, ResearchFillRole.Target, rawTarget)
             : null;
+        decimal? secondTarget = trace?.SecondTarget is { } second
+            ? symbolFilters.ConservativePrice(direction, ResearchFillRole.Target, second)
+            : null;
 
         if (Signed(entryRef.Value - stop.Value) <= 0m
             || Signed(entryFill.Value - stop.Value) <= 0m
-            || (activeTarget is { } goal && (Signed(goal - entryRef.Value) <= 0m || Signed(goal - entryFill.Value) <= 0m)))
+            || (activeTarget is { } goal && (Signed(goal - entryRef.Value) <= 0m || Signed(goal - entryFill.Value) <= 0m))
+            || (secondTarget is { } last && (activeTarget is null || Signed(last - activeTarget.Value) <= 0m)))
         {
             return Incomplete(ResearchNetOutcomeState.Rejected, "quantized-next-open-invalidates-geometry");
         }
@@ -301,25 +343,56 @@ public static class SignalNetHoldingEvaluator
         }
 
         entryNotional = checked(qty.Value * entryFill.Value);
+        int entryIndex = first;
+        if (passive)
+        {
+            // The order rests at its submission price and size. A touch alone never fills it.
+            int expiry = first + experiment!.LifetimeHours;
+            while (longSide ? bars[entryIndex].Bar.Low.Value >= entryRef.Value
+                : bars[entryIndex].Bar.High.Value <= entryRef.Value)
+            {
+                entryIndex++;
+                if (entryIndex == expiry)
+                {
+                    entryFill = null;
+                    return Incomplete(ResearchNetOutcomeState.Rejected, "limit-unfilled");
+                }
+                if (entryIndex == bars.Count)
+                {
+                    entryFill = null;
+                    return Incomplete(ResearchNetOutcomeState.Censored, "follow-up-ended-before-limit-expiry");
+                }
+                if (!ContinuesPath(entryIndex))
+                {
+                    entryFill = null;
+                    return Incomplete(ResearchNetOutcomeState.MissingPath, "gap-or-partition-change");
+                }
+            }
+            // The open labels the funding interval. OHLC does not identify an intrabar fill time.
+            entered = bars[entryIndex].Bar.OpenTime;
+        }
         decimal initialRiskQuote = checked(Math.Abs(entryFill.Value - stop.Value) * qty.Value);
 
         decimal totalFees = checked(entryNotional.Value * entryFeeRate);
         decimal totalSpread = checked(qty.Value * entrySpreadPrice);
         decimal totalSlippage = checked(qty.Value * entrySlipActual);
+        if (trace is not null)
+        {
+            trace.EntryCosts = checked(totalFees + totalSpread + totalSlippage);
+        }
         decimal grossQuotePnl = 0m;
         decimal remainingQty = qty.Value;
         List<ExitLeg> exitLegs = [];
 
         UtcTimestamp? reverseAvailableAt = null;
+        decimal? bestClose = null;
         mae = 0m;
         mfe = 0m;
 
-        for (int index = first; index < bars.Count; index++)
+        for (int index = entryIndex; index < bars.Count; index++)
         {
             ScreenerBar bar = bars[index];
-            if (bar.InstrumentId != opening.InstrumentId
-                || bar.CloseTime.Value - bar.Bar.OpenTime.Value != opening.CloseTime.Value - opening.Bar.OpenTime.Value
-                || (index > first && bars[index - 1].CloseTime.Value != bar.Bar.OpenTime.Value))
+            if (index > entryIndex && !ContinuesPath(index))
             {
                 return Incomplete(ResearchNetOutcomeState.MissingPath, "gap-or-partition-change");
             }
@@ -327,13 +400,14 @@ public static class SignalNetHoldingEvaluator
             // Strictly causal exit ATR: last bar closed BEFORE this bar opened (never lookahead, never stale entry ATR)
             decimal? exitCausalAtr = index > 0 ? causalAtrByBarIndex[index - 1] : null;
 
+            bool passiveEntryHour = passive && index == entryIndex;
             decimal openReturn = Signed(bar.Bar.Open.Value - entryRef.Value) / entryRef.Value * 100m;
             mae = decimal.Min(mae.Value, openReturn);
-            mfe = decimal.Max(mfe.Value, openReturn);
+            if (!passiveEntryHour) mfe = decimal.Max(mfe.Value, openReturn);
 
             bool reverseAtThisOpen = reverseAvailableAt is not null
                 && bar.Bar.OpenTime.Value >= reverseAvailableAt.Value;
-            if (bar.Bar.OpenTime.Value >= entered.Value + policy.MaximumHold || reverseAtThisOpen)
+            if (bar.Bar.OpenTime.Value >= entered!.Value + policy.MaximumHold || reverseAtThisOpen)
             {
                 exited = bar.Bar.OpenTime;
                 return FinalizeClose(remainingQty, bar.Bar.Open.Value, ResearchFillRole.Stop,
@@ -342,7 +416,44 @@ public static class SignalNetHoldingEvaluator
             }
 
             // Trailing stop update strictly from previous closed bar
-            if (index > first
+            bool trailActive = trace?.TrailAfterPartial != true || remainingQty < qty.Value;
+            if (index > entryIndex && experiment?.Adaptive == true && (index - first) % experiment.SetupHours == 0)
+            {
+                ScreenerBar previous = bars[index - 1];
+                if (previous.ClosedValueAvailableAt.Value > bar.Bar.OpenTime.Value)
+                {
+                    return Incomplete(ResearchNetOutcomeState.Unknown, "adaptive-frame-unavailable");
+                }
+                // Frames remain relative to submission even when the order rested for several hours.
+                int frameIndex = experiment.SignalIndex + (index - first) / experiment.SetupHours;
+                PrizrakCFrame frame = experiment.Frames[frameIndex];
+                if (frame.Regime is { } regime && regime != direction)
+                {
+                    return FinalizeClose(remainingQty, bar.Bar.Open.Value, ResearchFillRole.Stop,
+                        exitCausalAtr, bar.Bar.OpenTime, "adaptive-regime-next-open");
+                }
+
+                decimal close = experiment.FourHourSetup?[frameIndex].Close.Value ?? previous.Close.Value;
+                bestClose = longSide ? decimal.Max(bestClose ?? close, close) : decimal.Min(bestClose ?? close, close);
+                if (trailActive)
+                {
+                    if (frame.Atr is not > 0m)
+                    {
+                        return Incomplete(ResearchNetOutcomeState.Unknown, "adaptive-atr-unavailable");
+                    }
+                    stop = PrizrakCExecution.Ratchet(direction, stop.Value, bestClose.Value, close, frame,
+                        symbolFilters, experiment.AsymmetricExit);
+                    if (Signed(close - stop.Value) <= 0m)
+                    {
+                        return FinalizeClose(remainingQty, bar.Bar.Open.Value, ResearchFillRole.Stop,
+                            exitCausalAtr, bar.Bar.OpenTime, "adaptive-trail-break-next-open");
+                    }
+                }
+            }
+            else if (index > entryIndex
+                && experiment?.Adaptive != true
+                && trailActive
+                && secondTarget is null
                 && policy.Exit is ResearchHoldingExit.Trailing13 or ResearchHoldingExit.Trailing21
                     or ResearchHoldingExit.PartialTargetTrailing13)
             {
@@ -364,20 +475,22 @@ public static class SignalNetHoldingEvaluator
             bool openStop = longSide ? open <= stop.Value : open >= stop.Value;
             if (openStop)
             {
-                exited = bar.Bar.OpenTime;
+                // A resting limit can gap through both prices. Book the adverse open only when
+                // the passive fill is known, at the end of its hour.
+                exited = passiveEntryHour ? bar.CloseTime : bar.Bar.OpenTime;
                 return FinalizeClose(remainingQty, open, ResearchFillRole.Stop,
                     exitCausalAtr, exited, "gap-through-stop-open-reference");
             }
 
             bool targetMaker = costProfile.LiquidityFor(ResearchFillRole.Target) == ResearchLiquidityRole.Maker;
-            bool openTarget = activeTarget is { } tOpen
+            bool openTarget = !passiveEntryHour && activeTarget is { } tOpen
                 && policy.Exit is ResearchHoldingExit.FixedTarget or ResearchHoldingExit.PartialTargetTrailing13
                 && (targetMaker
                     ? (longSide ? open > tOpen : open < tOpen)
                     : (longSide ? open >= tOpen : open <= tOpen));
             if (openTarget)
             {
-                if (policy.Exit == ResearchHoldingExit.FixedTarget)
+                if (policy.Exit == ResearchHoldingExit.FixedTarget || remainingQty < qty.Value)
                 {
                     exited = bar.Bar.OpenTime;
                     return FinalizeClose(remainingQty, activeTarget!.Value, ResearchFillRole.Target,
@@ -394,15 +507,24 @@ public static class SignalNetHoldingEvaluator
                 {
                     return earlyOutcome!;
                 }
+
+                if (activeTarget is { } final && (targetMaker
+                    ? (longSide ? open > final : open < final)
+                    : (longSide ? open >= final : open <= final)))
+                {
+                    return FinalizeClose(remainingQty, final, ResearchFillRole.Target,
+                        exitCausalAtr, bar.Bar.OpenTime, "second-target-open-conservative-reference");
+                }
             }
 
             decimal adverse = Signed((longSide ? bar.Bar.Low.Value : bar.Bar.High.Value) - entryRef.Value) / entryRef.Value * 100m;
             decimal favorable = Signed((longSide ? bar.Bar.High.Value : bar.Bar.Low.Value) - entryRef.Value) / entryRef.Value * 100m;
             mae = decimal.Min(mae.Value, adverse);
-            mfe = decimal.Max(mfe.Value, favorable);
+            // The favorable extreme can precede a passive fill. Never credit it or an entry-hour TP.
+            if (!passiveEntryHour) mfe = decimal.Max(mfe.Value, favorable);
 
             bool stopHit = longSide ? bar.Bar.Low.Value <= stop.Value : bar.Bar.High.Value >= stop.Value;
-            bool targetHit = activeTarget is { } take
+            bool targetHit = !passiveEntryHour && activeTarget is { } take
                 && policy.Exit is ResearchHoldingExit.FixedTarget or ResearchHoldingExit.PartialTargetTrailing13
                 && (targetMaker
                     ? (longSide ? bar.Bar.High.Value > take : bar.Bar.Low.Value < take)
@@ -430,7 +552,7 @@ public static class SignalNetHoldingEvaluator
 
             if (targetHit)
             {
-                if (policy.Exit == ResearchHoldingExit.FixedTarget)
+                if (policy.Exit == ResearchHoldingExit.FixedTarget || remainingQty < qty.Value)
                 {
                     exited = bar.CloseTime;
                     return FinalizeClose(remainingQty, activeTarget!.Value, ResearchFillRole.Target,
@@ -446,6 +568,14 @@ public static class SignalNetHoldingEvaluator
                 if (remainingQty == 0m)
                 {
                     return partialOutcome!;
+                }
+
+                if (activeTarget is { } final && (targetMaker
+                    ? (longSide ? bar.Bar.High.Value > final : bar.Bar.Low.Value < final)
+                    : (longSide ? bar.Bar.High.Value >= final : bar.Bar.Low.Value <= final)))
+                {
+                    return FinalizeClose(remainingQty, final, ResearchFillRole.Target,
+                        exitCausalAtr, bar.CloseTime, "second-target-intrabar-reference-time-bounded-by-bar");
                 }
             }
 
@@ -465,6 +595,11 @@ public static class SignalNetHoldingEvaluator
             remainingQty < qty.Value ? "partial-realization-with-open-remainder" : "follow-up-ended-before-exit");
 
         decimal Signed(decimal value) => longSide ? value : -value;
+
+        bool ContinuesPath(int index) =>
+            bars[index].InstrumentId == opening.InstrumentId
+            && bars[index].CloseTime.Value - bars[index].Bar.OpenTime.Value == opening.CloseTime.Value - opening.Bar.OpenTime.Value
+            && bars[index - 1].CloseTime.Value == bars[index].Bar.OpenTime.Value;
 
         bool TryExecuteExitLeg(decimal legQty, decimal referencePrice, ResearchFillRole role,
             decimal? causalAtr, UtcTimestamp filledAt, out string? failReason)
@@ -497,6 +632,9 @@ public static class SignalNetHoldingEvaluator
             totalSlippage = checked(totalSlippage + checked(legQty * exitSlipActual));
             remainingQty = checked(remainingQty - legQty);
             exitLegs.Add(new ExitLeg(legQty, filledAt));
+            trace?.Legs.Add(new(filledAt.Value, legQty, referencePrice, exitFill, role.ToString(),
+                checked(legQty * Signed(referencePrice - entryRef.Value)),
+                checked(exitFee + legQty * spreadPrice + legQty * exitSlipActual)));
             failReason = null;
             return true;
         }
@@ -521,7 +659,7 @@ public static class SignalNetHoldingEvaluator
                 return false;
             }
 
-            activeTarget = null;
+            activeTarget = secondTarget;
             outcome = null;
             return true;
         }
@@ -575,6 +713,7 @@ public static class SignalNetHoldingEvaluator
 
                 decimal payment = checked((longSide ? 1m : -1m) * openAtSettlement * closeProxy.Value * obs.FundingRate);
                 totalFunding = checked(totalFunding + payment);
+                trace?.Funding.Add((obs.SettlementTime.Value, payment));
                 fundingEvents++;
             }
 

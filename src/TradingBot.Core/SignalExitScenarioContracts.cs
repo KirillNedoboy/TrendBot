@@ -43,6 +43,25 @@ public sealed record SignalExitScenarioData
     public string OutcomeState { get; }
     public string? TerminalReason { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExitPrice { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ModelTickSize { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MarkPrice { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UtcTimestamp? MarkedAt { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MarkGrossPercent { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableValueList<int>? ReachedPercent { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableValueList<int>? UnknownPercent { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FilledExitOrigin { get; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FilledExitRecoveryObserved { get; }
+
     [JsonIgnore]
     public bool ActualExecutionObserved { get; }
 
@@ -55,7 +74,16 @@ public sealed record SignalExitScenarioData
         UtcTimestamp? exitedAt, decimal? grossPriceReturnPercent, decimal? netBasePercent,
         decimal? netElevatedPercent, decimal? netStressPercent,
         decimal? maximumAdversePercent, decimal? maximumFavorablePercent,
-        decimal? durationHours, string outcomeState, string? terminalReason)
+        decimal? durationHours, string outcomeState, string? terminalReason,
+        decimal? exitPrice = null,
+        decimal? modelTickSize = null,
+        decimal? markPrice = null,
+        UtcTimestamp? markedAt = null,
+        decimal? markGrossPercent = null,
+        ImmutableValueList<int>? reachedPercent = null,
+        ImmutableValueList<int>? unknownPercent = null,
+        string? filledExitOrigin = null,
+        bool? filledExitRecoveryObserved = null)
     {
         SignalContractHash.RequireSha256(signalId, nameof(signalId));
         RequireText(policyKey, nameof(policyKey));
@@ -112,6 +140,48 @@ public sealed record SignalExitScenarioData
         DurationHours = durationHours;
         OutcomeState = outcomeState;
         TerminalReason = terminalReason;
+        if (exitPrice is <= 0m || modelTickSize is <= 0m || markPrice is <= 0m ||
+            exitPrice is not null && (entry is null || exitedAt is null) ||
+            (markPrice is null) != (markedAt is null) ||
+            markedAt is not null && (enteredAt is null || markedAt.Value < enteredAt.Value || markedAt.Value > availabilityTime.Value) ||
+            filledExitOrigin is not (null or "Live" or "Recovery" or "History"))
+            throw new ArgumentException("Invalid modeled exit evidence.");
+        ExitPrice = exitPrice;
+        ModelTickSize = modelTickSize;
+        MarkPrice = markPrice;
+        MarkedAt = markedAt;
+        MarkGrossPercent = markGrossPercent;
+        ReachedPercent = reachedPercent;
+        UnknownPercent = unknownPercent;
+        FilledExitOrigin = filledExitOrigin;
+        FilledExitRecoveryObserved = filledExitRecoveryObserved;
+    }
+
+    /// <summary>Legacy targets are immutable. A percent target binds once to the actual shared entry, never the signal quote.</summary>
+    public bool CanAdvanceTargetTo(SignalExitScenarioData next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (Target == next.Target) return true;
+        if (PolicyVersion != "filled-signal-exits-v1" || PolicyKey != next.PolicyKey ||
+            PolicyVersion != next.PolicyVersion || Target is not null || Entry is not null ||
+            next.Target is not > 0m || next.Entry is not > 0m || ModelTickSize is not > 0m ||
+            ModelTickSize != next.ModelTickSize || Direction != next.Direction) return false;
+        decimal percent = PolicyKey switch
+        {
+            "fixed-tp-1pct" => 0.01m,
+            "fixed-tp-2pct" => 0.02m,
+            "fixed-tp-3pct" => 0.03m,
+            "fixed-tp-5pct" => 0.05m,
+            _ => 0m
+        };
+        if (percent == 0m) return false;
+        bool buy = Direction == Direction.Long;
+        try
+        {
+            decimal units = next.Entry.Value * (1m + (buy ? percent : -percent)) / ModelTickSize.Value;
+            return (buy ? decimal.Ceiling(units) : decimal.Floor(units)) * ModelTickSize.Value == next.Target;
+        }
+        catch (OverflowException) { return false; }
     }
 
     public static string ComputeScenarioId(string signalId, string policyKey,

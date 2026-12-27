@@ -20,7 +20,10 @@ public sealed record HistoryLibraryCatalog(string Version, string LibraryId, str
     public HistoryStorageOptions Storage() => new(DataRoot, RepositoryRoot, MaximumDatabaseBytes, MinimumFreeBytes,
         128, 1024, 4096, 32, 65536, 8 * 1024 * 1024);
 
-    public static HistoryLibraryCatalog Read(string path)
+    public static HistoryLibraryCatalog Read(string path) => Read(path, null);
+
+    /// <summary>Load a catalog from disk and optionally verify its owner before opening its database.</summary>
+    public static HistoryLibraryCatalog Read(string path, string? expectedRepositoryRoot)
     {
         FileInfo file = new(Path.GetFullPath(path));
         HistoryPaths.EnsureNoLinks(file.FullName);
@@ -30,6 +33,11 @@ public sealed record HistoryLibraryCatalog(string Version, string LibraryId, str
         if (catalog.Version != "history-library-v1" || catalog.Series.Length is < 1 or > 20
             || catalog.Series.Select(s => s.Series.Identity).Distinct(StringComparer.Ordinal).Count() != catalog.Series.Length)
             throw new InvalidDataException("Invalid History library catalog.");
+        if (expectedRepositoryRoot is not null && !string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(catalog.RepositoryRoot)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(expectedRepositoryRoot)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException("History catalog belongs to another workspace.");
         HistoryStorageOptions storage = catalog.Storage();
         bool latest = string.Equals(Path.GetDirectoryName(file.FullName), storage.DataRoot, StringComparison.OrdinalIgnoreCase)
             && file.Name == "catalog.json";

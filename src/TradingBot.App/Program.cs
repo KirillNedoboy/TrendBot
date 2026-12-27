@@ -25,6 +25,22 @@ internal static class Program
 {
     public static int Main(string[]? args = null)
     {
+        if (args is { Length: > 0 } && args[0] == ProposalHistoricalCommand.Name)
+            return ProposalHistoricalCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
+
+        if (args is { Length: > 0 } && args[0] == ProposalCompareCommand.Name)
+            return ProposalCompareCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
+
+        if (args is { Length: > 0 } && args[0] == StrategyProposalSignalScanner.CommandName)
+        {
+            return StrategyProposalSignalScanner.RunAsync(args, Console.Out, Console.Error).GetAwaiter().GetResult();
+        }
+
+        if (args is { Length: > 0 } && args[0] == ProposalRankCommand.Name)
+        {
+            return ProposalRankCommand.Run(args, Console.OpenStandardInput(), Console.Out, Console.Error);
+        }
+
         if (args is { Length: > 0 } && StringComparer.Ordinal.Equals(args[0], History.HistoryCommands.CommandName))
         {
             return History.HistoryCommands.RunAsync(args).GetAwaiter().GetResult();

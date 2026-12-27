@@ -94,7 +94,7 @@ public sealed class SqliteSignalJournalStore : IDisposable
     /// diagnostics, the scenario checkpoint, and output-only outbox rows.
     /// Exact retries return <see langword="false"/>; identity/hash conflicts fail.
     /// </summary>
-    public bool Append(SignalJournalCommit commit)
+    public bool Append(SignalJournalCommit commit, IReadOnlySet<string>? liveTargetOutboxEventIds = null)
     {
         ArgumentNullException.ThrowIfNull(commit);
         if (_readOnly)
@@ -109,12 +109,12 @@ public sealed class SqliteSignalJournalStore : IDisposable
         string commitHash = ComputeHash(commitJson);
         lock (_writerLock)
         {
-            return AppendSerialized(commit, snapshotJson, snapshotHash, commitJson, commitHash);
+            return AppendSerialized(commit, snapshotJson, snapshotHash, commitJson, commitHash, liveTargetOutboxEventIds);
         }
     }
 
     private bool AppendSerialized(SignalJournalCommit commit, string snapshotJson,
-        string snapshotHash, string commitJson, string commitHash)
+        string snapshotHash, string commitJson, string commitHash, IReadOnlySet<string>? liveTargetOutboxEventIds)
     {
         using SqliteConnection connection = OpenConnection();
         using SqliteTransaction transaction = connection.BeginTransaction(
@@ -187,7 +187,7 @@ public sealed class SqliteSignalJournalStore : IDisposable
         InsertInput(connection, transaction, commit, snapshotHash, commitJson,
             commitHash);
         InsertScenarioEvents(connection, transaction, commit);
-        InsertOutbox(connection, transaction, commit);
+        InsertOutbox(connection, transaction, commit, liveTargetOutboxEventIds);
         WriteCheckpoint(connection, transaction, commit, snapshotJson, snapshotHash,
             commitHash);
 
@@ -397,7 +397,9 @@ public sealed class SqliteSignalJournalStore : IDisposable
             if (before.SignalId != after.SignalId || before.PolicyKey != after.PolicyKey
                 || before.PolicyVersion != after.PolicyVersion || before.Direction != after.Direction
                 || before.CreatedAt != after.CreatedAt || before.InitialStop != after.InitialStop
-                || before.Target != after.Target || after.UpdatedAt.Value < before.UpdatedAt.Value
+                || before.ModelTickSize != after.ModelTickSize || before.FilledExitOrigin != after.FilledExitOrigin
+                || before.FilledExitRecoveryObserved == true && after.FilledExitRecoveryObserved != true
+                || !before.CanAdvanceTargetTo(after) || after.UpdatedAt.Value < before.UpdatedAt.Value
                 || after.AvailabilityTime.Value < before.AvailabilityTime.Value
                 || after.StableSequence < before.StableSequence
                 || before.State != SignalExitScenarioState.Active
@@ -1499,11 +1501,14 @@ public sealed class SqliteSignalJournalStore : IDisposable
     }
 
     private static void InsertOutbox(SqliteConnection connection,
-        SqliteTransaction transaction, SignalJournalCommit commit)
+        SqliteTransaction transaction, SignalJournalCommit commit, IReadOnlySet<string>? liveTargetOutboxEventIds)
     {
         for (int index = 0; index < commit.NewScenarioEvents.Count; index++)
         {
             SignalScenarioEvent scenarioEvent = commit.NewScenarioEvents[index];
+            if (SignalMilestoneEvent.IsModel(scenarioEvent) &&
+                (liveTargetOutboxEventIds?.Contains(scenarioEvent.EventId) != true ||
+                 SignalMilestoneEvent.ReachedLevel(scenarioEvent) is null)) continue;
             bool experimental = commit.ScenarioSnapshot.ExitScenarioStates
                 .Any(item => item.Data.SignalId == scenarioEvent.SignalId);
             if (scenarioEvent.Kind == SignalScenarioEventKind.ExitScenarioCreated

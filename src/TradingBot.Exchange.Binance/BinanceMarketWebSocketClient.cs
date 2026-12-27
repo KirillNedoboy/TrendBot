@@ -15,6 +15,7 @@ namespace TradingBot.Exchange.Binance;
 /// </summary>
 public sealed class BinanceMarketWebSocketClient : IDisposable
 {
+    private const int MaxRetainedDiagnostics = 1024;
     private static readonly JsonSerializerOptions CommandJsonOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
@@ -23,7 +24,8 @@ public sealed class BinanceMarketWebSocketClient : IDisposable
     private IBinanceWebSocketTransport? _activeTransport;
     private readonly BinanceWebSocketOptions _options;
     private readonly TimeProvider _timeProvider;
-    private readonly List<BinanceStreamDiagnostic> _diagnostics = [];
+    private readonly object _diagnosticsGate = new();
+    private readonly Queue<BinanceStreamDiagnostic> _diagnostics = new();
     private bool _disposed;
     private int _commandId;
 
@@ -56,7 +58,16 @@ public sealed class BinanceMarketWebSocketClient : IDisposable
         ValidateOptions(_options);
     }
 
-    public IReadOnlyList<BinanceStreamDiagnostic> Diagnostics => _diagnostics.ToArray();
+    public IReadOnlyList<BinanceStreamDiagnostic> Diagnostics
+    {
+        get
+        {
+            lock (_diagnosticsGate)
+            {
+                return _diagnostics.ToArray();
+            }
+        }
+    }
 
     public event Action<BinanceStreamDiagnostic>? Diagnostic;
 
@@ -238,7 +249,28 @@ public sealed class BinanceMarketWebSocketClient : IDisposable
                     if (_options.HeartbeatInterval != Timeout.InfiniteTimeSpan
                         && afterEvent >= nextHeartbeat)
                     {
-                        await SendHeartbeatAsync(cancellationToken).ConfigureAwait(false);
+                        try
+                        {
+                            await SendHeartbeatAsync(cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                        {
+                            AddDiagnostic(BinanceStreamDiagnosticKind.Disconnect, sessionId, null, null,
+                                "WebSocket heartbeat timed out.", stableSequence);
+                            reconnect = true;
+                            break;
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            yield break;
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            AddDiagnostic(BinanceStreamDiagnosticKind.Disconnect, sessionId, null, null,
+                                $"WebSocket heartbeat failed: {exception.Message}", stableSequence);
+                            reconnect = true;
+                            break;
+                        }
                         nextHeartbeat = NextHeartbeat(afterEvent);
                     }
                 }
@@ -532,7 +564,14 @@ public sealed class BinanceMarketWebSocketClient : IDisposable
     {
         BinanceStreamDiagnostic diagnostic = new(kind, sessionId, streamName, eventId, message,
             stableSequence, new UtcTimestamp(_timeProvider.GetUtcNow()));
-        _diagnostics.Add(diagnostic);
+        lock (_diagnosticsGate)
+        {
+            if (_diagnostics.Count >= MaxRetainedDiagnostics)
+            {
+                _diagnostics.Dequeue();
+            }
+            _diagnostics.Enqueue(diagnostic);
+        }
         Diagnostic?.Invoke(diagnostic);
     }
 

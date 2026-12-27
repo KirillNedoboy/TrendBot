@@ -1076,8 +1076,11 @@ public sealed record SignalScenarioProjectionSnapshot
             {
                 if (first.Direction != data.Direction || first.CreatedAt != data.CreatedAt
                     || first.InitialStop != data.InitialStop
-                    || first.Entry != data.Entry || first.EnteredAt != data.EnteredAt)
+                    || !RejectedWithoutEntry(first) && !RejectedWithoutEntry(data)
+                        && (first.Entry != data.Entry || first.EnteredAt != data.EnteredAt))
                     throw new ArgumentException("Alternative exits must share one causal entry and initial protection.", nameof(scenarios));
+                // Compare all actual fills against an actual fill, not against a rejected policy.
+                if (RejectedWithoutEntry(first) && !RejectedWithoutEntry(data)) firstBySignal[data.SignalId] = data;
             }
             else
             {
@@ -1089,6 +1092,10 @@ public sealed record SignalScenarioProjectionSnapshot
             throw new ArgumentException("Every exit scenario event must have one current checkpoint.", nameof(scenarios));
 
 
+        static bool RejectedWithoutEntry(SignalExitScenarioData item) =>
+            item.PolicyVersion == "filled-signal-exits-v1" && item.State == SignalExitScenarioState.Rejected &&
+            item.Entry is null && item.EnteredAt is null;
+
         static bool SameScenarioDefinition(SignalExitScenarioData left,
             SignalExitScenarioData right) =>
             left.ScenarioId == right.ScenarioId
@@ -1098,7 +1105,9 @@ public sealed record SignalScenarioProjectionSnapshot
             && left.Direction == right.Direction
             && left.CreatedAt == right.CreatedAt
             && left.InitialStop == right.InitialStop
-            && left.Target == right.Target;
+            && left.ModelTickSize == right.ModelTickSize
+            && left.FilledExitOrigin == right.FilledExitOrigin
+            && left.CanAdvanceTargetTo(right);
 
         static bool HasMonotoneProtection(SignalExitScenarioData prior,
             SignalExitScenarioData next)

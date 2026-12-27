@@ -66,7 +66,7 @@ public sealed partial class TelegramOutboxDeliveryService
             return null;
         }
 
-        if (!_deliveryStore.BeginAttempt(lease, _policy, _timeProvider.GetUtcNow()))
+        if (!BeginDelivery(lease))
         {
             return FindDelivery(lease.StreamId, lease.Item.OutboxId);
         }
@@ -117,7 +117,7 @@ public sealed partial class TelegramOutboxDeliveryService
             if (remaining > TimeSpan.Zero)
             {
                 await Task.Delay(remaining > groupingDelay ? groupingDelay : remaining,
-                    cancellationToken).ConfigureAwait(false);
+                    _timeProvider, cancellationToken).ConfigureAwait(false);
             }
             foreach (string streamId in streamIds)
             {
@@ -152,7 +152,7 @@ public sealed partial class TelegramOutboxDeliveryService
             List<SignalOutboxLease> started = [];
             foreach (SignalOutboxLease lease in group)
             {
-                if (_deliveryStore.BeginAttempt(lease, _policy, _timeProvider.GetUtcNow()))
+                if (BeginDelivery(lease))
                 {
                     started.Add(lease);
                 }
@@ -196,6 +196,9 @@ public sealed partial class TelegramOutboxDeliveryService
     private async Task<TelegramSendResult> SendLeaseAsync(SignalOutboxLease lease,
         CancellationToken cancellationToken)
     {
+        if (SignalMilestoneEvent.ReachedLevel(lease.Item.ScenarioEvent) is int level)
+            return await TelegramBotApiClient.SendMessageAsync(_httpClient, _botToken, _chatId,
+                MilestoneCaption(lease, level), cancellationToken).ConfigureAwait(false);
         SignalScenarioProjectionSnapshot? snapshot =
             _signalJournal.ReadCurrentState(lease.StreamId).ScenarioSnapshot;
         if (snapshot?.ExitScenarioStates.Any(item =>
@@ -207,6 +210,7 @@ public sealed partial class TelegramOutboxDeliveryService
         SignalExitScenarioData[] scenarios = snapshot.Events.Where(item =>
                 item.Kind == SignalScenarioEventKind.ExitScenarioCreated
                 && item.SignalId == lease.Signal.Identity.SignalId)
+            .Where(static item => !SignalMilestoneEvent.IsModel(item))
             .Select(static item => item.ExitScenario!).ToArray();
         SignalJournalChartReference? chart = _signalJournal
             .ReadOutputForEvent(lease.StreamId, lease.Item.ScenarioEvent.CauseEventId)

@@ -375,6 +375,10 @@ internal sealed class SignalMultiLaneMarketData : ISignalMultiLaneSource, ISigna
             {
                 MarkInterestUnavailable("open-interest-transport-error");
             }
+            catch (InvalidDataException)
+            {
+                MarkInterestUnavailable("open-interest-invalid-data");
+            }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 MarkInterestUnavailable("open-interest-timeout");

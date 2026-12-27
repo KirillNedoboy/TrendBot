@@ -79,9 +79,55 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
         _ => throw new ArgumentException($"Unsupported OKX candle interval '{interval}'.", nameof(interval))
     };
 
-    public async Task<IReadOnlyList<BinanceKline>> GetKlinesAsync(string symbol, string interval,
+    public Task<IReadOnlyList<BinanceKline>> GetKlinesAsync(string symbol, string interval,
         int? limit = null, DateTimeOffset? startTime = null, DateTimeOffset? endTime = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetKlinesAsync(symbol, interval, limit, startTime, endTime, MaxPaginationRequests, scheduledRecovery: false, cancellationToken);
+
+    internal Task<IReadOnlyList<BinanceKline>> GetDogePilotCandlesAsync(CancellationToken cancellationToken) =>
+        GetObserverCandlesAsync("DOGE-USDT-SWAP", cancellationToken);
+
+    internal async Task<IReadOnlyList<BinanceKline>> GetObserverCandlesAsync(string instrument, CancellationToken cancellationToken)
+    {
+        using var document = await GetOkxDataAsync("/api/v5/market/candles",
+            "instId=" + Uri.EscapeDataString(instrument) + "&bar=1H&limit=96", cancellationToken).ConfigureAwait(false);
+        JsonElement data = document.RootElement.GetProperty("data");
+        int count = data.GetArrayLength();
+        if (count > 96) throw new InvalidDataException("OKX 1H response exceeds row limit.");
+        List<BinanceKline> result = new(count);
+        HashSet<long> opens = [];
+        foreach (var row in data.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() != 9
+                || row[8].GetString() is not ("0" or "1"))
+                throw new InvalidDataException("Invalid OKX 1H candle shape or confirmation.");
+            var candle = ParseCandleRow(row, "1h", 3_600_000);
+            if (!opens.Add(candle.OpenTimeMilliseconds))
+                throw new InvalidDataException("Duplicate OKX 1H candle open.");
+            result.Add(candle);
+        }
+        return result;
+    }
+
+    internal async Task<bool> ObserverListingAsync(string instrument, CancellationToken token)
+    {
+        using var doc = await GetOkxDataAsync("/api/v5/public/instruments",
+            "instType=SWAP&instId=" + Uri.EscapeDataString(instrument), token).ConfigureAwait(false);
+        var rows = doc.RootElement.GetProperty("data");
+        if (rows.GetArrayLength() != 1) return false;
+        var row = rows[0];
+        bool Is(string key, string value) => row.TryGetProperty(key, out var x) && x.ValueEquals(value);
+        return Is("instId", instrument) && Is("instType", "SWAP") && Is("ctType", "linear")
+            && Is("state", "live") && Is("settleCcy", "USDT")
+            && Is("instFamily", instrument[..^5]);
+    }
+    internal Task<IReadOnlyList<BinanceKline>> GetScheduledClosedKlinesAsync(string symbol, string interval,
+        int limit, DateTimeOffset startTime, DateTimeOffset endTime, CancellationToken cancellationToken) =>
+        GetKlinesAsync(symbol, interval, limit, startTime, endTime, 2, scheduledRecovery: true, cancellationToken);
+
+    private async Task<IReadOnlyList<BinanceKline>> GetKlinesAsync(string symbol, string interval,
+        int? limit, DateTimeOffset? startTime, DateTimeOffset? endTime, int maximumPageRequests,
+        bool scheduledRecovery, CancellationToken cancellationToken)
     {
         string instId = ToOkxInstId(symbol);
         string bar = ToOkxBar(interval);
@@ -109,7 +155,7 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
         }
 
         bool useHistoryEndpoint = false;
-        for (int page = 0; page < MaxPaginationRequests; page++)
+        for (int page = 0; page < maximumPageRequests; page++)
         {
             string endpoint = useHistoryEndpoint ? "/api/v5/market/history-candles" : "/api/v5/market/candles";
             int pageLimit = Math.Min(useHistoryEndpoint ? HistoryCandlesPageLimit : CandlesPageLimit, Math.Max(maxRows, 50));
@@ -122,7 +168,7 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
                 query.Append("&after=").Append(after.ToString(CultureInfo.InvariantCulture));
             }
 
-            using JsonDocument document = await GetOkxDataAsync(endpoint, query.ToString(), cancellationToken)
+            using JsonDocument document = await GetOkxDataAsync(endpoint, query.ToString(), scheduledRecovery, cancellationToken)
                 .ConfigureAwait(false);
             JsonElement data = document.RootElement.GetProperty("data");
             int rowCount = data.GetArrayLength();
@@ -178,7 +224,19 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
             throw new InvalidDataException($"OKX returned no open interest for {instId}.");
         }
         JsonElement item = data[0];
-        decimal oi = ParseDecimal(item.TryGetProperty("oiCcy", out JsonElement oiCcy) ? oiCcy : item.GetProperty("oi"));
+        if (item.TryGetProperty("instId", out JsonElement instEl)
+            && (instEl.ValueKind != JsonValueKind.String
+                || !StringComparer.Ordinal.Equals(instEl.GetString(), instId)))
+        {
+            throw new InvalidDataException($"OKX open interest instrument mismatch for {instId}.");
+        }
+        if (!item.TryGetProperty("oiCcy", out JsonElement oiCcy)
+            || oiCcy.ValueKind is not (JsonValueKind.String or JsonValueKind.Number)
+            || (oiCcy.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(oiCcy.GetString())))
+        {
+            throw new InvalidDataException($"OKX open interest for {instId} is missing base-currency oiCcy.");
+        }
+        decimal oi = ParseDecimal(oiCcy);
         long ts = ParseLong(item.GetProperty("ts"));
         return new BinanceOpenInterest(symbol.ToUpperInvariant(), oi, ts);
     }
@@ -248,12 +306,50 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
 
     public async Task<FundingUpdate> GetMarkFundingEventAsync(string symbol, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<BinanceMarkPrice> prices = await GetMarkPricesAsync(symbol, cancellationToken).ConfigureAwait(false);
-        if (prices.Count == 0)
+        if (string.IsNullOrWhiteSpace(symbol))
+        {
+            throw new ArgumentException("OKX mark-price query requires a symbol.", nameof(symbol));
+        }
+        string instId = ToOkxInstId(symbol);
+        using JsonDocument document = await GetOkxDataAsync(
+            "/api/v5/public/mark-price",
+            $"instType=SWAP&instId={Uri.EscapeDataString(instId)}",
+            cancellationToken).ConfigureAwait(false);
+        JsonElement data = document.RootElement.GetProperty("data");
+        if (data.GetArrayLength() == 0)
         {
             throw new InvalidDataException($"OKX returned no mark price for {symbol}.");
         }
-        return prices[0].ToCoreFundingUpdate();
+        JsonElement item = data[0];
+        if (item.TryGetProperty("instId", out JsonElement instEl)
+            && (instEl.ValueKind != JsonValueKind.String
+                || !StringComparer.Ordinal.Equals(instEl.GetString(), instId)))
+        {
+            throw new InvalidDataException($"OKX mark-price instrument mismatch for {instId}.");
+        }
+        if (!item.TryGetProperty("fundingRate", out JsonElement fundingEl)
+            || fundingEl.ValueKind is not (JsonValueKind.String or JsonValueKind.Number)
+            || (fundingEl.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(fundingEl.GetString())))
+        {
+            throw new InvalidDataException($"OKX mark-price response for {instId} does not contain observed funding rate.");
+        }
+        JsonElement nextFundingEl;
+        if (!item.TryGetProperty("nextFundingTime", out nextFundingEl)
+            && !item.TryGetProperty("fundingTime", out nextFundingEl))
+        {
+            throw new InvalidDataException($"OKX mark-price response for {instId} does not contain observed funding time.");
+        }
+        if (nextFundingEl.ValueKind is not (JsonValueKind.String or JsonValueKind.Number)
+            || (nextFundingEl.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(nextFundingEl.GetString())))
+        {
+            throw new InvalidDataException($"OKX mark-price response for {instId} does not contain valid funding time.");
+        }
+        decimal markPx = ParseDecimal(item.GetProperty("markPx"));
+        decimal fundingRate = ParseDecimal(fundingEl);
+        long nextFundingMs = ParseLong(nextFundingEl);
+        long ts = ParseLong(item.GetProperty("ts"));
+        return new BinanceMarkPrice(symbol.ToUpperInvariant(), markPx, markPx, markPx, fundingRate, nextFundingMs, ts)
+            .ToCoreFundingUpdate();
     }
 
     public async Task<IReadOnlyList<BinanceKlineIngestionResult>> GetKlineIngestionResultsAsync(
@@ -316,11 +412,20 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
     public Task<IReadOnlyList<FundingUpdate>> GetFundingHistoryEventsAsync(string symbol, long? startTimeMilliseconds = null, long? endTimeMilliseconds = null, int? limit = null, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Funding history events REST is not implemented for OKX public signal-only mode.");
 
-    private async Task<JsonDocument> GetOkxDataAsync(string path, string query, CancellationToken cancellationToken)
+    private Task<JsonDocument> GetOkxDataAsync(string path, string query, CancellationToken cancellationToken) =>
+        GetOkxDataAsync(path, query, scheduledRecovery: false, cancellationToken);
+
+    private async Task<JsonDocument> GetOkxDataAsync(string path, string query, bool scheduledRecovery,
+        CancellationToken cancellationToken)
     {
         UriBuilder builder = new(_baseUri) { Path = path, Query = query };
         using HttpRequestMessage request = new(HttpMethod.Get, builder.Uri);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        TimeSpan? retryAfter = response.Headers.RetryAfter is { Date: { } at }
+            ? at - _timeProvider.GetUtcNow() : response.Headers.RetryAfter?.Delta;
+        if (scheduledRecovery && !response.IsSuccessStatusCode)
+            throw new OkxScheduledRestException(response.StatusCode, retryAfter);
+
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -336,6 +441,7 @@ public sealed class OkxPublicRestClient : IBinancePublicRestClient, IBinanceDept
                 : null;
             if (!StringComparer.Ordinal.Equals(code, "0"))
             {
+                if (scheduledRecovery) throw new OkxScheduledRestException(HttpStatusCode.BadGateway, retryAfter);
                 string msg = document.RootElement.TryGetProperty("msg", out JsonElement msgEl)
                     ? msgEl.GetString() ?? "OKX error"
                     : "OKX error";
@@ -583,6 +689,8 @@ public sealed class OkxPublicWebSocketClient
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested
                 && exception is WebSocketException or IOException or OperationCanceledException)
             {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"OKX public connect error ({sessionId}): {exception.GetType().Name}: {exception.Message}");
             }
 
             if (!connected)
@@ -639,6 +747,8 @@ public sealed class OkxPublicWebSocketClient
                 }
                 catch (Exception exception) when (exception is JsonException or InvalidDataException or FormatException or ArgumentException)
                 {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"OKX public message parse error ({sessionId}): {exception.GetType().Name}: {exception.Message}");
                     continue;
                 }
 
@@ -676,13 +786,26 @@ public sealed class OkxPublicWebSocketClient
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
-        if (!root.TryGetProperty("arg", out JsonElement arg)
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("arg", out JsonElement arg)
+            || arg.ValueKind != JsonValueKind.Object
+            || root.EnumerateObject().Count(field => field.NameEquals("arg")) != 1
+            || arg.EnumerateObject().Count(field => field.NameEquals("instId")) != 1
+            || arg.EnumerateObject().Count(field => field.NameEquals("channel")) != 1
+            || arg.EnumerateObject().Count(field => field.NameEquals("instType")) > 1
+            || !arg.TryGetProperty("instId", out JsonElement instId)
+            || instId.ValueKind != JsonValueKind.String
+            || !StringComparer.Ordinal.Equals(instId.GetString(), OkxPublicRestClient.ToOkxInstId(symbol))
+            || (arg.TryGetProperty("instType", out JsonElement instType)
+                && (instType.ValueKind != JsonValueKind.String || instType.GetString() != "SWAP"))
             || !root.TryGetProperty("data", out JsonElement data)
             || data.ValueKind != JsonValueKind.Array)
         {
             return [];
         }
-        string? channel = arg.TryGetProperty("channel", out JsonElement ch) ? ch.GetString() : null;
+        string? channel = arg.TryGetProperty("channel", out JsonElement ch) && ch.ValueKind == JsonValueKind.String
+            ? ch.GetString()
+            : null;
         string? interval = channel is null ? null : OkxPublicRestClient.FromOkxChannel(channel);
         if (interval is null)
         {
@@ -716,14 +839,31 @@ public sealed class OkxPublicWebSocketClient
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement root = doc.RootElement;
-        if (!root.TryGetProperty("arg", out JsonElement arg)
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("arg", out JsonElement arg)
+            || arg.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("data", out JsonElement data)
             || data.ValueKind != JsonValueKind.Array)
         {
             return;
         }
-        string? channel = arg.TryGetProperty("channel", out JsonElement ch) ? ch.GetString() : null;
-        string? action = root.TryGetProperty("action", out JsonElement actionEl) ? actionEl.GetString() : null;
+        string? channel = arg.TryGetProperty("channel", out JsonElement ch) && ch.ValueKind == JsonValueKind.String
+            ? ch.GetString()
+            : null;
+        string? action = root.TryGetProperty("action", out JsonElement actionEl) && actionEl.ValueKind == JsonValueKind.String
+            ? actionEl.GetString()
+            : null;
+        string expectedInstId = OkxPublicRestClient.ToOkxInstId(symbol);
+        if (!StringComparer.Ordinal.Equals(channel, "liquidation-orders"))
+        {
+            if (arg.EnumerateObject().Count(static field => field.NameEquals("instId")) != 1
+                || !arg.TryGetProperty("instId", out JsonElement instId)
+                || instId.ValueKind != JsonValueKind.String
+                || !StringComparer.Ordinal.Equals(instId.GetString(), expectedInstId))
+            {
+                return;
+            }
+        }
         if (StringComparer.Ordinal.Equals(channel, "mark-price"))
         {
             string streamName = BinanceSubscription.MarkPrice(symbol).StreamName;
@@ -741,12 +881,26 @@ public sealed class OkxPublicWebSocketClient
             string streamName = BinanceSubscription.AggregateTrade(symbol).StreamName;
             foreach (JsonElement item in data.EnumerateArray())
             {
+                string? side = item.TryGetProperty("side", out JsonElement sideEl) && sideEl.ValueKind == JsonValueKind.String
+                    ? sideEl.GetString()
+                    : null;
+                bool isBuyerMaker;
+                if (StringComparer.OrdinalIgnoreCase.Equals(side, "sell"))
+                {
+                    isBuyerMaker = true;
+                }
+                else if (StringComparer.OrdinalIgnoreCase.Equals(side, "buy"))
+                {
+                    isBuyerMaker = false;
+                }
+                else
+                {
+                    continue;
+                }
                 long tradeId = OkxPublicRestClient.ParseLong(item.GetProperty("tradeId"));
                 decimal px = OkxPublicRestClient.ParseDecimal(item.GetProperty("px"));
                 decimal sz = OkxPublicRestClient.ParseDecimal(item.GetProperty("sz"));
                 long ts = OkxPublicRestClient.ParseLong(item.GetProperty("ts"));
-                string side = item.GetProperty("side").GetString() ?? "buy";
-                bool isBuyerMaker = StringComparer.OrdinalIgnoreCase.Equals(side, "sell");
                 BinanceAggregateTradeEvent evt = new(symbol, ts, tradeId, px, sz, tradeId, tradeId, ts, isBuyerMaker, streamName);
                 UtcTimestamp exchangeTime = new(DateTimeOffset.FromUnixTimeMilliseconds(ts));
                 marketEvents.Add(new BinanceStreamEnvelope(sessionId, sequence++, evt, receivedAt, receivedAt, exchangeTime, json));
@@ -770,7 +924,6 @@ public sealed class OkxPublicWebSocketClient
             {
                 return;
             }
-            string expectedInstId = OkxPublicRestClient.ToOkxInstId(symbol);
             string streamName = BinanceSubscription.Liquidation(symbol).StreamName;
             foreach (JsonElement item in data.EnumerateArray())
             {
@@ -886,26 +1039,31 @@ public sealed class OkxLocalOrderBook
         UtcTimestamp receivedAt, ref long sequence)
     {
         long ts = OkxPublicRestClient.ParseLong(item.GetProperty("ts"));
-        long seqId = item.TryGetProperty("seqId", out JsonElement seqEl) && seqEl.ValueKind != JsonValueKind.Null
-            ? OkxPublicRestClient.ParseLong(seqEl)
-            : ts;
+        long parsedSeqId = 0;
+        bool hasSeqId = item.TryGetProperty("seqId", out JsonElement seqEl)
+            && TryParseLong(seqEl, out parsedSeqId);
+        long parsedPrevSeqId = 0;
         bool hasPrevSeqId = item.TryGetProperty("prevSeqId", out JsonElement prevSeqEl)
-            && prevSeqEl.ValueKind != JsonValueKind.Null;
-        long prevSeqId = hasPrevSeqId ? OkxPublicRestClient.ParseLong(prevSeqEl) : -1L;
+            && TryParseLong(prevSeqEl, out parsedPrevSeqId);
         BinanceDepthLevel[] bids = OkxPublicRestClient.ParseBookLevels(item.GetProperty("bids"));
         BinanceDepthLevel[] asks = OkxPublicRestClient.ParseBookLevels(item.GetProperty("asks"));
         UtcTimestamp exchangeTime = new(DateTimeOffset.FromUnixTimeMilliseconds(ts));
 
         if (StringComparer.Ordinal.Equals(action, "snapshot"))
         {
+            if (!hasSeqId)
+            {
+                return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+            }
+            long snapshotSeqId = parsedSeqId;
             _bids.Clear();
             _asks.Clear();
             NeedsResync = false;
             ApplyLevels(_bids, bids);
             ApplyLevels(_asks, asks);
             _initialized = true;
-            _lastSeqId = seqId;
-            _snapshotSeqId = seqId;
+            _lastSeqId = snapshotSeqId;
+            _snapshotSeqId = snapshotSeqId;
             _snapshotEventTimeMs = ts;
             _snapshotReceiveTime = receivedAt;
             return BuildState(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
@@ -916,20 +1074,22 @@ public sealed class OkxLocalOrderBook
             return null;
         }
 
-        if (hasPrevSeqId)
+        if (!hasSeqId || !hasPrevSeqId)
         {
-            if (prevSeqId == seqId && seqId == _lastSeqId && bids.Length == 0 && asks.Length == 0)
-            {
-                return null;
-            }
-            if (prevSeqId != _lastSeqId || seqId < _lastSeqId)
-            {
-                return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
-            }
+            return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
         }
-        else if (seqId <= _lastSeqId)
+
+        long seqId = parsedSeqId;
+        long prevSeqId = parsedPrevSeqId;
+        if (prevSeqId == seqId && seqId == _lastSeqId)
         {
-            return null;
+            return bids.Length == 0 && asks.Length == 0
+                ? null
+                : ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
+        }
+        if (prevSeqId != _lastSeqId || seqId <= _lastSeqId)
+        {
+            return ResetToRecovering(symbol, generation, ts, exchangeTime, receivedAt, ref sequence);
         }
 
         ApplyLevels(_bids, bids);
@@ -974,6 +1134,21 @@ public sealed class OkxLocalOrderBook
             lastReceiveTime: receivedAt, lastAvailabilityTime: receivedAt, lastExchangeTime: exchangeTime,
             snapshotReceiveTime: _snapshotReceiveTime, snapshotAvailabilityTime: _snapshotReceiveTime,
             snapshotEventTimeMilliseconds: _snapshotEventTimeMs, snapshotTransactionTimeMilliseconds: _snapshotEventTimeMs);
+    }
+
+    private static bool TryParseLong(JsonElement element, out long value)
+    {
+        if (element.ValueKind == JsonValueKind.Number)
+        {
+            return element.TryGetInt64(out value);
+        }
+        if (element.ValueKind == JsonValueKind.String
+            && element.GetString() is { Length: > 0 } text)
+        {
+            return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+        value = 0;
+        return false;
     }
 
     private static void ApplyLevels(SortedDictionary<decimal, decimal> side, BinanceDepthLevel[] updates)

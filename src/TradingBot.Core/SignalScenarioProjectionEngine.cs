@@ -18,7 +18,11 @@ public sealed class SignalScenarioProjectionEngine
         SignalScenarioProjectionSnapshot.CreateInitial(_policies);
 
     public SignalScenarioProjectionTransition Apply(
-        SignalScenarioProjectionSnapshot current, SignalScenarioInput input)
+        SignalScenarioProjectionSnapshot current, SignalScenarioInput input) =>
+        Apply(current, input, null);
+
+    public SignalScenarioProjectionTransition Apply(SignalScenarioProjectionSnapshot current,
+        SignalScenarioInput input, IReadOnlyList<ScreenerBar>? experimentalDonchianBars)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(input);
@@ -58,7 +62,7 @@ public sealed class SignalScenarioProjectionEngine
 
         (SignalScenarioTransitionStatus status, string reason) = input.Kind switch
         {
-            SignalScenarioInputKind.Confirm => Confirm(episodes, events, emitted, input),
+            SignalScenarioInputKind.Confirm => Confirm(episodes, events, emitted, input, current, experimentalDonchianBars),
             SignalScenarioInputKind.Invalidate => Invalidate(episodes, events,
                 emitted, input),
             SignalScenarioInputKind.Observe => (SignalScenarioTransitionStatus.Applied,
@@ -124,7 +128,8 @@ public sealed class SignalScenarioProjectionEngine
 
     private (SignalScenarioTransitionStatus Status, string Reason) Confirm(
         List<SignalScenarioEpisode> episodes, List<SignalScenarioEvent> events,
-        List<SignalScenarioEvent> emitted, SignalScenarioInput input)
+        List<SignalScenarioEvent> emitted, SignalScenarioInput input,
+        SignalScenarioProjectionSnapshot current, IReadOnlyList<ScreenerBar>? experimentalDonchianBars)
     {
         SignalScenarioAnchor anchor = input.Anchor!;
         SignalIdentity identity = anchor.Identity;
@@ -153,7 +158,9 @@ public sealed class SignalScenarioProjectionEngine
             episode.Identity.InstrumentId == identity.InstrumentId
             && episode.Identity.Family == identity.Family
             && episode.Identity.Direction == identity.Direction).ToArray();
-        if (sameDirection.Any(episode =>
+        string? rearm = experimentalDonchianBars is null ? null :
+            DonchianRearm(current, input, experimentalDonchianBars);
+        if (rearm is null && sameDirection.Any(episode =>
             episode.State == SignalScenarioEpisodeState.Active))
         {
             return (SignalScenarioTransitionStatus.Rejected,
@@ -222,7 +229,83 @@ public sealed class SignalScenarioProjectionEngine
         emitted.Add(alert);
         LinkOverlappingFamilies(episodes, events, emitted, input, identity,
             expiresAt!, alert);
-        return (SignalScenarioTransitionStatus.Applied, "alert-created");
+        return (SignalScenarioTransitionStatus.Applied, rearm ?? "alert-created");
+    }
+
+    // Only the experimental hourly consumer supplies the observed setup series.
+    // The entry lock is distinct from the comparison exit models; never mutate their histories.
+    public static string? DonchianRearm(SignalScenarioProjectionSnapshot current,
+        SignalScenarioInput input, IReadOnlyList<ScreenerBar> bars)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(bars);
+        if (input.Anchor is not { } anchor || anchor.Identity.Family != SetupType.DonchianFlowBreakout
+            || anchor.Identity.SetupTimeframe != "1h" || current.Policies.Rearm?.MinimumAfterTerminal != TimeSpan.Zero
+            || current.Policies.Rearm.IndependentStructuralAnchors)
+            return null;
+        var identity = anchor.Identity;
+        var prior = current.Episodes.Where(e => e.Identity.InstrumentId == identity.InstrumentId
+            && e.Identity.Family == identity.Family && e.Identity.Direction == identity.Direction)
+            .MaxBy(e => e.CreatedAt.Value);
+        if (prior is null || prior.State != SignalScenarioEpisodeState.Active
+            || prior.ExpiresAt.Value <= input.EventTime.Value
+            || prior.Identity.SetupTimeframe != "1h" || prior.Anchor.AnchorEventId == anchor.AnchorEventId
+            || anchor.AnchorEventTime.Value < prior.CreatedAt.Value)
+            return null;
+        var exits = current.ExitScenarioStates.Select(e => e.Data)
+            .Where(e => e.SignalId == prior.Identity.SignalId && e.Direction == identity.Direction
+                && e.UpdatedAt.Value < input.EventTime.Value && e.AvailabilityTime.Value <= input.AvailabilityTime.Value)
+            .ToArray();
+        var control = exits.SingleOrDefault(e => e.PolicyKey == "fixed-target");
+        if (control is
+            {
+                State: SignalExitScenarioState.Rejected, Target: null,
+                TerminalReason: "fixed-structural-target-unavailable"
+            })
+            control = exits.SingleOrDefault(e => e.PolicyKey == "trailing21");
+        if (control is null || control.Entry is null)
+            return null;
+        bool closed = control.State == SignalExitScenarioState.Closed;
+        if (!closed && !(control.PolicyKey == "trailing21" && control.State == SignalExitScenarioState.Active))
+            return null;
+        // A distinct extreme may be the prior trigger itself, but never a second
+        // consecutive break. Require a full interior hour after that extreme and,
+        // for a closed control, after the observed exit. No trigger/future bar.
+        DateTimeOffset next = input.EventTime.Value;
+        for (int i = bars.Count - 1; i >= 55; i--)
+        {
+            var bar = bars[i];
+            if (bar.EventTime.Value >= input.EventTime.Value)
+                continue;
+            if (next - bar.EventTime.Value != TimeSpan.FromHours(1))
+                return null;
+            next = bar.EventTime.Value;
+            if (bar.EventTime.Value <= anchor.AnchorEventTime.Value
+                || (closed && bar.EventTime.Value <= control.UpdatedAt.Value))
+                break;
+            if (bar.ClosedValueAvailableAt.Value > input.AvailabilityTime.Value || !bar.IsClosed
+                || bar.InstrumentId != identity.InstrumentId)
+                return null;
+            bool inside = true;
+            decimal low = decimal.MaxValue, high = decimal.MinValue;
+            for (int j = i - 1; j >= i - 55; j--)
+            {
+                var previous = bars[j];
+                if (previous.InstrumentId != identity.InstrumentId || !previous.IsClosed
+                    || previous.ClosedValueAvailableAt.Value > input.AvailabilityTime.Value
+                    || bars[j + 1].EventTime.Value - previous.EventTime.Value != TimeSpan.FromHours(1))
+                {
+                    inside = false;
+                    break;
+                }
+                low = Math.Min(low, previous.Bar.Low.Value);
+                high = Math.Max(high, previous.Bar.High.Value);
+            }
+            if (inside && bar.Bar.Low.Value > low && bar.Bar.High.Value < high)
+                return closed ? "donchian-after-exit-v1" : "donchian-continuation-v1";
+        }
+        return null;
     }
 
     private void CancelOppositeEpisodes(List<SignalScenarioEpisode> episodes,
