@@ -14,7 +14,7 @@ public sealed class SignalStage3PortfolioTests
     public void ExampleStage3PolicyDeserializesAndEnforcesCleanWalkForwardAndHoldoutGuards()
     {
         ResearchStage3Policy policy = CoreJsonSerializer.Deserialize<ResearchStage3Policy>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.stage3-portfolio.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.stage3-portfolio.example.json")));
 
         Assert.Equal(ResearchStage3Policy.CurrentVersion, policy.Version);
         Assert.Equal(96, policy.MaxHoldingHorizonHours);
@@ -215,13 +215,13 @@ public sealed class SignalStage3PortfolioTests
     private static ResearchAblationMatrixManifest LoadExampleManifest()
     {
         SignalRetrospectiveRequest req = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
         return req.AblationMatrix!;
     }
 
     private static ResearchStage3Policy LoadExamplePolicy() =>
         CoreJsonSerializer.Deserialize<ResearchStage3Policy>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.stage3-portfolio.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.stage3-portfolio.example.json")));
 
     private static SignalResearchObservation BuildSyntheticObservation(
         string hypothesisId,

@@ -11,9 +11,9 @@ public sealed class SignalRetrospectiveReplayTests
     public void FrozenNativeReplayRetainsBaselineAndConservativeNextOpenAmbiguity()
     {
         string repo = TestRepositoryPaths.FindRoot();
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(repo, "signal-only.donchian-flow.example.json"));
-        SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(File.ReadAllText(Path.Combine(repo, "signal-quality.shadow.example.json")));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(repo, "configs/signal-only.donchian-flow.example.json"));
+        SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(File.ReadAllText(Path.Combine(repo, "configs/signal-quality.shadow.example.json")));
         DateTimeOffset start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         List<(int Hours, int Duration, int Index)> schedule = [];
         for (int i = 0; i < 160; i++) schedule.Add((i, 1, i));
@@ -38,8 +38,8 @@ public sealed class SignalRetrospectiveReplayTests
             Enum.GetValues<SignalStudyCriterionKind>().Select(kind => SignalStudyCriterionDeclaration.Unknown(kind, "synthetic-fixture")),
             SignalStudyTemporalSplitPlan.Unknown("fixture"), SignalStudyTrialRegistry.Unknown("fixture"));
         SignalResearchPeriod period = new("fixture", setup[155].CloseTime.Value, setup[155].CloseTime.Value.AddDays(6));
-        SignalRetrospectiveRequest request = new("signal-retrospective-v1", Path.Combine(repo, "signal-only.flow-25.example.json"),
-            Path.Combine(repo, "signal-quality.shadow.example.json"), Path.Combine(repo, "signal-only.donchian-flow.example.json"),
+        SignalRetrospectiveRequest request = new("signal-retrospective-v1", Path.Combine(repo, "configs/signal-only.flow-25.example.json"),
+            Path.Combine(repo, "configs/signal-quality.shadow.example.json"), Path.Combine(repo, "configs/signal-only.donchian-flow.example.json"),
             7, 1, 96, 525, 10000, new("fixture-shadow", 14, 2), new([period]));
         ImmutableValueList<SignalResearchTrial> trials = new(SignalRetrospectiveProtocol.Trials(baseline.ResearchStrategies!, baseline.PriceLevelsPolicy!, donchian.DonchianFlowPolicy!.BodyFloor)
             .Where(trial => trial.Family == SetupType.DonchianFlowBreakout && (trial.Baseline || trial.Version == "donchian-structural-space-v1")));

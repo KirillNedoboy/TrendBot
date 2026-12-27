@@ -224,7 +224,7 @@ public sealed partial class NativePublicKlineFeedTests
         SignalOnlyConfiguration experimental = SignalOnlyConfiguration.Load(Path.Combine(root,
             "signal-only.experimental-local.example.json"));
         SignalOnlyConfiguration saved = SignalOnlyConfiguration.Load(Path.Combine(root,
-            "signal-only.flow-25.example.json"));
+            "configs/signal-only.flow-25.example.json"));
         Assert.Equal(ExperimentalSymbols, experimental.Symbols);
         Assert.Equal(20, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(saved.PriceLevelsPolicy, experimental.PriceLevelsPolicy);

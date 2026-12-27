@@ -43,12 +43,12 @@ public sealed class SignalResearchConfigurationTests
     {
         string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration flow = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.flow-25.example.json"));
+            Path.Combine(root, "configs/signal-only.flow-25.example.json"));
         SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Parse(ReadProfile());
         SignalOnlyConfiguration hourly = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.donchian-flow.example.json"));
+            Path.Combine(root, "configs/signal-only.donchian-flow.example.json"));
         SignalOnlyConfiguration halfHourly = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.donchian-flow-30m.example.json"));
+            Path.Combine(root, "configs/signal-only.donchian-flow-30m.example.json"));
 
         Assert.Equal(25, flow.Symbols.Count);
         Assert.Equal(baseline.Symbols.ToArray(), flow.Symbols.Take(baseline.Symbols.Count).ToArray());
@@ -190,7 +190,7 @@ public sealed class SignalResearchConfigurationTests
         string root = TestRepositoryPaths.FindRoot();
         JsonObject configuration = JsonNode.Parse(ReadProfile())!.AsObject();
         JsonObject donchian = JsonNode.Parse(File.ReadAllText(Path.Combine(root,
-            "signal-only.donchian-flow.example.json")))!
+            "configs/signal-only.donchian-flow.example.json")))!
             .AsObject();
         configuration["profile"] = donchian["profile"]!.DeepClone();
         configuration["profile"]!["universe"]!["minimumSymbols"] = 12;
@@ -239,6 +239,6 @@ public sealed class SignalResearchConfigurationTests
         }
         return File.ReadAllText(Path.Combine(directory?.FullName
             ?? throw new DirectoryNotFoundException("The repository root was not found."),
-            "signal-only.multitimeframe.example.json"));
+            "configs/signal-only.multitimeframe.example.json"));
     }
 }

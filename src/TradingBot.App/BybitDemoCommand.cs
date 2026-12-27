@@ -8,8 +8,8 @@ namespace TradingBot.App;
 internal static class BybitDemoCommand
 {
     internal const string CommandName = "bybit-demo";
-    private static readonly string[] DefaultProfiles = ["signal-only.flow-25.example.json",
-        "signal-only.donchian-flow-30m.example.json", "signal-only.donchian-flow.example.json"];
+    private static readonly string[] DefaultProfiles = ["configs/signal-only.flow-25.example.json",
+        "configs/signal-only.donchian-flow-30m.example.json", "configs/signal-only.donchian-flow.example.json"];
 
     public static async Task<int> RunAsync(string[] args, TextWriter? output = null, TextWriter? error = null,
         CancellationToken cancellationToken = default)

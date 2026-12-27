@@ -61,7 +61,7 @@ internal static partial class PrizrakStudyCommand
             LocalPath(Path.Combine(root, "funding-archives"));
 
             step = "repository policy sections netCostPolicy and donchianFlowPolicy";
-            var costs = ReadPolicy<SignalRetrospectiveNetCostPolicy>("signal-quality.ablation-h1-h9.example.json", "netCostPolicy");
+            var costs = ReadPolicy<SignalRetrospectiveNetCostPolicy>("configs/signal-quality.ablation-h1-h9.example.json", "netCostPolicy");
             var donchian = ReadPolicy<DonchianFlowSignalPolicy>("signal-only.experimental-local.example.json", "donchianFlowPolicy");
             if (donchian != new DonchianFlowSignalPolicy(0.000001m, 13, 89, new(14, 1.25m, 2m, 0.25m)))
                 throw new InvalidDataException("Donchian policy differs from the fixed 13/89 baseline and volatility guard.");

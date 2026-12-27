@@ -13,10 +13,10 @@ public sealed class SignalRetrospectiveAblationTests
     [Fact]
     public async Task TamperedOrMissingManifestSha256FailsClosedBeforeAnyNetworkAccess()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveRequest valid = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
 
         SignalRetrospectiveCommand.Validate(valid, baseline, donchian);
 
@@ -67,9 +67,9 @@ public sealed class SignalRetrospectiveAblationTests
     [Fact]
     public void Ablation30mCellEvaluatesH1ControlH2LaneBCH4StructuralStopAndH5UtcVwapGate()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
         SignalRetrospectiveRequest example = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
         ResearchAblationMatrixManifest matrix = example.AblationMatrix!;
 
         // Build 30m/1h synthetic series with a confirmed support pivot around bar 30 (low=100),
@@ -162,9 +162,9 @@ public sealed class SignalRetrospectiveAblationTests
     [Fact]
     public void Ablation1hCellEvaluatesH6FixedH7TrailingH8FundingCrowdingAndWritesReportWithMTotal441()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
         SignalRetrospectiveRequest example = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
         ResearchAblationMatrixManifest matrix = example.AblationMatrix!;
 
         DateTimeOffset start = new(2025, 1, 10, 0, 0, 0, TimeSpan.Zero);
@@ -273,10 +273,10 @@ public sealed class SignalRetrospectiveAblationTests
     [Fact]
     public void ExampleAblationH1H9ManifestDeserializesVerifiesSha256AndPassesValidation()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveRequest request = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
 
         Assert.Equal(SignalRetrospectiveAblation.RequestVersion, request.Version);
         Assert.NotNull(request.AblationMatrix);
@@ -297,9 +297,9 @@ public sealed class SignalRetrospectiveAblationTests
     [Fact]
     public void AblationFreezeStudyRegistersExactNineHypothesesWithSingleHoldingPolicyEach()
     {
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveRequest example = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.ablation-h1-h9.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.ablation-h1-h9.example.json")));
         ResearchAblationMatrixManifest matrix = example.AblationMatrix!;
         ImmutableValueList<SignalResearchTrial> trials = SignalRetrospectiveAblation.BuildRegisteredTrials(matrix, donchian);
         Assert.Equal(9, trials.Count);

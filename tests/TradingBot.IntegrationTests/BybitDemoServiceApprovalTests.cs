@@ -86,10 +86,10 @@ public sealed class BybitDemoServiceApprovalTests
             System.IO.Directory.CreateDirectory(Release);
             File.WriteAllText(Path.Combine(Release, "module.bin"), "synthetic-executable");
             string root = TestRepositoryPaths.FindRoot();
-            Configuration = BybitDemoConfiguration.Parse(File.ReadAllText(Path.Combine(root, "bybit-demo.example.json")));
-            Profiles = [SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.flow-25.example.json")),
-                SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.donchian-flow-30m.example.json")),
-                SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.donchian-flow.example.json"))];
+            Configuration = BybitDemoConfiguration.Parse(File.ReadAllText(Path.Combine(root, "configs/bybit-demo.example.json")));
+            Profiles = [SignalOnlyConfiguration.Load(Path.Combine(root, "configs/signal-only.flow-25.example.json")),
+                SignalOnlyConfiguration.Load(Path.Combine(root, "configs/signal-only.donchian-flow-30m.example.json")),
+                SignalOnlyConfiguration.Load(Path.Combine(root, "configs/signal-only.donchian-flow.example.json"))];
         }
         public BybitDemoServiceApproval Create() => BybitDemoServiceApproval.Create(Receipt, Configuration, Profiles, "synthetic-key", false, Release);
         public JsonObject Grant(BybitDemoServiceApproval approval)

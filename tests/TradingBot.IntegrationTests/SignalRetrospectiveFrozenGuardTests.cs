@@ -16,8 +16,8 @@ public sealed class SignalRetrospectiveFrozenGuardTests
     public void DateSpanIsBoundedBeforeAnyArchiveCapture()
     {
         SignalRetrospectiveRequest request = LoadRequest();
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveCommand.Validate(request, baseline, donchian);
         request = request with
         {
@@ -34,9 +34,9 @@ public sealed class SignalRetrospectiveFrozenGuardTests
         string source = Path.Combine(temporary, "original"), destination = Path.Combine(temporary, "amended");
         Directory.CreateDirectory(source);
         SignalRetrospectiveRequest request = LoadRequest();
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
-        SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(File.ReadAllText(Path.Combine(Repo, "signal-quality.shadow.example.json")));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
+        SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.shadow.example.json")));
         ImmutableValueList<SignalResearchTrial> trials = SignalRetrospectiveProtocol.Trials(baseline.ResearchStrategies!, baseline.PriceLevelsPolicy!, donchian.DonchianFlowPolicy!.BodyFloor);
         string[] binaries = [typeof(SignalOnlyCommand).Assembly.Location, typeof(MarketStructureEvaluator).Assembly.Location,
             typeof(FrozenResearchManifest).Assembly.Location, typeof(BinanceArchiveKlines).Assembly.Location];
@@ -103,6 +103,6 @@ public sealed class SignalRetrospectiveFrozenGuardTests
     }
 
     private static SignalRetrospectiveRequest LoadRequest() => CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-        File.ReadAllText(Path.Combine(Repo, "signal-quality.retrospective.example.json")));
+        File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.retrospective.example.json")));
     private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CoreJsonSerializer.Serialize(value)))).ToLowerInvariant();
 }

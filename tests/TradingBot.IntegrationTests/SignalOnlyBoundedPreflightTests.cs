@@ -45,7 +45,7 @@ public sealed class SignalOnlyBoundedPreflightTests
         using Fixture fixture = new();
         string root = TestRepositoryPaths.FindRoot();
         fixture.Envelope["configuration"] = JsonNode.Parse(File.ReadAllText(
-            Path.Combine(root, "signal-only.donchian-flow.example.json")));
+            Path.Combine(root, "configs/signal-only.donchian-flow.example.json")));
         fixture.WriteEnvelope();
         using StringWriter output = new(CultureInfo.InvariantCulture);
         int result = await SignalOnlyCommand.RunAsync(

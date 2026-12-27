@@ -1458,7 +1458,7 @@ public sealed partial class NativePublicKlineFeedTests
             "BTCUSDT", profile, ledger, clock, TestContext.Current.CancellationToken);
         string root = TestRepositoryPaths.FindRoot();
         SignalResearchStrategyPolicy researchStrategies = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.multitimeframe.example.json")).ResearchStrategies!;
+            Path.Combine(root, "configs/signal-only.multitimeframe.example.json")).ResearchStrategies!;
         using SqliteSignalJournalStore journal = SqliteSignalJournalStore.Open(journalDatabase.Path);
         using SignalOnlyInstrumentConsumer consumer = new("BTCUSDT", profile,
             CreateScenarioPolicies(), feed, ledger, journal, null,
@@ -1587,9 +1587,9 @@ public sealed partial class NativePublicKlineFeedTests
     {
         string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration configuration = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.donchian-flow.example.json"));
+            Path.Combine(root, "configs/signal-only.donchian-flow.example.json"));
         SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.multitimeframe.example.json"));
+            Path.Combine(root, "configs/signal-only.multitimeframe.example.json"));
         Assert.Equal(baseline.Symbols.ToArray(),
             configuration.Symbols.Take(baseline.Symbols.Count).ToArray());
         Assert.Equal(25, configuration.Symbols.Count);
@@ -1621,9 +1621,9 @@ public sealed partial class NativePublicKlineFeedTests
     {
         string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration hourly = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.donchian-flow.example.json"));
+            Path.Combine(root, "configs/signal-only.donchian-flow.example.json"));
         SignalOnlyConfiguration halfHourly = SignalOnlyConfiguration.Load(
-            Path.Combine(root, "signal-only.donchian-flow-30m.example.json"));
+            Path.Combine(root, "configs/signal-only.donchian-flow-30m.example.json"));
         Assert.Equal(hourly.Symbols.ToArray(), halfHourly.Symbols.ToArray());
         Assert.Equal(hourly.DonchianFlowPolicy, halfHourly.DonchianFlowPolicy);
         Assert.Equal("30m", halfHourly.Profile.Setup!.Timeframe);

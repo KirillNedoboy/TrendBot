@@ -58,8 +58,8 @@ public sealed class SignalValidationStudyTests
         try
         {
             string repo = TestRepositoryPaths.FindRoot();
-            File.Copy(Path.Combine(repo, "signal-only.flow-25.example.json"), Path.Combine(folder, "source-configuration.json"));
-            File.Copy(Path.Combine(repo, "signal-only.donchian-flow.example.json"), Path.Combine(folder, "donchian-configuration.json"));
+            File.Copy(Path.Combine(repo, "configs/signal-only.flow-25.example.json"), Path.Combine(folder, "source-configuration.json"));
+            File.Copy(Path.Combine(repo, "configs/signal-only.donchian-flow.example.json"), Path.Combine(folder, "donchian-configuration.json"));
             SignalResearchPeriod period = new("synthetic", new(2023, 8, 7, 0, 0, 0, TimeSpan.Zero), new(2023, 8, 13, 0, 0, 0, TimeSpan.Zero));
             string report = Path.Combine(folder, "report.json"), observations = Path.Combine(folder, "observations.json"), request = Path.Combine(folder, "request.json");
             await File.WriteAllTextAsync(report, CoreJsonSerializer.Serialize(new { periods = new[] { period }, actualCells = 0, cells = Array.Empty<object>() }), TestContext.Current.CancellationToken);

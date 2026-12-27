@@ -1,8 +1,8 @@
 {
   "version": "signal-retrospective-v1",
-  "baselineConfiguration": "signal-only.flow-25.example.json",
-  "qualityPolicy": "signal-quality.shadow.example.json",
-  "donchianConfiguration": "signal-only.donchian-flow.example.json",
+  "baselineConfiguration": "configs/signal-only.flow-25.example.json",
+  "qualityPolicy": "configs/signal-quality.shadow.example.json",
+  "donchianConfiguration": "configs/signal-only.donchian-flow.example.json",
   "warmupDays": 7,
   "entryHours": 24,
   "followupHours": 96,

@@ -16,13 +16,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $settings = switch ($Profile) {
     'flow' {
-        @{ Config = 'signal-only.flow-25.example.json'; State = 'artifacts/flow-25-selected-v1' }
+        @{ Config = 'configs/signal-only.flow-25.example.json'; State = 'artifacts/flow-25-selected-v1' }
     }
     'donchian-30m' {
-        @{ Config = 'signal-only.donchian-flow-30m.example.json'; State = 'artifacts/donchian-flow-30m-25-sl13-tp89' }
+        @{ Config = 'configs/signal-only.donchian-flow-30m.example.json'; State = 'artifacts/donchian-flow-30m-25-sl13-tp89' }
     }
     'donchian-1h' {
-        @{ Config = 'signal-only.donchian-flow.example.json'; State = 'artifacts/donchian-flow-25-sl13-tp89' }
+        @{ Config = 'configs/signal-only.donchian-flow.example.json'; State = 'artifacts/donchian-flow-25-sl13-tp89' }
     }
     'experimental' {
         @{ Config = 'signal-only.experimental-local.example.json'; State = 'artifacts/trendbot-bober-experimental-local' }

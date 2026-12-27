@@ -13,10 +13,10 @@ public sealed class SignalRetrospectiveNetCostTests
     [Fact]
     public void V2ReplayResolvesIntrabarCollisionPessimisticallyProduces10x15x20xNetReportAndClosesUnknown()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.shadow.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.shadow.example.json")));
 
         DateTimeOffset start = new(2024, 3, 1, 0, 0, 0, TimeSpan.Zero);
         List<(int Hours, int Duration, int Index)> schedule = [];
@@ -63,9 +63,9 @@ public sealed class SignalRetrospectiveNetCostTests
 
         SignalRetrospectiveRequest request = new(
             "signal-retrospective-v2",
-            Path.Combine(Repo, "signal-only.flow-25.example.json"),
-            Path.Combine(Repo, "signal-quality.shadow.example.json"),
-            Path.Combine(Repo, "signal-only.donchian-flow.example.json"),
+            Path.Combine(Repo, "configs/signal-only.flow-25.example.json"),
+            Path.Combine(Repo, "configs/signal-quality.shadow.example.json"),
+            Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"),
             7, 1, 96, 525, 10000, new("fixture-shadow", 14, 2), new([period]), netPolicy);
 
         ResearchFundingSeries marchFunding = new("BTCUSDT", new(["2024-03"]), new([
@@ -139,10 +139,10 @@ public sealed class SignalRetrospectiveNetCostTests
     [Fact]
     public void V2ValidationRejectsMissingStressMultipliersOrNullNetCostPolicy()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveRequest v1 = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.retrospective.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.retrospective.example.json")));
 
         // v1 with NetCostPolicy is rejected; v2 without NetCostPolicy is rejected
         Assert.Throws<ArgumentException>(() => SignalRetrospectiveCommand.Validate(v1 with { Version = "signal-retrospective-v2" }, baseline, donchian));
@@ -161,10 +161,10 @@ public sealed class SignalRetrospectiveNetCostTests
     [Fact]
     public void ExampleNetCostV2ConfigDeserializesAndPassesValidation()
     {
-        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.flow-25.example.json"));
-        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "signal-only.donchian-flow.example.json"));
+        SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.flow-25.example.json"));
+        SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(Repo, "configs/signal-only.donchian-flow.example.json"));
         SignalRetrospectiveRequest request = CoreJsonSerializer.Deserialize<SignalRetrospectiveRequest>(
-            File.ReadAllText(Path.Combine(Repo, "signal-quality.net-cost.example.json")));
+            File.ReadAllText(Path.Combine(Repo, "configs/signal-quality.net-cost.example.json")));
 
         SignalRetrospectiveCommand.Validate(request, baseline, donchian);
         Assert.Equal("signal-retrospective-v2", request.Version);
