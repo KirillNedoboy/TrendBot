@@ -16,6 +16,39 @@ public sealed class HistoryPublicSourceTests
     private static readonly HistoryTransportOptions Options = new(24, 32768, 4096, TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.FromSeconds(5));
 
     [Theory]
+    [InlineData(HistoryMarketProduct.Spot, "data-api.binance.vision", "data-stream.binance.vision")]
+    [InlineData(HistoryMarketProduct.UsdMPerpetual, "fapi.binance.com", "fstream.binance.com")]
+    public async Task MarketDisplaySelectsItsOwnPublicEndpoints(HistoryMarketProduct product, string rest, string ws)
+    {
+        MarketSeriesKey series = Market(product);
+        var range = new HistoryTimeRange(Origin, Origin.AddHours(1));
+        var grant = new HistoryTimeRange(range.StartUtc, range.EndExclusiveUtc.AddHours(1));
+        Handler handler = new(() => new(HttpStatusCode.OK) { Content = new StringContent("[" + Row(range) + "]") });
+        Socket socket = new([]);
+        using BinanceHistoryPublicSource source = new(Policy(series, grant), Options, handler,
+            new DelegateBinanceWebSocketTransportFactory(() => socket), new Clock(range.EndExclusiveUtc));
+        var page = await source.GetDisplayClosedAsync(series, range, TestContext.Current.CancellationToken);
+        using var session = await source.ConnectDisplayAsync(series, TestContext.Current.CancellationToken);
+        Assert.Equal(rest, Assert.Single(handler.Requests).Host);
+        Assert.Equal(ws, socket.Uri!.Host);
+        Assert.Equal(product, Assert.Single(page.Bars).Series.Product);
+    }
+
+    [Fact]
+    public async Task RefusedFuturesDisplayDoesNotFallBackToSpot()
+    {
+        MarketSeriesKey series = Market(HistoryMarketProduct.UsdMPerpetual);
+        var range = new HistoryTimeRange(Origin, Origin.AddHours(1));
+        Handler handler = new(() => new((HttpStatusCode)451));
+        using BinanceHistoryPublicSource source = new(Policy(series, range), Options, handler, clock: new Clock(range.EndExclusiveUtc));
+        var error = await Assert.ThrowsAsync<HistorySourceException>(() => source.GetDisplayClosedAsync(series, range,
+            TestContext.Current.CancellationToken));
+        Assert.False(error.Transient);
+        Assert.Equal("fapi.binance.com", Assert.Single(handler.Requests).Host);
+    }
+
+
+    [Theory]
     [InlineData(HistoryMarketProduct.Spot, "1h", "api.binance.com", "/api/v3/klines")]
     [InlineData(HistoryMarketProduct.UsdMPerpetual, "1h", "fapi.binance.com", "/fapi/v1/klines")]
     [InlineData(HistoryMarketProduct.Spot, "1d", "api.binance.com", "/api/v3/klines")]
@@ -235,7 +268,7 @@ public sealed class HistoryPublicSourceTests
         Assert.Equal(end, forming.OpenUtc); Assert.Equal(timeframe.EndExclusive(end), forming.EndExclusiveUtc);
         Assert.Equal(now, forming.ExchangeAt); Assert.Equal(105.25m, forming.Values.Close);
         Assert.EndsWith("@kline_" + interval, socket.Uri!.AbsolutePath, StringComparison.Ordinal);
-        Assert.Equal(product == HistoryMarketProduct.Spot ? "stream.binance.com" : "fstream.binance.com", socket.Uri.Host);
+        Assert.Equal(product == HistoryMarketProduct.Spot ? "data-stream.binance.vision" : "fstream.binance.com", socket.Uri.Host);
         if (series.SeriesKind == HistorySeriesKind.Derived)
         {
             await Assert.ThrowsAsync<ArgumentException>(() => source.GetClosedAsync(series, range, TestContext.Current.CancellationToken));
@@ -259,7 +292,7 @@ public sealed class HistoryPublicSourceTests
         HistorySourceException failure = await Assert.ThrowsAsync<HistorySourceException>(() => source.ConnectDisplayAsync(series, TestContext.Current.CancellationToken));
         Assert.Equal(status, failure.HttpStatus); Assert.Equal(transient, failure.Transient);
         Assert.Equal(now.AddSeconds(120), failure.RetryAt); Assert.True(socket.Disposed);
-        Assert.Equal("stream.binance.com", socket.Uri!.Host);
+        Assert.Equal("data-stream.binance.vision", socket.Uri!.Host);
     }
 
     private sealed class HangingHandler : HttpMessageHandler

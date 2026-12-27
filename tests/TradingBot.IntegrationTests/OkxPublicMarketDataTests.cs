@@ -269,7 +269,7 @@ public sealed class OkxPublicMarketDataTests
     [Fact]
     public async Task SignalOnlyCliAcceptsOkxMarketDataOptionAndRejectsUnknownVenueBeforeNetwork()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         string config = Path.Combine(root, "signal-only.experimental-local.example.json");
         string stopFile = Path.Combine(Path.GetTempPath(), $"okx-cli-{Guid.NewGuid():N}.stop");
         File.WriteAllText(stopFile, "stop");
@@ -292,6 +292,38 @@ public sealed class OkxPublicMarketDataTests
         finally
         {
             if (File.Exists(stopFile)) File.Delete(stopFile);
+        }
+    }
+
+    [Fact]
+    public void OkxPublicMessageIgnoresNonObjectJsonAndResetsBookOnMalformedSequence()
+    {
+        List<BinanceStreamEnvelope> marketEvents = [];
+        List<BinanceOrderBookState> bookStates = [];
+        long seq = 1;
+        UtcTimestamp now = new(DateTimeOffset.FromUnixTimeMilliseconds(1796932700000));
+
+        OkxPublicWebSocketClient.ParsePublicMessage("[]", "BTCUSDT", "okx-pub-1", 1, ref now, marketEvents, bookStates, ref seq);
+        OkxPublicWebSocketClient.ParsePublicMessage("null", "BTCUSDT", "okx-pub-1", 1, ref now, marketEvents, bookStates, ref seq);
+        Assert.Empty(marketEvents);
+        Assert.Empty(bookStates);
+
+        const string snapshotJson = """{"arg":{"channel":"books","instId":"BTC-USDT-SWAP"},"action":"snapshot","data":[{"asks":[["101","2","0","1"]],"bids":[["100","3","0","1"]],"ts":"1796932700000","seqId":50,"prevSeqId":-1}]}""";
+        foreach (string malformed in new[]
+        {
+            """{"arg":{"channel":"books","instId":"BTC-USDT-SWAP"},"action":"update","data":[{"asks":[["101","4","0","1"]],"bids":[],"ts":"1796932701000","seqId":"","prevSeqId":50}]}""",
+            """{"arg":{"channel":"books","instId":"BTC-USDT-SWAP"},"action":"update","data":[{"asks":[["101","4","0","1"]],"bids":[],"ts":"1796932701000","seqId":51,"prevSeqId":"bad"}]}"""
+        })
+        {
+            OkxLocalOrderBook book = new();
+            bookStates.Clear();
+            OkxPublicWebSocketClient.ParsePublicMessage(snapshotJson, "BTCUSDT", "okx-pub-1", 1, ref now, marketEvents, bookStates, ref seq, book);
+            Assert.Equal(BinanceOrderBookStateKind.Ready, Assert.Single(bookStates).Kind);
+            bookStates.Clear();
+            OkxPublicWebSocketClient.ParsePublicMessage(malformed, "BTCUSDT", "okx-pub-1", 1, ref now, marketEvents, bookStates, ref seq, book);
+            BinanceOrderBookState recovering = Assert.Single(bookStates);
+            Assert.Equal(BinanceOrderBookStateKind.Recovering, recovering.Kind);
+            Assert.True(book.NeedsResync);
         }
     }
 

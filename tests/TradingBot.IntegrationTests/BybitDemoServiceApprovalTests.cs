@@ -85,7 +85,7 @@ public sealed class BybitDemoServiceApprovalTests
         {
             System.IO.Directory.CreateDirectory(Release);
             File.WriteAllText(Path.Combine(Release, "module.bin"), "synthetic-executable");
-            string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+            string root = TestRepositoryPaths.FindRoot();
             Configuration = BybitDemoConfiguration.Parse(File.ReadAllText(Path.Combine(root, "bybit-demo.example.json")));
             Profiles = [SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.flow-25.example.json")),
                 SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.donchian-flow-30m.example.json")),

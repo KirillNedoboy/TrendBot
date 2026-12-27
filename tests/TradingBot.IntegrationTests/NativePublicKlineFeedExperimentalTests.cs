@@ -13,7 +13,13 @@ namespace TradingBot.IntegrationTests;
 
 public sealed partial class NativePublicKlineFeedTests
 {
-    private static readonly string[] ExperimentalSymbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
+    private static readonly string[] ExperimentalSymbols =
+    [
+        "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
+        "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "LTCUSDT",
+        "BCHUSDT", "DOTUSDT", "NEARUSDT", "SUIUSDT", "APTUSDT",
+        "TRXUSDT", "AAVEUSDT", "UNIUSDT", "FILUSDT", "ETCUSDT"
+    ];
     private static readonly string[] CompressionExperimentalTimeframes = ["1h"];
 
     [Theory]
@@ -214,13 +220,13 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public void ExperimentalProfileUsesFrozenStrategiesWithoutAdditionalEntryFilters()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration experimental = SignalOnlyConfiguration.Load(Path.Combine(root,
             "signal-only.experimental-local.example.json"));
         SignalOnlyConfiguration saved = SignalOnlyConfiguration.Load(Path.Combine(root,
             "signal-only.flow-25.example.json"));
         Assert.Equal(ExperimentalSymbols, experimental.Symbols);
-        Assert.Equal(5, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(20, experimental.StreamIds().Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(saved.PriceLevelsPolicy, experimental.PriceLevelsPolicy);
         Assert.Equal(saved.MultiLanePolicy, experimental.MultiLanePolicy);
         Assert.Equal(saved.ResearchStrategies!.StructuralMaximumAgeBars, experimental.ResearchStrategies!.StructuralMaximumAgeBars);
@@ -250,10 +256,10 @@ public sealed partial class NativePublicKlineFeedTests
     [InlineData("--duration", "2.01:00:00")]
     [InlineData("--until", "not-a-date")]
     [InlineData("--lifecycle", "forever")]
-    [InlineData("--symbols", "DOGEUSDT")]
+    [InlineData("--symbols", "PEPEUSDT")]
     public async Task ExperimentalCliRejectsUnboundedOrUnconfiguredInputsBeforeNetwork(string option, string value)
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         using StringWriter output = new();
         using StringWriter error = new();
         Assert.Equal(2, await SignalOnlyCommand.RunAsync(["signal-only", "--config",
@@ -267,7 +273,7 @@ public sealed partial class NativePublicKlineFeedTests
     [InlineData("--until", "2099-01-01T00:00:00+00:00")]
     public async Task ContinuousLifecycleRejectsConflictingDeadlineOptionsBeforeNetwork(string option, string value)
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         using StringWriter output = new();
         using StringWriter error = new();
         Assert.Equal(2, await SignalOnlyCommand.RunAsync(["signal-only", "--config",
@@ -279,7 +285,7 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public async Task ContinuousLifecycleAllowsExperimentalProfileWithoutDeadlineAndHonorsStopFile()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         string path = Path.Combine(root, "signal-only.experimental-local.example.json");
         using StringWriter output = new();
         using StringWriter error = new();
@@ -295,7 +301,7 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public async Task ExperimentalCliExpiredDeadlineOrStopFileNeverClosesScenariosOrStartsNetwork()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         string path = Path.Combine(root, "signal-only.experimental-local.example.json");
         using StringWriter output = new();
         using StringWriter error = new();
@@ -337,6 +343,45 @@ public sealed partial class NativePublicKlineFeedTests
         }
     }
 
+    [Fact]
+    public async Task DonchianRecoveryAllowsExactFiveToTwentyUniverseExpansionOnly()
+    {
+        PublicSignalUniverseConfiguration fiveUniverse = new("local-experimental-five-public-v1", 1, 5);
+        PublicSignalUniverseConfiguration twentyUniverse = new("local-experimental-twenty-public-v1", 1, 20);
+        PublicSignalUniverseConfiguration unrelatedUniverse = new("local-experimental-ten-public-v1", 1, 10);
+        using ExperimentalFixture fixture = await ExperimentalFixture.CreateAsync("1h", 60, false,
+            universe: fiveUniverse);
+        await fixture.AcceptAsync(145, 100m, 104m, 98m, 101m, 30m);
+        SignalJournalSnapshot initial = fixture.Journal.Read(fixture.StreamId);
+        SignalJournalSignal signal = Assert.Single(initial.Signals);
+        DonchianFlowSignalPolicy donchianPolicy = new(0.000001m, 13, 89);
+        PublicSignalProfileConfiguration fiveProfile = fixture.Profile;
+        PublicSignalProfileConfiguration twentyProfile = new(fiveProfile.FormatVersion,
+            fiveProfile.ProfileVersion, fiveProfile.Setup, fiveProfile.Context, fiveProfile.Indicators,
+            twentyUniverse);
+        PublicSignalProfileConfiguration unrelatedProfile = new(fiveProfile.FormatVersion,
+            fiveProfile.ProfileVersion, fiveProfile.Setup, fiveProfile.Context, fiveProfile.Indicators,
+            unrelatedUniverse);
+        string fiveHash = SignalOnlyInstrumentConsumer.ComputeConfiguredProfileHash(fiveProfile, null, null, null,
+            donchianPolicy, SignalOnlyExitScenarioProjector.Version);
+        string twentyHash = SignalOnlyInstrumentConsumer.ComputeConfiguredProfileHash(twentyProfile, null, null, null,
+            donchianPolicy, SignalOnlyExitScenarioProjector.Version);
+        Assert.NotEqual(fiveHash, twentyHash);
+        Assert.Equal(fiveHash, signal.Evidence.Provenance.ProfileConfigurationHash);
+
+        fixture.RestartWith(twentyProfile);
+        SignalJournalSnapshot recovered = fixture.Journal.Read(fixture.StreamId);
+        Assert.Equal(signal.Signal.Identity.SignalId, Assert.Single(recovered.Signals).Signal.Identity.SignalId);
+
+        InvalidDataException exitMismatch = Assert.Throws<InvalidDataException>(() =>
+            fixture.CreateConsumerFor(twentyProfile, experimentalExitSetVersion: "different-exit-set-v99"));
+        Assert.Equal("The Donchian journal has a different profile.", exitMismatch.Message);
+
+        InvalidDataException universeMismatch = Assert.Throws<InvalidDataException>(() =>
+            fixture.CreateConsumerFor(unrelatedProfile));
+        Assert.Equal("The Donchian journal has a different profile.", universeMismatch.Message);
+    }
+
     private sealed class ExperimentalFixture : IDisposable
     {
         private readonly TemporaryLedger _input = new();
@@ -344,6 +389,7 @@ public sealed partial class NativePublicKlineFeedTests
         private readonly HttpClient _http;
         private readonly BinancePublicRestClient _rest;
         private readonly PublicSignalProfileConfiguration _profile;
+        public PublicSignalProfileConfiguration Profile => _profile;
         private readonly TimeProvider _clock;
         private readonly int _minutes;
         private readonly KlineHandler _handler;
@@ -359,7 +405,7 @@ public sealed partial class NativePublicKlineFeedTests
 
         private ExperimentalFixture(string timeframe, int minutes, bool shortSide, bool advancingClock,
             bool composite, string? laneMode, bool reclaimSeed, TimeProvider? clock,
-            bool enableFailedReclaim, bool compressionSeed)
+            bool enableFailedReclaim, bool compressionSeed, PublicSignalUniverseConfiguration? universe)
         {
             _minutes = minutes;
             string higher = timeframe == "1h" ? "4h" : "1h";
@@ -401,9 +447,14 @@ public sealed partial class NativePublicKlineFeedTests
                 htfSlowPeriodBars: compressionSeed ? 5 : 1,
                 setupTimeframe: timeframe, contextTimeframe: higher,
                 atrMode: composite ? PriceContextAtrMode.Rma : PriceContextAtrMode.Sma, atrPeriodBars: composite ? 14 : 1);
+            if (universe is not null)
+            {
+                _profile = new PublicSignalProfileConfiguration(_profile.FormatVersion, _profile.ProfileVersion,
+                    _profile.Setup, _profile.Context, _profile.Indicators, universe);
+            }
             if (composite)
             {
-                string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+                string root = TestRepositoryPaths.FindRoot();
                 SignalOnlyConfiguration configuration = SignalOnlyConfiguration.Load(Path.Combine(root, "signal-only.experimental-local.example.json"));
                 SignalResearchStrategyPolicy loaded = configuration.ResearchStrategies!;
                 _research = enableFailedReclaim
@@ -423,13 +474,17 @@ public sealed partial class NativePublicKlineFeedTests
             Journal = SqliteSignalJournalStore.Open(_journal.Path);
             StreamId = SignalOnlyStreamId.For("BTCUSDT", timeframe);
         }
+        private Func<DateTimeOffset, decimal?>? _filledTick;
         public static async Task<ExperimentalFixture> CreateAsync(string timeframe, int minutes,
             bool shortSide, bool advancingClock = false, bool composite = false,
             string? laneMode = null, bool reclaimSeed = false, TimeProvider? clock = null,
-            bool enableFailedReclaim = false, bool compressionSeed = false)
+            bool enableFailedReclaim = false, bool compressionSeed = false,
+            Func<DateTimeOffset, decimal?>? filledTick = null,
+            PublicSignalUniverseConfiguration? universe = null)
         {
             ExperimentalFixture fixture = new(timeframe, minutes, shortSide, advancingClock, composite,
-                laneMode, reclaimSeed, clock, enableFailedReclaim, compressionSeed);
+                laneMode, reclaimSeed, clock, enableFailedReclaim, compressionSeed, universe);
+            fixture._filledTick = filledTick;
             try
             {
                 fixture.Feed = await NativePublicKlineFeed.WarmupAsync(fixture._rest,
@@ -440,10 +495,23 @@ public sealed partial class NativePublicKlineFeedTests
             }
             catch { fixture.Dispose(); throw; }
         }
-        private SignalOnlyInstrumentConsumer CreateConsumer() => new("BTCUSDT", _profile,
+        private SignalOnlyInstrumentConsumer CreateConsumer() => CreateConsumerFor(_profile);
+        public SignalOnlyInstrumentConsumer CreateConsumerFor(PublicSignalProfileConfiguration profile,
+            string? experimentalExitSetVersion = SignalOnlyExitScenarioProjector.Version) => new("BTCUSDT", profile,
             CreateScenarioPolicies(), Feed, Ledger, Journal, _lanes, _research, _levels,
             donchianFlowPolicy: new DonchianFlowSignalPolicy(0.000001m, 13, 89),
-            experimentalExitSetVersion: SignalOnlyExitScenarioProjector.Version, chartDirectory: ChartDirectory);
+            experimentalExitSetVersion: experimentalExitSetVersion, chartDirectory: ChartDirectory,
+            filledExitTickAt: _filledTick);
+        public void RestartWith(PublicSignalProfileConfiguration profile)
+        {
+            Consumer.Dispose();
+            Ledger.Dispose();
+            Journal.Dispose();
+            Ledger = SqliteNativeBarInputLedger.Open(_input.Path);
+            Journal = SqliteSignalJournalStore.Open(_journal.Path);
+            Feed = NativePublicKlineFeed.RestoreFromLedger(_rest, "BTCUSDT", profile, Ledger, _clock);
+            Consumer = CreateConsumerFor(profile);
+        }
         public async Task AcceptAsync(int index, decimal open, decimal high, decimal low, decimal close, decimal volume,
             TimeSpan? receiveOffset = null) =>
             await Consumer.ProcessAsync(CreateEnvelope(Candle(index, open, high, low, close, volume),

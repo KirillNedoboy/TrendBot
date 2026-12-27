@@ -354,6 +354,103 @@ public sealed class BinanceWebSocketClientTests
                 && diagnostic.Message.Contains("lifetime", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task HeartbeatSendFailureTriggersAutoReconnect()
+    {
+        AdvancingTimeProvider time = new(DateTimeOffset.FromUnixTimeMilliseconds(1700000000000));
+        FakeTransport transport = new(
+            [
+                [Text(AggTrade(1, 1700000000000, 1700000000000)), Close()],
+                [Text(AggTrade(2, 1700000001000, 1700000001000)), Close()]
+            ])
+        {
+            FailHeartbeatOnAttempt = 1
+        };
+        using BinanceMarketWebSocketClient client = CreateClient(transport,
+            new BinanceWebSocketOptions
+            {
+                AutoReconnect = true,
+                MaxReconnectAttempts = 1,
+                InitialReconnectDelay = TimeSpan.Zero,
+                MaxReconnectDelay = TimeSpan.Zero,
+                ReceiveTimeout = Timeout.InfiniteTimeSpan,
+                HeartbeatInterval = TimeSpan.FromMilliseconds(1),
+                SessionLifetime = Timeout.InfiniteTimeSpan,
+                StaleAfter = Timeout.InfiniteTimeSpan
+            }, time);
+
+        List<BinanceStreamEnvelope> events = await ReadAsync(client,
+            [BinanceSubscription.AggregateTrade("BTCUSDT")]);
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(2, transport.ConnectedUris.Count);
+        Assert.Contains(client.Diagnostics,
+            diagnostic => diagnostic.Kind == BinanceStreamDiagnosticKind.Disconnect
+                && diagnostic.Message.Contains("heartbeat", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(client.Diagnostics,
+            diagnostic => diagnostic.Kind == BinanceStreamDiagnosticKind.Reconnect);
+    }
+
+    [Fact]
+    public async Task HeartbeatInternalOperationCanceledTriggersReconnect()
+    {
+        AdvancingTimeProvider time = new(DateTimeOffset.FromUnixTimeMilliseconds(1700000000000));
+        FakeTransport transport = new(
+            [
+                [Text(AggTrade(1, 1700000000000, 1700000000000)), Close()],
+                [Text(AggTrade(2, 1700000001000, 1700000001000)), Close()]
+            ])
+        {
+            FailHeartbeatOnAttempt = 1,
+            HeartbeatFailureFactory = () => new OperationCanceledException("Simulated heartbeat send timeout.")
+        };
+        using BinanceMarketWebSocketClient client = CreateClient(transport,
+            new BinanceWebSocketOptions
+            {
+                AutoReconnect = true,
+                MaxReconnectAttempts = 1,
+                InitialReconnectDelay = TimeSpan.Zero,
+                MaxReconnectDelay = TimeSpan.Zero,
+                ReceiveTimeout = Timeout.InfiniteTimeSpan,
+                HeartbeatInterval = TimeSpan.FromMilliseconds(1),
+                SessionLifetime = Timeout.InfiniteTimeSpan,
+                StaleAfter = Timeout.InfiniteTimeSpan
+            }, time);
+
+        List<BinanceStreamEnvelope> events = await ReadAsync(client,
+            [BinanceSubscription.AggregateTrade("BTCUSDT")]);
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(2, transport.ConnectedUris.Count);
+        Assert.Contains(client.Diagnostics,
+            diagnostic => diagnostic.Kind == BinanceStreamDiagnosticKind.Disconnect
+                && diagnostic.Message.Contains("heartbeat", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(client.Diagnostics,
+            diagnostic => diagnostic.Kind == BinanceStreamDiagnosticKind.Reconnect);
+    }
+
+    [Fact]
+    public async Task DiagnosticsBufferRemainsBoundedUnderLongStream()
+    {
+        FakeFrame[] frames = Enumerable.Repeat(Text("{\"e\":\"unknown\"}"), 1100)
+            .Append(Close())
+            .ToArray();
+        FakeTransport transport = new(frames);
+        using BinanceMarketWebSocketClient client = CreateClient(transport,
+            new BinanceWebSocketOptions
+            {
+                AutoReconnect = false,
+                ReceiveTimeout = Timeout.InfiniteTimeSpan,
+                HeartbeatInterval = Timeout.InfiniteTimeSpan,
+                SessionLifetime = Timeout.InfiniteTimeSpan,
+                StaleAfter = Timeout.InfiniteTimeSpan
+            });
+
+        _ = await ReadAsync(client, [BinanceSubscription.AggregateTrade("BTCUSDT")]);
+
+        Assert.Equal(1024, client.Diagnostics.Count);
+    }
+
     private static BinanceMarketWebSocketClient CreateClient(FakeTransport transport,
         BinanceWebSocketOptions? options = null, TimeProvider? timeProvider = null)
     {
@@ -423,6 +520,12 @@ public sealed class BinanceWebSocketClientTests
 
         public List<string> SentTexts { get; } = [];
 
+        public int FailHeartbeatOnAttempt { get; set; }
+
+        public Func<Exception>? HeartbeatFailureFactory { get; set; }
+
+        private int _heartbeatAttempts;
+
         public Task ConnectAsync(Uri uri, CancellationToken cancellationToken)
         {
             ConnectedUris.Add(uri);
@@ -434,7 +537,13 @@ public sealed class BinanceWebSocketClientTests
         public Task SendAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType,
             bool endOfMessage, CancellationToken cancellationToken)
         {
-            SentTexts.Add(Encoding.UTF8.GetString(payload.Span));
+            string text = Encoding.UTF8.GetString(payload.Span);
+            if (text.Contains("LIST_SUBSCRIPTIONS", StringComparison.Ordinal)
+                && Interlocked.Increment(ref _heartbeatAttempts) == FailHeartbeatOnAttempt)
+            {
+                throw HeartbeatFailureFactory?.Invoke() ?? new WebSocketException("Simulated heartbeat failure.");
+            }
+            SentTexts.Add(text);
             return Task.CompletedTask;
         }
 

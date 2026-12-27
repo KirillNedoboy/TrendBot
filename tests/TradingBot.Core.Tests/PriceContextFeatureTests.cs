@@ -618,6 +618,31 @@ public sealed class PriceContextFeatureTests
             property => Assert.Null(property.SetMethod)));
     }
 
+    [Fact]
+    public void CalendarGeometryMatchesLegacyStrictPivotEvidenceOnACompatiblePrefix()
+    {
+        var input = Enumerable.Range(0, 64).Select(i =>
+        {
+            decimal price = 100m + i + (decimal)(20 * Math.Sin(i * Math.PI / 8));
+            return Bar(i, price, price + 1, price - 1, 10, 1);
+        }).ToArray();
+        foreach (int length in new[] { 23, 42, 64 })
+        {
+            var prefix = input.Take(length).ToArray();
+            var cut = Time(length);
+            var timeline = PriceContextFeatureCalculator.CalculateStructureTimeline(Input(prefix, [], []), new(cut, length),
+                Configuration(pivotLeft: 3, pivotRight: 3), false);
+            var bars = input.Select(b => new TradingBot.Core.History.GeometryBar(b.Bar.OpenTime.Value, b.CloseTime.Value,
+                b.ClosedValueAvailableAt.Value, b.Bar.High.Value, b.Bar.Low.Value, b.Bar.EventId, b.Bar.Close.Value)).ToArray();
+            var actual = TradingBot.Core.History.HistoryGeometry.Analyze(bars, new("1m"), cut.Value, 3).Pivots;
+            Assert.NotEmpty(timeline.Pivots);
+            Assert.Equal(timeline.Pivots.Select(p => (p.PivotBar.Bar.OpenTime.Value, p.ConfirmationTime.Value, p.Anchor,
+                    p.Kind == PriceContextPivotKind.High)).Order(),
+                actual.Select(p => (p.OpenUtc, p.ConfirmedUtc, p.Price, p.High)).Order());
+        }
+    }
+
+
     private static PriceContextFeatureConfiguration Configuration(
         string setupTimeframe = "1m", string htfTimeframe = "5m", int? pivotLeft = 1,
         int? pivotRight = 1, int? atrPeriod = 2,

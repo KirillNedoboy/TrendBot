@@ -41,7 +41,7 @@ public sealed class SignalResearchConfigurationTests
     [Fact]
     public void FlowTwentyFiveProfileIsIsolatedAndEnablesOnlyRequestedFamilies()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration flow = SignalOnlyConfiguration.Load(
             Path.Combine(root, "signal-only.flow-25.example.json"));
         SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Parse(ReadProfile());
@@ -187,7 +187,7 @@ public sealed class SignalResearchConfigurationTests
     [Fact]
     public void DonchianResearchProfileRoundTripsWithoutSplittingTimeframeInputs()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         JsonObject configuration = JsonNode.Parse(ReadProfile())!.AsObject();
         JsonObject donchian = JsonNode.Parse(File.ReadAllText(Path.Combine(root,
             "signal-only.donchian-flow.example.json")))!
@@ -232,7 +232,7 @@ public sealed class SignalResearchConfigurationTests
 
     private static string ReadProfile()
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        DirectoryInfo? directory = new(TestRepositoryPaths.FindRoot());
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "TradingBot.slnx")))
         {
             directory = directory.Parent;

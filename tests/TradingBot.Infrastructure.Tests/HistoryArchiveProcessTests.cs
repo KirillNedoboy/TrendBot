@@ -44,7 +44,8 @@ public sealed partial class HistoryProcessTests
             }
             child.Kill(entireProcessTree: true); await child.WaitForExitAsync(deadline.Token);
             Assert.Single(Directory.GetFiles(Path.Combine(fixture.Options.DataRoot, "archive-cache"), "*.part"));
-            using SqliteHistoryStore recovered = SqliteHistoryStore.OpenWriter(fixture.Options, HistoryArchiveFixture.Policy(key));
+            using SqliteHistoryStore recovered = await OpenWriterAfterChildExitAsync(
+                fixture.Options, HistoryArchiveFixture.Policy(key), deadline.Token);
             Assert.Null(recovered.GetArchiveReceipt(key));
             Assert.Equal(0, HistoryStoreFixture.Count(recovered.DatabasePath, "history_accepted"));
             using BinanceHistoryArchiveImporter resume = new(recovered, HistoryArchiveFixture.Authorization(HistoryArchiveFixture.Policy(key)),

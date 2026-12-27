@@ -57,7 +57,7 @@ public sealed class SignalValidationStudyTests
         Directory.CreateDirectory(folder);
         try
         {
-            string repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+            string repo = TestRepositoryPaths.FindRoot();
             File.Copy(Path.Combine(repo, "signal-only.flow-25.example.json"), Path.Combine(folder, "source-configuration.json"));
             File.Copy(Path.Combine(repo, "signal-only.donchian-flow.example.json"), Path.Combine(folder, "donchian-configuration.json"));
             SignalResearchPeriod period = new("synthetic", new(2023, 8, 7, 0, 0, 0, TimeSpan.Zero), new(2023, 8, 13, 0, 0, 0, TimeSpan.Zero));

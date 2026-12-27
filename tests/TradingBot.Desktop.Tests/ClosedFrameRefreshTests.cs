@@ -1,5 +1,4 @@
-﻿using TradingBot.Core;
-using TradingBot.Desktop.Models;
+﻿using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using Xunit;
 
@@ -8,32 +7,30 @@ namespace TradingBot.Desktop.Tests;
 public sealed class ClosedFrameRefreshTests
 {
     [Fact]
-    public async Task ANewClosedFrameRefreshesFeaturesAndCandlesWithoutANewSignal()
+    public async Task NewCommittedCloseUpdatesAnalyticalStateWithoutReconstructingChartCandles()
     {
-        DesktopFrame first = DesktopFixtures.Frame();
+        var first = SignalInspectorTests.WithMarket(DesktopFixtures.Frame());
         DateTimeOffset closed = first.LastClosedAt!.Value + first.Selection.Interval;
-        DesktopCandle candle = new("next-close", first.LastClosedAt.Value, closed,
+        var candle = new DesktopCandle("next-close", first.LastClosedAt.Value, closed,
             120m, 125m, 119m, 124m, 25m, closed, 21);
-        BoberResearchPoint feature = new(BoberResearchAccumulator.Version, candle.EventId, new(closed), 21, false,
-            6m, 9m, 4m, null, null, 2.25m, 1.5m, null, null, null, null, null, null, null);
-        DesktopFrame next = first with
-        {
-            CommitHash = new string('e', 64),
-            Candles = first.Candles.Append(candle).ToArray(),
-            Overlays = first.Overlays.Append(new(candle.EventId, closed, feature, null, [])).ToArray()
-        };
-        DesktopFrame selected = first;
-        TestReader reader = new((_, _) => Task.FromResult(selected));
-        await using TerminalViewModel model = new(reader, new TestRuntime(), Dispatch, TimeProvider.System, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
+        var next = SignalInspectorTests.WithMarket(first with { Candles = [.. first.Candles, candle] }, sequence: 21);
+        var journal = TestJournalReader.WithFrames(first);
+        await using var model = new TerminalViewModel(new TestReader(), new TestRuntime(), Dispatch,
+            new TestClock(closed.AddSeconds(1)), new TestLiveFeed(), journal, new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
-        int oldRevision = model.ChartRevision;
-        selected = next;
+        Assert.Equal(first.LastClosedAt, model.CurrentFrame!.LastClosedAt);
+        int revision = model.ChartRevision;
+        journal.Set(new(first.Selection.Scope,
+            [new(next.Selection, next.Snapshot, next.View, next.LastClosedAt, null, null)], [], closed, null));
         await model.RefreshAsync(TestContext.Current.CancellationToken);
-        Assert.Same(next, model.CurrentFrame);
-        Assert.Equal("Journal close 124", model.ClosedPriceText);
-        Assert.Contains("ATR8 9", model.FeatureText, StringComparison.Ordinal);
-        Assert.Contains("MTR8 4", model.FeatureText, StringComparison.Ordinal);
-        Assert.True(model.ChartRevision > oldRevision);
+        Assert.Same(next.View, model.CurrentFrame!.View);
+        Assert.Same(next.View.CurrentMarketState, model.CurrentFrame.View.CurrentMarketState);
+        Assert.Equal(closed, model.CurrentFrame.CapturedAt);
+        Assert.Equal(closed, model.CurrentFrame.LastClosedAt);
+        Assert.Equal(21, model.CurrentFrame.View.CurrentMarketState!.Cursor.MaxStableSequence);
+        Assert.Empty(model.CurrentFrame.Candles);
+        Assert.Empty(model.CurrentFrame.Overlays);
+        Assert.True(model.ChartRevision > revision);
         Assert.Empty(model.Signals);
         Assert.Equal("Unknown", model.LatestPrice);
     }

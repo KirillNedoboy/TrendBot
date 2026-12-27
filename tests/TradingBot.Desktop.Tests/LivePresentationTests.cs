@@ -1,5 +1,5 @@
-﻿using TradingBot.Desktop.Charts;
-using TradingBot.Desktop.Models;
+﻿using TradingBot.Desktop.Models;
+using TradingBot.Desktop.Services;
 using TradingBot.Desktop.ViewModels;
 using Xunit;
 
@@ -11,23 +11,25 @@ public sealed class LivePresentationTests
     public async Task LivePriceChangesCannotModifyConfirmedAnalysisOrItsScenarios()
     {
         TestLiveFeed live = new();
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live, new TestJournalReader(), new TestHistoryService());
+        DesktopFrame source = DesktopFixtures.Frame();
+        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Dispatch, TimeProvider.System, live, TestJournalReader.WithFrames(source), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         DesktopFrame saved = model.CurrentFrame!;
         var attempts = model.Attempts;
         var signals = model.Signals;
         var scenarios = model.Exits;
-        live.Set(View(saved, 121m, 1));
+        live.Set(View(source, 121m, 1));
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("121", model.LatestPrice);
-        live.Set(View(saved, 123m, 2));
+        live.Set(View(source, 123m, 2));
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("123", model.LatestPrice);
         Assert.Same(saved, model.CurrentFrame);
         Assert.Same(attempts, model.Attempts);
         Assert.Same(signals, model.Signals);
         Assert.Same(scenarios, model.Exits);
-        Assert.Equal(120m, model.CurrentFrame!.LastCandle!.Close);
+        Assert.Same(source.Snapshot, model.CurrentFrame!.Snapshot);
+        Assert.Empty(model.CurrentFrame.Candles);
     }
 
     [Fact]
@@ -54,7 +56,7 @@ public sealed class LivePresentationTests
         TestLiveFeed live = new();
         live.Set(View(DesktopFixtures.Frame(), 123m, 1));
         TestRuntime runtime = new() { Status = new("Stopped") };
-        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Dispatch, TimeProvider.System, live, new TestJournalReader(), new TestHistoryService());
+        await using TerminalViewModel model = new(new TestReader { Unavailable = true }, runtime, Dispatch, TimeProvider.System, live, new TestJournalReader { Unavailable = true }, new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Null(model.CurrentFrame);
         Assert.True(model.HasError);
@@ -64,50 +66,6 @@ public sealed class LivePresentationTests
         Assert.Equal(1, live.Reconnects);
         Assert.Equal(0, runtime.Starts);
         Assert.Equal(0, runtime.Stops);
-    }
-
-    [Fact]
-    public void LiveCandleLayerChangesWithoutRebuildingClosedIndicatorPlotsOrViewport()
-    {
-        DesktopFrame frame = DesktopFixtures.Frame();
-        using TerminalChartDocument chart = new();
-        chart.Update(frame, new HashSet<string> { "donchian", "kemad" }, null, resetView: true);
-        object[] indicators = chart.Plots[2].PlottableList.ToArray();
-        double left = frame.Candles[5].ClosedAt.UtcDateTime.ToOADate();
-        double right = frame.Candles[10].ClosedAt.UtcDateTime.ToOADate();
-        chart.Plots[0].Axes.SetLimitsX(left, right);
-        chart.UpdateLive(View(frame, 121m, 1), followLatest: false);
-        chart.UpdateLive(View(frame, 123m, 2), followLatest: false);
-        Assert.Equal(frame.Candles.Count, chart.CandleCount);
-        Assert.Equal(1, chart.LiveCandleCount);
-        Assert.Equal(123m, chart.LastLivePrice);
-        Assert.Equal(indicators, chart.Plots[2].PlottableList.Cast<object>());
-        Assert.Equal(left, chart.Plots[0].Axes.GetLimits().Left);
-        Assert.Equal(right, chart.Plots[0].Axes.GetLimits().Right);
-        Assert.Equal(120m, frame.LastCandle!.Close);
-    }
-
-    [Fact]
-    public void ACommittedCloseRemovesTheDuplicateLiveCandleAndForeignLiveDataCannotLeak()
-    {
-        DesktopFrame frame = DesktopFixtures.Frame();
-        using TerminalChartDocument chart = new();
-        chart.Update(frame, new HashSet<string>(), null, resetView: true);
-        LiveMarketView view = View(frame, 123m, 1);
-        LiveCandle candle = Assert.Single(view.Candles);
-        DesktopCandle committed = new("committed", candle.OpenAt, candle.ClosedAt, candle.Open, candle.High,
-            candle.Low, candle.Close, candle.Volume, candle.ClosedAt, 21);
-        DesktopFrame next = frame with
-        {
-            Candles = frame.Candles.Append(committed).ToArray(),
-            Overlays = frame.Overlays.Append(new("committed", candle.ClosedAt, null, null, [])).ToArray()
-        };
-        chart.Update(next, new HashSet<string>(), null, resetView: false);
-        chart.UpdateLive(view, followLatest: false);
-        Assert.Equal(0, chart.LiveCandleCount);
-        chart.UpdateLive(view with { Symbol = "ETHUSDT" }, followLatest: true);
-        Assert.Equal(0, chart.LiveCandleCount);
-        Assert.Null(chart.LastLivePrice);
     }
 
     internal static LiveMarketView View(DesktopFrame frame, decimal price, long revision)

@@ -8,7 +8,7 @@ namespace TradingBot.IntegrationTests;
 
 public sealed class SignalRetrospectiveNetCostTests
 {
-    private static readonly string Repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+    private static readonly string Repo = TestRepositoryPaths.FindRoot();
 
     [Fact]
     public void V2ReplayResolvesIntrabarCollisionPessimisticallyProduces10x15x20xNetReportAndClosesUnknown()
@@ -108,8 +108,12 @@ public sealed class SignalRetrospectiveNetCostTests
                 Assert.NotNull(o.NetRMultiple);
                 Assert.Equal(1, o.FundingEventsApplied);
             });
-            Assert.True(fixedOutcomes[0].NetQuotePnl > fixedOutcomes[1].NetQuotePnl);
-            Assert.True(fixedOutcomes[1].NetQuotePnl > fixedOutcomes[2].NetQuotePnl);
+            Assert.True(fixedOutcomes[0].NetReturnOnNotional > fixedOutcomes[1].NetReturnOnNotional);
+            Assert.True(fixedOutcomes[1].NetReturnOnNotional > fixedOutcomes[2].NetReturnOnNotional);
+            Assert.True(fixedOutcomes[0].NetRMultiple > fixedOutcomes[1].NetRMultiple);
+            Assert.True(fixedOutcomes[1].NetRMultiple > fixedOutcomes[2].NetRMultiple);
+            Assert.True(fixedOutcomes[0].Quantity >= fixedOutcomes[1].Quantity);
+            Assert.True(fixedOutcomes[1].Quantity >= fixedOutcomes[2].Quantity);
 
             // Report closes UNKNOWN in v2 while preserving AutomaticExecutionAllowed=false
             SignalRetrospectiveReport.Write(directory, request, records, [], 1);

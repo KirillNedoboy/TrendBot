@@ -100,9 +100,20 @@ internal sealed class TestLiveFeed : ILiveMarketFeed
 internal sealed class TestJournalReader : IDesktopJournalReader
 {
     private readonly Dictionary<DesktopScope, DesktopJournalState> _states = [];
+    public bool Unavailable { get; set; }
+    public static TestJournalReader WithFrames(params DesktopFrame[] frames)
+    {
+        var reader = new TestJournalReader();
+        foreach (var group in frames.GroupBy(frame => frame.Selection.Scope))
+            reader.Set(new(group.Key,
+                group.Select(frame => new DesktopStreamJournal(frame.Selection, frame.Snapshot, frame.View,
+                    frame.LastClosedAt, null, null)).ToArray(), [], DesktopFixtures.Origin, null));
+        return reader;
+    }
     public void Set(DesktopJournalState state) => _states[state.Scope] = state;
     public Task<DesktopJournalState> ReadAsync(DesktopScope scope, CancellationToken cancellationToken) =>
-        Task.FromResult(_states.GetValueOrDefault(scope) ?? DesktopJournalState.Empty(scope));
+        Unavailable ? Task.FromException<DesktopJournalState>(new IOException("Synthetic unavailable journal."))
+            : Task.FromResult(_states.GetValueOrDefault(scope) ?? DesktopJournalState.Empty(scope));
 }
 
 internal sealed class TestHistoryService : IDesktopHistoryService

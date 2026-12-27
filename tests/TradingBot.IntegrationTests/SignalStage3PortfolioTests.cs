@@ -8,7 +8,7 @@ namespace TradingBot.IntegrationTests;
 
 public sealed class SignalStage3PortfolioTests
 {
-    private static readonly string Repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+    private static readonly string Repo = TestRepositoryPaths.FindRoot();
 
     [Fact]
     public void ExampleStage3PolicyDeserializesAndEnforcesCleanWalkForwardAndHoldoutGuards()

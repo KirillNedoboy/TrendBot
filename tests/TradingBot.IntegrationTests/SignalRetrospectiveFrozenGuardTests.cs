@@ -10,7 +10,7 @@ namespace TradingBot.IntegrationTests;
 
 public sealed class SignalRetrospectiveFrozenGuardTests
 {
-    private static readonly string Repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+    private static readonly string Repo = TestRepositoryPaths.FindRoot();
 
     [Fact]
     public void DateSpanIsBoundedBeforeAnyArchiveCapture()

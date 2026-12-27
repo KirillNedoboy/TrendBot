@@ -1,4 +1,5 @@
-﻿using System.Xml.Linq;
+﻿using System.Reflection;
+using System.Xml.Linq;
 using TradingBot.Core;
 using Xunit;
 
@@ -33,17 +34,33 @@ public sealed class CoreBoundaryTests
 
     private static string FindRepositoryFile(string relativePath)
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
+        string normalized = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        string? metadataRoot = typeof(CoreBoundaryTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(static attribute => attribute.Key == "RepositoryRoot")
+            ?.Value;
+        if (!string.IsNullOrWhiteSpace(metadataRoot))
         {
-            string candidate = Path.Combine(directory.FullName,
-                relativePath.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(candidate))
+            string metadataCandidate = Path.Combine(metadataRoot, normalized);
+            if (File.Exists(metadataCandidate))
             {
-                return candidate;
+                return metadataCandidate;
             }
+        }
 
-            directory = directory.Parent;
+        foreach (string start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        {
+            DirectoryInfo? directory = new(start);
+            while (directory is not null)
+            {
+                string candidate = Path.Combine(directory.FullName, normalized);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
         }
 
         throw new FileNotFoundException($"Could not find repository file '{relativePath}'.");

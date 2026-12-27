@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "status": "partial",
+  "scope": "Synthetic Core overlay; not archived fixture results, deployed parity, or holdout",
+  "sourceCandidate": {
+    "archiveSha256": "f55d297a61bddd48cfbb5d9035203bdfd1a39ad71d1acd2d5491b0d95bdd1ae6",
+    "buildInputManifestSha256": "22cfc941794ce81908494486b8c1cfd5788b532b1b130d9f3f81a7a51253e323",
+    "fullTestAssemblyBinding": "Unknown"
+  },
+  "fixture": {
+    "path": "tests/TradingBot.Core.Tests/Eng001GoldenV1Tests.cs",
+    "sha256": "5DB4D88FF5825B7EDA685C161C173A7251E81169256428E41F40EB76BCF81644",
+    "selector": "FullyQualifiedName~Eng001GoldenV1Tests",
+    "instrument": "TESTUSDT",
+    "eventAndAvailability": "Both equal bar close; sequence equals index + 1",
+    "actorId": "fixture",
+    "goldenValues": "Expected assertions, not an observed trade or archived output"
+  },
+  "cases": [
+    {
+      "strategy": "DONCHIAN_FLOW",
+      "archivedManifest": "baselines/DONCHIAN_FLOW_v1.md",
+      "method": "DonchianWickAndVolume",
+      "pipeline": "Core DonchianFlowSignalEvaluator",
+      "caseCount": 2,
+      "lastAvailableCloseUtc": "1970-01-03T08:00:00Z",
+      "cursorUtc": "1970-01-03T08:00:02Z",
+      "cursorSequence": 10000,
+      "knownParameters": {
+        "epsilon": "0.000001",
+        "inputBars": 56,
+        "directions": [
+          "Long",
+          "Short"
+        ],
+        "volumes": [
+          "1.5",
+          "3"
+        ]
+      },
+      "fullExecutableParameters": "Hash-bound fixture source",
+      "expected": {
+        "directionAtVolume1_5": null,
+        "directionAtVolume3": "fixture direction",
+        "volumeMean": "1.1",
+        "upper55": "102",
+        "lower55": "98"
+      },
+      "stableSignalId": "Unknown/not asserted",
+      "otherReasonCodes": "Unknown/not asserted"
+    },
+    {
+      "strategy": "COMPRESSION_EXPANSION",
+      "archivedManifest": "baselines/COMPRESSION_EXPANSION_v1.md",
+      "method": "CompressionTwoBarBoxWithoutHtfVeto",
+      "pipeline": "Core features + research evaluator",
+      "caseCount": 2,
+      "lastAvailableCloseUtc": "1970-01-01T06:00:00Z",
+      "cursorUtc": "1970-01-01T06:00:02Z",
+      "cursorSequence": 10000,
+      "knownParameters": {
+        "htfVeto": false,
+        "boxBars": 2,
+        "setupTimeframe": "1h",
+        "htfTimeframe": "4h",
+        "htfBars": 0,
+        "moves": [
+          "2",
+          "3.5"
+        ]
+      },
+      "fullExecutableParameters": "Hash-bound fixture source",
+      "expected": {
+        "candidatesAtMove2": 0,
+        "candidatesAtMove3_5": 1,
+        "direction": "fixture direction",
+        "algorithmVersion": "volatility-compression-expansion-v2",
+        "includesReason": "box-bars:2"
+      },
+      "stableSignalId": "Unknown/not asserted",
+      "otherReasonCodes": "Unknown/not asserted"
+    },
+    {
+      "strategy": "PRIZRAK_C134",
+      "archivedManifest": "baselines/PRIZRAK_C134_v1.md",
+      "method": "PrizrakFourHourAsymmetricEntryGatesOnly",
+      "pipeline": "Core C45FourHourFrames entry gates, not confirmation",
+      "caseCount": 1,
+      "lastAvailableCloseUtc": "1970-01-02T04:00:00Z",
+      "cursorUtc": null,
+      "cursorSequence": null,
+      "knownParameters": {
+        "bars": 7,
+        "timeframe": "4h",
+        "secondInput": []
+      },
+      "fullExecutableParameters": "Hash-bound fixture source",
+      "expected": {
+        "longPassByIndex": {
+          "3": false,
+          "4": true
+        },
+        "shortPassByIndex": {
+          "5": true,
+          "6": false
+        }
+      },
+      "stableSignalId": "Unknown/not asserted",
+      "otherReasonCodes": "Unknown/not asserted"
+    },
+    {
+      "strategy": "RETEST",
+      "archivedManifest": "baselines/RETEST_v1.md",
+      "method": "RetestFourHourExpiryAndConfirmation",
+      "pipeline": "Core research evaluator, not legacy deployed",
+      "caseCount": 2,
+      "lastAvailableCloseUtc": "1970-02-01T16:00:00Z",
+      "cursorUtc": null,
+      "cursorSequence": null,
+      "knownParameters": {
+        "mode": "Retest",
+        "timeframe": "4h",
+        "maxInputBars": 190,
+        "directions": [
+          "Long",
+          "Short"
+        ]
+      },
+      "fullExecutableParameters": "Hash-bound fixture source",
+      "expected": {
+        "initialPrefixFinalState": "expired",
+        "initialPrefixSignal": null,
+        "retestAtIndex186": "awaiting-confirmation",
+        "finalSetupIndex": 180,
+        "finalSignal": "fixture direction",
+        "nonNullSignals": 1
+      },
+      "stableSignalId": "Unknown/not asserted",
+      "otherReasonCodes": "Unknown/not asserted"
+    }
+  ]
+}

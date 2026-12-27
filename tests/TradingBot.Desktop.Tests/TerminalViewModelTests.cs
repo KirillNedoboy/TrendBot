@@ -12,37 +12,32 @@ public sealed class TerminalViewModelTests
     private static Task Immediate(Action action) { action(); return Task.CompletedTask; }
 
     [Fact]
-    public async Task ASlowPreviousInstrumentCannotOverwriteTheNewSelection()
+    public async Task ReadOnlyMarketExposesTwentyWithoutExpandingLegacySelectors()
     {
-        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool held = false;
-        TestReader reader = new(async (selection, token) =>
-        {
-            if (!held && selection.Symbol == "BTCUSDT")
-            {
-                held = true;
-                entered.TrySetResult();
-                await release.Task.WaitAsync(token);
-            }
-            return DesktopFixtures.Frame(selection);
-        });
-        await using TerminalViewModel model = new(reader, new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
-        Task old = model.RefreshAsync(TestContext.Current.CancellationToken);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        model.SelectedSymbol = "ETHUSDT";
-        Task current = model.RefreshAsync(TestContext.Current.CancellationToken);
-        release.TrySetResult();
-        await Task.WhenAll(old, current);
-        Assert.Equal("ETHUSDT", model.CurrentFrame!.Selection.Symbol);
-        Assert.Equal("ETHUSDT", model.SelectedSymbol);
+        TestClock clock = new(DesktopFixtures.Origin.AddHours(10));
+        DesktopFrame doge = DesktopFixtures.Frame(new("DOGEUSDT", "1h", DesktopScope.Local));
+        await using TerminalViewModel attached = new(new TestReader(), new TestRuntime(), Immediate, clock,
+            new TestLiveFeed(), TestJournalReader.WithFrames(doge), new TestHistoryService(), attachReadOnly: true);
+        await using TerminalViewModel legacy = new(new TestReader(), new TestRuntime(), Immediate, clock,
+            new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
+        Assert.Equal(20, attached.Instruments.Count);
+        Assert.Equal(20, legacy.Instruments.Count);
+        Assert.Equal(21, attached.SignalSymbols.Count);
+        attached.SelectedSymbol = "DOGEUSDT";
+        await attached.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("DOGEUSDT", attached.SelectedSymbol);
+        Assert.Equal("DOGEUSDT", attached.CurrentFrame!.Selection.Symbol);
+        Assert.False(attached.StartCommand.CanExecute(null));
+        Assert.False(attached.StopCommand.CanExecute(null));
     }
 
     [Fact]
     public async Task SelectingSignalsLoadsTheirInstrumentAndTimeframeAndFocusesOnlyThatSignal()
     {
         await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate,
-            new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
+            new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), TestJournalReader.WithFrames(
+                DesktopFixtures.Frame(new("ETHUSDT", "1h", DesktopScope.Experiment)),
+                DesktopFixtures.Frame(new("SOLUSDT", "30m", DesktopScope.Experiment))), new TestHistoryService());
         await model.RefreshAsync(TestContext.Current.CancellationToken);
         SignalRow first = new(new('a', 64), "saved", "Donchian", "Long", "100", "95", "110", "Active")
         { Symbol = "ETHUSDT", Timeframe = "1h" };
@@ -89,121 +84,7 @@ public sealed class TerminalViewModelTests
         Assert.Equal("Unknown", model.SignalReadiness);
         Assert.Contains("ticker Unknown", model.CompactIntegrityText, StringComparison.Ordinal);
         Assert.Contains("close Unknown", model.CompactIntegrityText, StringComparison.Ordinal);
-        Assert.Contains("history Unknown", model.CompactIntegrityText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task HistoryReadinessDoesNotCallPartialEvidenceReady()
-    {
-        BoberResearchPoint features = new("fixture", "bar:19", new UtcTimestamp(DesktopFixtures.Origin),
-            1, false, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-        DesktopFrame frame = DesktopFixtures.Frame() with
-        {
-            Overlays = [new SavedOverlayPoint("bar:19", DesktopFixtures.Origin, features, null, [])],
-            History = new(DesktopFixtures.Origin, DesktopFixtures.Origin, 56, 0, 1, true, false, 1, "seed-limited")
-        };
-        TestReader reader = new((_, _) => Task.FromResult(frame));
-        await using TerminalViewModel model = new(reader, new TestRuntime(), Immediate,
-            new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-
-        Assert.Contains("bars limited", model.HistoryReadiness, StringComparison.Ordinal);
-        Assert.Contains("indicator values 1/1", model.HistoryReadiness, StringComparison.Ordinal);
-        Assert.DoesNotContain("ready", model.HistoryReadiness, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(model.IntegrityBadges, b => b.Text == "History limited" && b.Foreground == "#E2BD7B");
-        Assert.Contains(model.IntegrityBadges, b => b.Text == "Live ≠ History ≠ Replay");
-    }
-
-    [Fact]
-    public async Task LateHistoryFromPreviousSignalCannotReplaceTheLatestSelection()
-    {
-        DelayedHistoryService history = new();
-        TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate,
-            new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), new TestJournalReader(), history);
-        bool disposed = false;
-        try
-        {
-            await model.RefreshAsync(TestContext.Current.CancellationToken);
-            model.SelectedSignal = new(new('a', 64), "saved", "Donchian", "Long", "100", "95", "110", "Active")
-            { Symbol = "ETHUSDT", Timeframe = "1h" };
-            await history.HeldRead.Task.WaitAsync(TestContext.Current.CancellationToken);
-            model.SelectedSignal = new(new('b', 64), "saved", "Donchian", "Short", "100", "105", "90", "Active")
-            { Symbol = "SOLUSDT", Timeframe = "30m" };
-            await history.LatestRead.Task.WaitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal("SOLUSDT", model.ChartFrame?.Selection.Symbol);
-
-            history.ReleaseHeldRead.TrySetResult(DesktopFixtures.Frame(DesktopFixtures.Selection("ETHUSDT", "1h")));
-            await model.DisposeAsync();
-            disposed = true;
-            Assert.Equal("SOLUSDT", model.ChartFrame?.Selection.Symbol);
-        }
-        finally
-        {
-            if (!disposed) await model.DisposeAsync();
-        }
-    }
-
-
-    [Fact]
-    public async Task RuntimeAndReadFailuresPreserveOnlyTheCorrectSavedStream()
-    {
-        TestReader reader = new();
-        TestRuntime runtime = new();
-        TestClock clock = new(DesktopFixtures.Origin.AddHours(10));
-        await using TerminalViewModel model = new(reader, runtime, Immediate, clock, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        DesktopFrame saved = model.CurrentFrame!;
-        reader.Unavailable = true;
-        runtime.Status = new("Stopped");
-        clock.Advance(TimeSpan.FromSeconds(6));
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        Assert.Same(saved, model.CurrentFrame);
-        Assert.Equal("Stopped", model.Status.State);
-        Assert.True(model.HasError);
-        model.SelectedSymbol = "SOLUSDT";
-        Assert.Null(model.CurrentFrame);
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        Assert.Null(model.CurrentFrame);
-    }
-
-    [Theory]
-    [InlineData("BTCUSDT", "30m")]
-    [InlineData("ETHUSDT", "1h")]
-    [InlineData("SOLUSDT", "30m")]
-    [InlineData("BNBUSDT", "1h")]
-    [InlineData("XRPUSDT", "30m")]
-    public async Task InstrumentAndTimeframeSwitchUseTheirOwnEvidence(string symbol, string timeframe)
-    {
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, new TestClock(DesktopFixtures.Origin.AddHours(10)), new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        model.SelectedSymbol = symbol;
-        model.SelectedTimeframe = timeframe;
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(symbol, model.CurrentFrame!.Selection.Symbol);
-        Assert.Equal(timeframe, model.CurrentFrame.Selection.Timeframe);
-        Assert.Contains(symbol, model.ChartTitle, StringComparison.Ordinal);
-        Assert.False(model.CanStop);
-        Assert.False(model.StartCommand.CanExecute(null));
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task ChangingTheStreamClearsThePreviousCandleReadout(int selection)
-    {
-        await using TerminalViewModel model = new(new TestReader(), new TestRuntime(), Immediate, TimeProvider.System, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
-        string hint = model.CursorText;
-        await model.RefreshAsync(TestContext.Current.CancellationToken);
-        model.CursorText = $"BTCUSDT · O {model.CurrentFrame!.LastCandle!.Open}";
-        switch (selection)
-        {
-            case 0: model.SelectedSymbol = "ETHUSDT"; break;
-            case 1: model.SelectedTimeframe = "1h"; break;
-            case 2: model.SelectedScope = 1; break;
-        }
-        Assert.Null(model.CurrentFrame);
-        Assert.Equal(hint, model.CursorText);
+        Assert.DoesNotContain("Fresh", model.CompactIntegrityText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -247,6 +128,37 @@ public sealed class TerminalViewModelTests
             if (start) await client.StartAsync(DesktopScope.Experiment, TestContext.Current.CancellationToken);
             else await client.StopAsync(DesktopScope.Experiment, TestContext.Current.CancellationToken);
         });
+    }
+
+    [Theory]
+    [InlineData("Running")]
+    [InlineData("Stopped")]
+    public async Task ReadOnlyAttachmentKeepsLocalPresentationButCannotControlWorkers(string state)
+    {
+        TestRuntime runtime = new() { Status = new(state, state == "Running" ? 1234 : null, MatchingProcessCount: 1) };
+        await using TerminalViewModel model = new(new TestReader(), runtime, Immediate, TimeProvider.System,
+            new TestLiveFeed(), new TestJournalReader(), new TestHistoryService(), attachReadOnly: true);
+        model.SelectedScope = 1;
+        model.SelectedTimeframe = "4h";
+        await model.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(DesktopScope.Local, model.Selection.Scope);
+        Assert.Contains("4h", model.SignalTimeframes);
+        Assert.Contains("только чтение", model.ModeNote, StringComparison.Ordinal);
+        Assert.False(model.CanStart);
+        Assert.False(model.CanStop);
+        model.StartCommand.Execute(null);
+        model.StopCommand.Execute(null);
+        Assert.Equal(0, runtime.Starts);
+        Assert.Equal(0, runtime.Stops);
+    }
+
+    [Fact]
+    public async Task AttachmentLauncherRejectsEvenLocalMutationsBeforeSpawning()
+    {
+        LauncherClient client = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), attachReadOnly: true);
+        Assert.Equal("ReadOnlyAttachment", (await client.StatusAsync(DesktopScope.Local, TestContext.Current.CancellationToken)).State);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await client.StartAsync(DesktopScope.Local, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await client.StopAsync(DesktopScope.Local, TestContext.Current.CancellationToken));
     }
     private sealed class DelayedHistoryService : IDesktopHistoryService
     {

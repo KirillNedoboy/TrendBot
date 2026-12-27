@@ -15,124 +15,46 @@ public sealed class LiveMarketFeedTests
     private static readonly DateTimeOffset Now = DesktopFixtures.Origin.AddMinutes(5);
 
     [Fact]
-    public async Task IntrabarUpdatesReplaceTheFormingCandleWithoutCreatingPriceTickerOrCoreBars()
+    public async Task ChartlessFeedSubscribesOnlyTwentyTickersAndKeepsNoCandleBuffers()
     {
         using DisplayTransport transport = new();
         await using LiveMarketFeed feed = CreateFeed(transport);
         _ = feed.RunAsync(TestContext.Current.CancellationToken);
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 101m, 1));
-        LiveMarketView first = feed.Read("BTCUSDT", "30m", Now);
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 103m, 2));
-        LiveMarketView second = feed.Read("BTCUSDT", "30m", Now);
-        LiveCandle current = Assert.Single(second.Candles);
-        Assert.False(current.IsClosed);
-        Assert.Equal(103m, current.Close);
-        Assert.Null(second.Price);
-        Assert.Equal(100m, current.Open);
-        Assert.Equal(104m, current.High);
-        Assert.True(second.Revision > first.Revision);
-        Assert.Equal(LiveConnectionState.Connected, second.State);
-        Assert.Equal(2, second.CandleRevision);
-        Assert.Null(first.Price);
-    }
-
-    [Fact]
-    public async Task SymbolsAndTimeframesCannotOverwriteEachOther()
-    {
-        using DisplayTransport transport = new();
-        await using LiveMarketFeed feed = CreateFeed(transport);
-        _ = feed.RunAsync(TestContext.Current.CancellationToken);
-        string[] symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"];
-        int index = 0;
-        foreach (string symbol in symbols)
-            foreach (string timeframe in new[] { "30m", "1h" })
-                await transport.PushAsync(Kline(symbol, timeframe, 101m + index, ++index));
-        index = 0;
-        foreach (string symbol in symbols)
-            foreach (string timeframe in new[] { "30m", "1h" })
+        IReadOnlyList<string> symbols = FourHourUniverse.AllSymbols;
+        for (int i = 0; i < symbols.Count; i++) await transport.PushAsync(Ticker(symbols[i], 101m + i));
+        using var subscription = JsonDocument.Parse(Assert.Single(transport.Subscriptions));
+        var streams = subscription.RootElement.GetProperty("params").EnumerateArray().Select(x => x.GetString()).ToArray();
+        Assert.Equal(20, streams.Length);
+        Assert.All(streams, stream => Assert.EndsWith("@ticker", stream));
+        Assert.DoesNotContain(streams, stream => stream!.Contains("kline", StringComparison.Ordinal));
+        for (int i = 0; i < symbols.Count; i++)
+            foreach (string timeframe in new[] { "30m", "1h", "4h", "1d" })
             {
-                LiveMarketView value = feed.Read(symbol, timeframe, Now);
-                Assert.Equal(101m + index++, Assert.Single(value.Candles).Close);
-                Assert.Null(value.Price);
-                Assert.Equal(symbol, Assert.Single(value.Candles).Symbol);
-                Assert.Equal(timeframe, value.Timeframe);
+                var view = feed.Read(symbols[i], timeframe, Now);
+                Assert.Equal(101m + i, view.Price);
+                Assert.Empty(view.Candles);
+                Assert.Equal(DataFreshness.Unknown, view.ClosedCandleFreshness);
             }
-        await transport.PushAsync(Kline("BTCUSDT", "15m", 999m, 20));
-        Assert.Equal(101m, Assert.Single(feed.Read("BTCUSDT", "30m", Now).Candles).Close);
+        Assert.Null(feed.Read("PEPEUSDT", "1h", Now).Price);
     }
 
     [Fact]
-    public async Task LateOrOpenReplaysCannotRegressAClosedDisplayCandle()
-    {
-        using DisplayTransport transport = new();
-        await using LiveMarketFeed feed = CreateFeed(transport);
-        _ = feed.RunAsync(TestContext.Current.CancellationToken);
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 104m, 20, closed: true));
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 99m, 10));
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 98m, 30));
-        LiveMarketView value = feed.Read("BTCUSDT", "30m", Now);
-        Assert.Null(value.Price);
-        Assert.Equal(104m, Assert.Single(value.Candles).Close);
-        Assert.True(Assert.Single(value.Candles).IsClosed);
-    }
-
-    [Fact]
-    public async Task TickerAndClosedCandleFreshnessAreIndependentOfTransport()
+    public async Task TickerFreshnessRejectsStaleAndFutureWithoutInventingClosedCandleEvidence()
     {
         using DisplayTransport transport = new();
         TestClock clock = new(Now);
         await using LiveMarketFeed feed = new(() => Client(transport, clock), clock);
         _ = feed.RunAsync(TestContext.Current.CancellationToken);
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 101m, 1, closed: true, openAt: DesktopFixtures.Origin.AddMinutes(-30)));
         await transport.PushAsync(Ticker("BTCUSDT", 102m));
-        LiveMarketView initial = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(LiveConnectionState.Connected, initial.State);
-        Assert.Equal(DataFreshness.Fresh, initial.TickerFreshness);
-        Assert.Equal(DataFreshness.Fresh, initial.ClosedCandleFreshness);
-        Assert.Equal(102m, initial.Price);
-
+        Assert.Equal(DataFreshness.Fresh, feed.Read("BTCUSDT", "1h", clock.GetUtcNow()).TickerFreshness);
         clock.Advance(LiveMarketFeed.StaleAfter + TimeSpan.FromMilliseconds(1));
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 103m, 2, openAt: DesktopFixtures.Origin, eventAt: clock.GetUtcNow()));
-        LiveMarketView staleTicker = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(LiveConnectionState.Connected, staleTicker.State);
-        Assert.Equal(DataFreshness.Stale, staleTicker.TickerFreshness);
-        Assert.Equal(DataFreshness.Fresh, staleTicker.ClosedCandleFreshness);
-        Assert.Equal(102m, staleTicker.Price);
-
-        clock.Advance(LiveMarketFeed.StaleAfter + TimeSpan.FromMilliseconds(1));
-        await transport.PushAsync(Ticker("BTCUSDT", 104m, clock.GetUtcNow()));
-        LiveMarketView staleCandles = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(DataFreshness.Fresh, staleCandles.TickerFreshness);
-        Assert.Equal(DataFreshness.Stale, staleCandles.ClosedCandleFreshness);
-        Assert.Equal(104m, staleCandles.Price);
-
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 105m, 3, openAt: DesktopFixtures.Origin, eventAt: clock.GetUtcNow()));
-        LiveMarketView recovered = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(DataFreshness.Fresh, recovered.TickerFreshness);
-        Assert.Equal(DataFreshness.Fresh, recovered.ClosedCandleFreshness);
-        Assert.Equal(DataFreshness.Unknown, feed.Read("ETHUSDT", "1h", clock.GetUtcNow()).TickerFreshness);
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 99m, 4, closed: true,
-            openAt: DesktopFixtures.Origin.AddMinutes(-90), eventAt: clock.GetUtcNow()));
-        LiveMarketView withGap = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(DataFreshness.Fresh, withGap.TickerFreshness);
-        Assert.Equal(DataFreshness.Stale, withGap.ClosedCandleFreshness);
-
-
-        clock.Advance(LiveMarketFeed.StaleAfter + TimeSpan.FromMilliseconds(1));
-        LiveMarketView stale = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(DataFreshness.Stale, stale.TickerFreshness);
-        Assert.Equal(DataFreshness.Stale, stale.ClosedCandleFreshness);
-        await transport.PushAsync(Ticker("BTCUSDT", 106m, clock.GetUtcNow().AddSeconds(1)));
-        LiveMarketView futureTicker = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(LiveConnectionState.Connected, futureTicker.State);
-        Assert.Equal(DataFreshness.Stale, futureTicker.TickerFreshness);
-
-        await transport.PushAsync(Kline("BTCUSDT", "30m", 107m, 5, openAt: DesktopFixtures.Origin,
-            eventAt: clock.GetUtcNow().AddSeconds(1)));
-        LiveMarketView futureKline = feed.Read("BTCUSDT", "30m", clock.GetUtcNow());
-        Assert.Equal(DataFreshness.Stale, futureKline.ClosedCandleFreshness);
+        Assert.Equal(DataFreshness.Stale, feed.Read("BTCUSDT", "1h", clock.GetUtcNow()).TickerFreshness);
+        await transport.PushAsync(Ticker("BTCUSDT", 103m, clock.GetUtcNow().AddSeconds(1)));
+        var future = feed.Read("BTCUSDT", "1h", clock.GetUtcNow());
+        Assert.Equal(DataFreshness.Stale, future.TickerFreshness);
+        Assert.Equal(DataFreshness.Unknown, future.ClosedCandleFreshness);
+        Assert.Empty(future.Candles);
     }
-
 
     [Theory]
     [InlineData(false)]
@@ -145,21 +67,18 @@ public sealed class LiveMarketFeedTests
         await using LiveMarketFeed feed = new(() => Client(transports.Dequeue()), new TestClock(Now));
         _ = feed.RunAsync(TestContext.Current.CancellationToken);
         await first.PushAsync(Ticker("BTCUSDT", 101m));
-        await first.PushAsync(Kline("BTCUSDT", "30m", 100m, 1, closed: true, openAt: DesktopFixtures.Origin.AddMinutes(-30)));
-        await first.PushAsync(Kline("BTCUSDT", "30m", 101m, 2, openAt: DesktopFixtures.Origin));
         if (manual) feed.RequestReconnect(); else first.ClosePeer();
         await second.Connected.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
-        await second.PushAsync(Kline("BTCUSDT", "30m", 107m, 3, openAt: DesktopFixtures.Origin));
+        Assert.Equal(DataFreshness.Stale, feed.Read("BTCUSDT", "30m", Now).TickerFreshness);
+        await second.PushAsync(Ticker("BTCUSDT", 107m));
         LiveMarketView value = feed.Read("BTCUSDT", "30m", Now);
         Assert.Equal(LiveConnectionState.Connected, value.State);
-        Assert.Equal(107m, value.Candles[^1].Close);
-        Assert.Equal(DataFreshness.Stale, value.TickerFreshness);
-        Assert.Equal(DataFreshness.Fresh, value.ClosedCandleFreshness);
-        Assert.Equal(2, value.Candles[^1].Generation);
-        Assert.Equal(2, value.Candles.Count);
+        Assert.Equal(107m, value.Price);
+        Assert.Equal(DataFreshness.Fresh, value.TickerFreshness);
+        Assert.Equal(DataFreshness.Unknown, value.ClosedCandleFreshness);
+        Assert.Empty(value.Candles);
         Assert.Equal(1, value.Reconnects);
-        Assert.Contains("btcusdt@kline_30m", Assert.Single(second.Subscriptions));
-        Assert.Contains("xrpusdt@kline_1h", Assert.Single(second.Subscriptions));
+        Assert.DoesNotContain("kline", Assert.Single(second.Subscriptions), StringComparison.Ordinal);
         Assert.Contains("btcusdt@ticker", Assert.Single(second.Subscriptions));
     }
 
@@ -178,6 +97,22 @@ public sealed class LiveMarketFeedTests
         Assert.Null(value.Price);
     }
 
+    [Fact]
+    public async Task Substring451InTransientDisconnectDoesNotPermanentlyBlockFeed()
+    {
+        using DisplayTransport first = new(handshakeMessage: "Handshake timed out after 4510ms.");
+        using DisplayTransport second = new();
+        Queue<DisplayTransport> transports = new([first, second]);
+        await using LiveMarketFeed feed = new(() => Client(transports.Dequeue()), new TestClock(Now));
+        _ = feed.RunAsync(TestContext.Current.CancellationToken);
+        await second.Connected.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await second.PushAsync(Ticker("BTCUSDT", 109m));
+        LiveMarketView value = feed.Read("BTCUSDT", "30m", Now);
+        Assert.Equal(LiveConnectionState.Connected, value.State);
+        Assert.Equal(109m, value.Price);
+        Assert.Equal(1, value.Reconnects);
+    }
+
     private static LiveMarketFeed CreateFeed(DisplayTransport transport) => new(() => Client(transport), new TestClock(Now));
     private static BinanceMarketWebSocketClient Client(DisplayTransport transport, TimeProvider? clock = null) => new(transport,
         new BinanceWebSocketOptions
@@ -187,37 +122,6 @@ public sealed class LiveMarketFeedTests
             HeartbeatInterval = Timeout.InfiniteTimeSpan,
             SessionLifetime = Timeout.InfiniteTimeSpan
         }, clock ?? new TestClock(Now));
-
-    private static string Kline(string symbol, string timeframe, decimal close, int update, bool closed = false,
-        DateTimeOffset? openAt = null, DateTimeOffset? eventAt = null)
-    {
-        DateTimeOffset open = openAt ?? DesktopFixtures.Origin;
-        long duration = timeframe switch { "30m" => 1_800_000, "1h" => 3_600_000, _ => 900_000 };
-        Dictionary<string, object> kline = new(StringComparer.Ordinal)
-        {
-            ["t"] = open.ToUnixTimeMilliseconds(),
-            ["T"] = open.ToUnixTimeMilliseconds() + duration - 1,
-            ["i"] = timeframe,
-            ["o"] = "100",
-            ["h"] = (close + 1m).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["l"] = "90",
-            ["c"] = close.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["v"] = "10",
-            ["q"] = "1000",
-            ["n"] = 5,
-            ["V"] = "5",
-            ["Q"] = "500",
-            ["B"] = "0",
-            ["x"] = closed
-        };
-        return JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
-        {
-            ["e"] = "kline",
-            ["E"] = (eventAt ?? Now.AddMilliseconds(-100 + update)).ToUnixTimeMilliseconds(),
-            ["s"] = symbol,
-            ["k"] = kline
-        });
-    }
 
     private static string Ticker(string symbol, decimal price, DateTimeOffset? eventAt = null) => JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
     {
@@ -246,7 +150,7 @@ public sealed class LiveMarketFeedTests
         ["n"] = 2
     });
 
-    private sealed class DisplayTransport(bool handshakeFailure = false) : IBinanceWebSocketTransport
+    private sealed class DisplayTransport(bool handshakeFailure = false, string? handshakeMessage = null) : IBinanceWebSocketTransport
     {
         private readonly Channel<(BinanceWebSocketReceiveResult Frame, TaskCompletionSource? Consumed)> _frames = Channel.CreateUnbounded<(BinanceWebSocketReceiveResult, TaskCompletionSource?)>();
         private TaskCompletionSource? _previous;
@@ -256,6 +160,7 @@ public sealed class LiveMarketFeedTests
         public Task ConnectAsync(Uri uri, CancellationToken cancellationToken)
         {
             if (handshakeFailure) throw new WebSocketException("Public handshake returned HTTP 451.");
+            if (handshakeMessage is not null) throw new WebSocketException(handshakeMessage);
             State = WebSocketState.Open; Connected.TrySetResult(); return Task.CompletedTask;
         }
         public Task SendAsync(ReadOnlyMemory<byte> payload, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)

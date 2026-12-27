@@ -1,6 +1,6 @@
 # TradingBot agent contract
 
-TradingBot is a greenfield .NET 10 modular monolith for deterministic Binance USD-M perpetual research and execution. The current bootstrap contains no trading behavior.
+TradingBot is a .NET 10 modular monolith for deterministic Binance USD-M perpetual research, signal-only monitoring, and gated execution staging, with a chartless Avalonia Desktop reader (`TradingBot.Desktop`). Real-money activation remains blocked behind explicit gates.
 
 ## Startup protocol
 
@@ -8,11 +8,11 @@ Before substantial work, read `AGENTS.md`, `docs/PROJECT_SPEC.md`, `docs/EXECUTI
 
 ## Routing and scope
 
-The routine executor is Luna/Max (`gpt-5.6-luna`). Sol writes only the short plan for non-trivial work; do not silently substitute another model. Work only on the selected task and preserve unrelated edits. Do not implement future phases early. The bootstrap stops before Core domain contracts.
+The routine executor is Luna/Max (`gpt-5.6-luna`). Sol writes only the short plan for non-trivial work; do not silently substitute another model. Work only on the selected task and preserve unrelated edits. Do not implement future phases early.
 
 ## Boundaries
 
-`TradingBot.Core` is BCL-only. `TradingBot.Exchange.Binance`, Infrastructure, and Backtesting may reference Core only. App composes the modules. DataTool may reference Infrastructure and Backtesting. Keep tests aligned with these boundaries. Central package versions live in `Directory.Packages.props`; use lock files and do not add ad-hoc packages.
+`TradingBot.Core` is BCL-only. `TradingBot.Exchange.Binance`, Infrastructure, and Backtesting may reference Core only. App composes the modules. Desktop references Core, Exchange.Binance, and Infrastructure only (never App, Backtesting, private APIs, or execution). DataTool references Infrastructure and Backtesting. `tools/TradingBot.T008Capture` references App for isolated capture CLI composition. Keep tests aligned with these boundaries. Central package versions live in `Directory.Packages.props`; use lock files and do not add ad-hoc packages.
 
 ## Security and Git
 

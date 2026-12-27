@@ -1,6 +1,128 @@
-﻿# TradingBot project specification
+# TradingBot project specification
 
 This document is the indexed product/system specification for TradingBot. The verbatim supplied technical specification is preserved in [`sources/FINAL_TECH_SPEC.md`](sources/FINAL_TECH_SPEC.md) as an immutable baseline. Explicit user-approved amendments are recorded here with their scope; they do not rewrite the canonical source or waive unrelated gates. Other conflicts remain subject to the canonical baseline and must be recorded here or in an ADR.
+
+## Architecture consolidation registration — 2026-12-22
+
+The owner approves the existing-graph consolidation registered as P15-M09.
+The current working copy, including untracked files, is the behavior baseline;
+the exact source snapshot remains outside OneDrive. Preserve the four strategy
+families and 13 expected variants, actual modes and the 5-vs-20 universes,
+existing formulas, TTL/rearm/rounding/HTF/causal rules, BTC as an instrument,
+shared History/Replay/Backtesting, warmup and gap repair, and physical archives
+and databases.
+
+The Desktop target is six chartless sections: Overview, Market, Signals, Trades,
+Stats, and Settings/Diagnostics. Stop chart construction and history-render
+loops, including WebView/ScottPlot-only dependencies. Keep the existing
+modular-monolith logical boundaries for MarketData, strategy, signal,
+model-execution, position/risk, persistence, analytics and Desktop; do not add
+nine projects. Merge only proven-equivalent paths. Do not add strategy
+parameters, research, scanners, binary options or real orders; retain new
+variants as candidates until SL/TP, trailing, time-exit and sizing are approved.
+Blocked product tasks/limits remain separate and are not a final-release
+blocker, and historical research profiles are never adopted silently.
+
+Deliver a chartless package first, then the full-scope/final package, using the
+existing isolated `tools/trendbot-release.ps1` flow. No installed cutover,
+process restart or database change follows without separate approval. Keep risk
+math separate from fills, preserve event/exchange/receive-availability/stable
+sequence causality, retain unknown values as unknown, and do not double-count
+scenarios. Delivery must include baseline and after-resource evidence, canonical
+docs, the variant matrix, changed files, package paths and rollback details.
+Implementation was completed directly by the root agent per owner instruction,
+without Luna. Baseline, intermediate/final package evidence, actual variant
+readiness, resource limitations, changed files and safe rollback are canonical
+in [Desktop consolidation](architecture/desktop-consolidation.md). After package
+acceptance, the owner requested cleanup of outdated desktop shortcuts on
+2026-12-26. The single current shortcut opens trendbot-clean-final-20261225-061025
+through the guarded read-only attachment. The previous shortcuts are archived.
+The owner subsequently authorized removal of superseded bot releases and
+redundant generated build outputs. Retain the accepted final release, working
+data, launcher-bound runtime components and frozen research evidence.
+All unrelated task gates remain in force.
+
+The owner additionally authorized physical cleanup on 2026-12-25: remove
+obsolete research/report/book/source-mirror and retired chart files from the
+project folder with an external recovery archive. Preserve working databases,
+raw archives, shared history/replay, active strategy algorithms, configuration
+contracts and frozen regression evidence. Desktop shipping code contains no
+retired chart/BTC bridge implementation; its display transport is ticker-only.
+The historical BTC/chart amendments below describe superseded UI capability,
+not an active Desktop feature. Their independent research gates remain intact.
+
+## BTC Desktop auto-markup pilot — 2026-12-15
+
+The owner authorizes P15-M08-T007 for the existing read-only BTC Desktop
+History/Replay view and delegates the display-model settings. This supersedes
+the old MI-06 authorization blocker, not the separate all-renderer parity gate
+or any MI-07+, source-acquisition, holdout, production or signal-use gate.
+Use closed eligible local archive bars only. Do not change strategies,
+journals, execution, current runtime, or the installed shortcut.
+
+## Four strategies in the local Desktop — 2026-12-15
+
+The owner requests P15-M07-T009 using Astra 6.3. Integrate Prizrak C
+1+3+4 and Retest into the existing local application with Donchian Flow
+and Compression. Preserve the original journal and its delivery evidence.
+Run additional closed-bar research in a local companion to the hourly feed.
+Unify the journal, chart selection and separate return and drawdown views
+in Desktop. Keep reconstructed history distinct from observed signals.
+The scope includes a local Desktop update, no orders or external publication.
+
+## Parallel confirmed breakout observer — 2026-12-15
+
+The owner authorizes P15-M06-T019 to create and start a new independent
+local signal-only strategy alongside the existing ones. Compare it on
+previously viewed history. Reuse closed bars through a read-only reader
+and a separate local journal. Preserve existing running processes,
+configurations, strategies, ledgers and controls. No delivery to others,
+orders, exchange credentials, automatic execution or promotion.
+
+## Prizrak C exit diagnosis and timeframe study — 2026-12-15
+
+The owner closes P15-M06-T017 as a negative result for practical use.
+P15-M06-T018 may diagnose excursions and exit timing in its 530 mask-13
+trades and test rule 3 on 4H setups with 1D context using T017 economics.
+Keep comparisons offline on previously viewed data. No forward wait,
+promotion, live signals, order placement or change to Donchian is authorized.
+
+## Prizrak C 4+5 research — 2026-12-15
+
+The owner authorizes P15-M06-T017 to evaluate daily context, a sideways
+market filter, structure and volume confirmation, and different long and
+short entry and exit rules. Compare all subsets against unchanged C 4+5
+and market-entry C using the existing historical archives and portfolio
+economics. All periods are development data. No promotion, live signal,
+execution, publication or deployment changes follow.
+
+## Prizrak C comparison on disjoint history — 2026-12-14
+
+The owner authorizes P15-M06-T016 for a separate offline comparison of C,
+1+4+5 and 4+5. Freeze direction, passive price and expiry variants before
+evaluating periods outside the Jan–Sep 2025 selection history. Use the same
+five USD-M markets, 1h/4h signals, common initial stop, execution economics,
+historical funding and portfolio limits. Report calendar and regime results.
+This is out of sample relative to Prizrak C selection only. It cannot establish
+project-wide prospective confirmation or change any promotion, runtime or
+trading gate. Preserve all previous outputs and reservations evidence.
+
+## Prizrak C factorial development study — 2026-12-14
+
+P15-M06-T015 authorizes the owner-requested offline evaluation of directional
+entry rules, higher-timeframe trend strength, one entry per correction,
+adaptive exits and passive limits. Test all subsets on the same previously
+viewed 1h/4h history, including unchanged C controls for both exit policies
+and all three cost levels. Retain the existing strategy paths, unviewed
+holdout, delivery, order and deployment boundaries.
+
+## Prizrak development comparison — 2026-12-14
+
+The owner authorizes P15-M06-T014, an offline experiment with independent
+center retest, Flow confirmation and Donchian pullback variants. Use 1h/4h
+as the primary pair and compare to unchanged Donchian on previously viewed
+development history, with explicit friction, funding and portfolio drawdown.
+This grants no runtime, order, deployment or blind holdout access.
 
 ## Goals
 

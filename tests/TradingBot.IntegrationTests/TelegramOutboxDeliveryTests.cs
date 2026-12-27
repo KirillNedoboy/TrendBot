@@ -9,7 +9,7 @@ using Xunit;
 
 namespace TradingBot.IntegrationTests;
 
-public sealed class TelegramOutboxDeliveryTests
+public sealed partial class TelegramOutboxDeliveryTests
 {
     private const string StreamId = "binance-usdm-native-kline:BTCUSDT";
     private const string TestBotToken = "12345:SECRET_SENTINEL";

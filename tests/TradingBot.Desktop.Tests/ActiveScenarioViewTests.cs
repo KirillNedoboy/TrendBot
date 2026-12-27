@@ -9,26 +9,27 @@ public sealed class ActiveScenarioViewTests
     [Fact]
     public async Task CompletedAlternativeDoesNotHideTheActiveSibling()
     {
-        TestReader reader = new((selection, _) =>
-        {
-            DesktopFrame frame = DesktopFixtures.Frame(selection);
-            return Task.FromResult(frame with
-            {
-                View = frame.View with
-                {
-                    ExitScenarios = [new("Closed", DesktopFixtures.Scenario("fixed-target", closed: true)),
-                    new("Active", DesktopFixtures.Scenario("trailing21", closed: false))]
-                }
-            });
-        });
-        await using TerminalViewModel model = new(reader, new TestRuntime(), action => { action(); return Task.CompletedTask; }, TimeProvider.System, new TestLiveFeed(), new TestJournalReader(), new TestHistoryService());
+        var closed = DesktopFixtures.Scenario("fixed-target", closed: true);
+        var active = DesktopFixtures.Scenario("trailing21", closed: false);
+        var stream = UnifiedJournalTests.HourlyStream(closed);
+        stream = stream with { View = stream.View with { ExitScenarios = [new("Closed", closed), new("Active", active)] } };
+        var journal = new TestJournalReader();
+        journal.Set(new(DesktopScope.Local, [stream], [], DesktopFixtures.Origin.AddDays(2), null));
+        await using var model = new TerminalViewModel(new TestReader(), new TestRuntime(),
+            action => { action(); return Task.CompletedTask; }, new TestClock(DesktopFixtures.Origin.AddDays(2)),
+            new TestLiveFeed(), journal, new TestHistoryService(), attachReadOnly: true);
         await model.RefreshAsync(TestContext.Current.CancellationToken);
-        ExitRow active = Assert.Single(model.VisibleExits);
-        Assert.Equal("trailing21", active.Policy);
-        Assert.Equal("Active", active.State);
-        Assert.Equal("90", active.InitialStop);
-        model.ShowCompletedScenarios = true;
-        Assert.Contains(model.VisibleExits, row => row.Policy == "fixed-target" && row.State == "Closed");
-        Assert.Contains(model.VisibleExits, row => row.Policy == "trailing21" && row.State == "Active");
+        model.TradeView = "Альтернативные сценарии";
+        model.TradeState = "Открытые";
+        var row = Assert.Single(model.VisibleModelTrades);
+        Assert.Contains("Трейлинг 21", row.Policy, StringComparison.Ordinal);
+        Assert.Equal("90", row.InitialStop);
+        Assert.Equal("100", row.Entry);
+        Assert.Equal("Unknown", row.Exit);
+        model.TradeState = "Все";
+        Assert.Equal(2, model.VisibleModelTrades.Count);
+        Assert.Contains(model.VisibleModelTrades, r => r.State == "Завершённые");
+        Assert.Contains(model.VisibleModelTrades, r => r.State == "Открытые");
+        Assert.Single(model.Signals);
     }
 }

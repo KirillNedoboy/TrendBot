@@ -1,10 +1,20 @@
-﻿# Execution plan
+# Execution plan
 
 This plan turns [`PROJECT_SPEC.md`](PROJECT_SPEC.md) into independently verifiable work. Milestones and task counts are intentionally variable: a milestone is split when it has a separate contract, evidence boundary, or recovery risk. A task is `DONE` only after its acceptance criteria and listed validation pass.
 
 The startup selector chooses the first `READY` task in document order whose dependencies are `DONE`. Multiple `READY` tasks are valid when their dependencies are complete. Zero `READY` tasks is valid only when the backlog records an explicit unresolved blocker; an ordinary dependency chain is not an implicit blocker.
 
 Every replay-facing milestone preserves the causal tuple of event time, exchange time when available, receive/availability time, and stable processing sequence. Shared risk math is kept separate from fill simulation. Private execution, local paper simulation, exchange test execution, and real-money activation are separate gates.
+
+## Market Intelligence — MI-06 BTC Desktop pilot, 2026-12-15
+
+The owner has approved and delegated the scope/settings for the read-only
+auto-markup in the existing BTC History/Replay view. Use a strict symmetric
+5-bar pivot window on 1h/4h and a 3-bar window on 1d/1w/1M. Use calendar-aware
+confirmed anchors, bounded deterministic linear/log fits, and Fibonacci
+overlays. No predictive intersections, probabilities, signal filtering or
+new data acquisition. Build separately for local review; keep the installed
+app and strategy workers unchanged.
 
 ## Market Intelligence — MI-00-only authorization, 2026-12-06
 
@@ -1009,6 +1019,28 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   isolation. Preserve first-run evidence, backfill without stale publication,
   run full regression/real smoke, then start a separately recorded fresh 48-hour
   period with unchanged strategies, parameters and Bober/Telegram composition.
+- `P15-M06-T014`: isolated Prizrak A/B/C historical research against unchanged
+  Donchian on shared closed 1h/4h inputs. Compare capped portfolio net results
+  and mark-to-market drawdown after execution costs and funding. Development
+  data only, no protected holdout, runtime mutation, promotion or execution.
+- `P15-M06-T015`: compare the five owner-requested Prizrak C adjustments alone
+  and in every combination. Verify parity against T014 controls, account for
+  missed limits and portfolio constraints, and report net performance and
+  drawdowns. Only the previously viewed development cache is in scope.
+- `P15-M06-T016`: freeze a separate comparison of C, 1+4+5 and 4+5 by
+  direction, passive offset and lifetime. Compare net performance, hourly
+  drawdowns, execution sensitivity and market regimes on non-overlapping
+  history outside T015. Retain the original replay and confirmation gates.
+- `P15-M06-T017`: freeze and test all subsets of the four changes to C 4+5
+  on the five T016 history segments and their continuous union. Reconcile
+  both controls and account for confirmation delays, fees, spread, slippage,
+  historical funding, open-position drawdowns and directional allocation.
+- `P15-M06-T018`: close the T017 hypothesis for practical use, inspect
+  excursions and exit timing of its 530 trades and compare 4H/1D to
+  matched 1H/4H controls with hourly fills, funding and revaluation.
+- `P15-M06-T019`: design a new trend and confirmation strategy, evaluate
+  fixed variants, start an isolated local observer on closed public bars
+  and verify coexistence without restarting or editing existing profiles.
 - T011/T012 are independent of blocked P15-M06-T008/T009 and do not promote
   any signal, exit or statistical result.
 - P15-M05-T009/P15-M04-T014 remain blocked. The draft protocol approves neither
@@ -1057,6 +1089,10 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   selected signals to causal Pro overlays/Inspector; keep Replay point-in-time
   and isolated; persist the independent overlay toggle. Core/strategies and the
   prior renderers stay unchanged; MI-06 remains blocked.
+- `P15-M07-T009`: integrate the T018 C134 and T019 Retest 4H/1D
+  strategies into the local Desktop alongside Donchian and Compression.
+  Use one journal view, chart selection and independent outcome statistics.
+  Keep the hourly worker, original SQLite evidence and experiment isolated.
 
 
 ### P15-M08 — Isolated Desktop Market Intelligence
@@ -1117,6 +1153,67 @@ GOV-01 tooling and formal registration are complete. Their evidence is in [TASKS
   components' locked restore/Release warnings-as-errors/scoped format and
   focused tests/callers. Public-data and actual Desktop smoke follow fixtures
   only after separate authorization; p95 targets require a measured baseline.
+
+### P15-M09 — Existing-graph architecture consolidation
+
+- Goal: register and deliver the owner-approved consolidation in the existing
+  modular monolith without changing the canonical source or unrelated task
+  states. The current working copy, including untracked files, is the behavior
+  baseline and the exact source snapshot remains outside OneDrive.
+- Invariants: preserve the four strategy families/13 expected variants, actual
+  modes and 5-vs-20 universes, formulas, TTL/rearm/rounding/HTF/causality, BTC,
+  shared History/Replay/Backtesting, warmup/gap repair and physical archives/
+  databases. Keep risk math separate from fills and preserve event/exchange/
+  receive-availability/stable-sequence causality, unknowns and non-duplicated
+  scenarios.
+- Desktop: stop chart construction/history-render loops and WebView/ScottPlot-
+  exclusive dependencies; target only Overview, Market, Signals, Trades, Stats
+  and Settings/Diagnostics. Keep existing MarketData, strategy, signal,
+  model-execution, position/risk, persistence, analytics and Desktop boundaries;
+  add no projects.
+- Delivery: merge only proven-equivalent paths; add no strategy parameters,
+  research, scanner, binary-option or real-order behavior. Keep unapproved
+  variants as candidates, do not silently adopt historical profiles, and keep
+  blocked product tasks/limits separate from final-release acceptance. Produce
+  the chartless package first, then the full-scope/final package, with the
+  isolated `tools/trendbot-release.ps1` flow and no unapproved install,
+  process-restart or database mutation. Record baseline/after resources,
+  canonical docs, variant matrix, changed files, package paths and rollback.
+- `P15-M09-T001`: freeze the behavior/resource baseline and register the
+  consolidation contract. The retained LocalAppData baseline has 1125 manifest
+  rows with zero missing/hash/size mismatches; focused baseline evidence and the
+  immutable source/test manifest are recorded in TASKS/HANDOFF.
+- `P15-M09-T002`: remove `dedicatedBTCArchive`, all active chart construction/
+  dependencies and history-render loops; compact Desktop to six sections and
+  prepare the intermediate chartless release. Existing release guards require
+  chart assets, so add an explicit chartless v2 profile alongside legacy v1;
+  integrity, runtime and path guards remain unchanged. The root agent implements
+  the remaining work directly, per owner instruction, without Luna.
+- `P15-M09-T003`: consolidate only proven-equivalent MarketData, strategy,
+  signal, model-trade, execution/position-risk, persistence, analytics and
+  Desktop paths; unify signals/model trades and reuse existing approved
+  economics without new parameters or research behavior.
+- `P15-M09-T004`: collect performance/regression/documentation evidence and
+  produce the isolated final package with explicit rollback and release paths.
+- Dependencies: T001 has no task dependency; T002 depends on T001, T003 on
+  T002, and T004 on T003. No existing task is relabeled or unblocked.
+- Acceptance: baseline and after-resource evidence, canonical-document and
+  variant-matrix references, changed-file/package/rollback inventory, chartless
+  and final package receipts, and all causal/risk/unknown-value boundaries are
+  present. Product limits and any unapproved variants remain separate records.
+- Validation: focused component checks and the existing release script in an
+  isolated package; relevant docs validation and deterministic regression only;
+  no automatic golden-output rewrite, install cutover, process restart or DB
+  change without separate approval.
+
+Final implementation, verified packages, variant limitations and rollback: see
+[Desktop consolidation](architecture/desktop-consolidation.md).
+Physical completion on 2026-12-25 also removes compiled retired chart/BTC bridge
+code and obsolete research/report/book/source-mirror files, preserving working
+stores, raw archives and required contracts in an external recovery workflow.
+The current final package supersedes earlier final attempts; all 109 remaining
+Desktop tests pass and the new guarded package is verified and GUI-smoked.
+
 
 ## Phase 16 — Paper/Test Environment
 

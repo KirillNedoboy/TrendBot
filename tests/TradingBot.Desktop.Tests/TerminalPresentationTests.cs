@@ -1,5 +1,4 @@
-﻿using TradingBot.Desktop.Charts;
-using TradingBot.Desktop.Models;
+﻿using TradingBot.Desktop.Models;
 using TradingBot.Desktop.ViewModels;
 using TradingBot.Infrastructure;
 using Xunit;
@@ -8,6 +7,77 @@ namespace TradingBot.Desktop.Tests;
 
 public sealed class TerminalPresentationTests
 {
+    [Theory]
+    [InlineData("DonchianFlowBreakout", "1h", false, true, "Нет фикс. TP · трейл. 21")]
+    [InlineData("DonchianFlowBreakout", "1h", false, false, "Нет фикс. TP")]
+    [InlineData("DonchianFlowBreakout", "1h", true, true, "120.00")]
+    [InlineData("DonchianFlowBreakout", "30m", false, true, "Unknown")]
+    [InlineData("VolatilityCompressionExpansion", "1h", false, true, "Unknown")]
+    public void SignalTargetExplainsOnlyHourlyDonchianMissingStructuralTarget(string family,
+        string timeframe, bool hasTarget, bool activeTrailing, string expected)
+    {
+        DesktopFrame frame = DesktopFixtures.Frame();
+        string id = new('b', 64);
+        const string at = "2026-12-01T01:00:00Z";
+        SignalOnlyInputReferenceView input = new("Setup", timeframe, "fixture", "v1", "bar:0",
+            new('c', 64), at, at, 1);
+        SignalOnlySignalCard signal = new(id, id, id, "BTCUSDT", "OKX", "Long", family, timeframe,
+            "frozen", "frozen", "Confirmed", "Saved", "Experimental", "Unknown", new(timeframe, at, at),
+            at, new(at, 1), null, new("anchor", input), new("Closed", "fixture", "v1", "bar:0", at, 100m),
+            new("Ready", "v1", "v1", 14, 1m, 90m, hasTarget ? 120m : null, null, null),
+            [input], hasTarget ? [] : ["model-target:unknown"], null, null, null, null, null);
+        frame = frame with
+        {
+            View = frame.View with
+            {
+                Signals = [signal],
+                ExitScenarios = [new(activeTrailing ? "Active" : "Closed",
+                    DesktopFixtures.Scenario("trailing21", closed: !activeTrailing))]
+            }
+        };
+
+        Assert.Equal(expected, Assert.Single(TerminalPresentation.Signals(frame)).DisplayTarget);
+        if (family == "DonchianFlowBreakout" && timeframe == "1h")
+        {
+            SignalOnlySignalCard continuation = signal with
+            {
+                QualityReasons = [.. signal.QualityReasons, "donchian-continuation-v1"]
+            };
+            SignalRow followUp = Assert.Single(TerminalPresentation.Signals(frame with
+            {
+                View = frame.View with { Signals = [continuation], ExitScenarios = [] }
+            }));
+            Assert.Equal("Продолжение", followUp.State);
+            Assert.Equal("Unknown", followUp.StatusKey);
+            Assert.True(followUp.IsContinuation);
+        }
+    }
+
+
+    [Fact]
+    public void PerformanceExcludesContinuationButItsExitRemainsVisible()
+    {
+        DesktopFrame frame = DesktopFixtures.Frame();
+        var modeledExit = DesktopFixtures.Scenario("fixed-target", closed: true);
+        frame = frame with { View = frame.View with { ExitScenarios = [new("Closed", modeledExit)] } };
+        DesktopStreamJournal stream = new(frame.Selection, frame.Snapshot, frame.View, null, null, null);
+        DesktopJournalState journal = new(DesktopScope.Local, [stream], [], DesktopFixtures.Origin, null);
+        SignalRow row = new(modeledExit.SignalId, "", StrategyPerformance.Donchian, "Long", "", "", "", "")
+        {
+            Timeframe = "1h",
+            Sample = StrategyPerformance.Observed
+        };
+        Assert.Single(TerminalPresentation.Exits(frame));
+        StrategyPerformance Performance(SignalRow value) => Assert.Single(StrategyPerformance.Project(journal, [value]),
+            p => p.Family == StrategyPerformance.Donchian);
+        Assert.Equal(19m, Performance(row).NetPoints);
+        StrategyPerformance excluded = Performance(row with { IsContinuation = true });
+        Assert.Equal(0, excluded.Signals);
+        Assert.Equal(0, excluded.Completed);
+        Assert.Null(excluded.NetPoints);
+    }
+
+
     [Fact]
     public void SharedEntryAlternativesKeepTheirOwnStateProtectionAndModeledOutcome()
     {
@@ -52,52 +122,6 @@ public sealed class TerminalPresentationTests
         Assert.Equal("-1.2000%", rows[1].Base);
         Assert.Equal(1, rows[0].Wins);
         Assert.Equal(1, rows[1].Losses);
-    }
-
-    [Fact]
-    public void RefreshAndLayerChangesPreserveTheUsersSharedHorizontalViewport()
-    {
-        DesktopFrame frame = DesktopFixtures.Frame();
-        using TerminalChartDocument chart = new();
-        chart.Update(frame, new HashSet<string>(), null, resetView: true);
-        double left = frame.Candles[5].ClosedAt.UtcDateTime.ToOADate();
-        double right = frame.Candles[10].ClosedAt.UtcDateTime.ToOADate();
-        chart.Plots[0].Axes.SetLimitsX(left, right);
-        chart.Update(frame with { CommitHash = new string('e', 64) }, new HashSet<string> { "kemad" }, null, resetView: false);
-        Assert.All(chart.Plots, plot =>
-        {
-            Assert.Equal(left, plot.Axes.GetLimits().Left);
-            Assert.Equal(right, plot.Axes.GetLimits().Right);
-        });
-    }
-
-    [Fact]
-    public void PrependingHistoricalCandlesKeepsTheSameAbsoluteViewport()
-    {
-        DesktopFrame frame = DesktopFixtures.Frame();
-        using TerminalChartDocument chart = new();
-        chart.Update(frame, new HashSet<string>(), null, resetView: true);
-        double left = frame.Candles[5].ClosedAt.UtcDateTime.ToOADate();
-        double right = frame.Candles[10].ClosedAt.UtcDateTime.ToOADate();
-        chart.Plots[0].Axes.SetLimitsX(left, right);
-        DesktopCandle[] older = frame.Candles.Take(5).Select((c, i) => c with
-        {
-            EventId = "older:" + i,
-            OpenAt = c.OpenAt - TimeSpan.FromDays(1),
-            ClosedAt = c.ClosedAt - TimeSpan.FromDays(1),
-            AvailableAt = c.AvailableAt - TimeSpan.FromDays(1)
-        }).ToArray();
-        DesktopFrame extended = frame with
-        {
-            Candles = older.Concat(frame.Candles).ToArray(),
-            Overlays = older.Select(c => new SavedOverlayPoint(c.EventId, c.ClosedAt, null, null, [])).Concat(frame.Overlays).ToArray()
-        };
-        chart.Update(extended, new HashSet<string>(), null, resetView: false);
-        Assert.All(chart.Plots, plot =>
-        {
-            Assert.Equal(left, plot.Axes.GetLimits().Left);
-            Assert.Equal(right, plot.Axes.GetLimits().Right);
-        });
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using Microsoft.Data.Sqlite;
+using TradingBot.Core.History;
 using TradingBot.Infrastructure.History;
 using Xunit;
 using static TradingBot.Infrastructure.Tests.HistoryStoreFixture;
@@ -60,7 +61,8 @@ public sealed partial class HistoryProcessTests
             Assert.True(new FileInfo(Path.Combine(fixture.Options.DataRoot, "market-history.sqlite-wal")).Length > 0);
             child.Kill(entireProcessTree: true);
             await child.WaitForExitAsync(deadline.Token);
-            using SqliteHistoryStore recovered = SqliteHistoryStore.OpenWriter(fixture.Options, Policy);
+            using SqliteHistoryStore recovered = await OpenWriterAfterChildExitAsync(
+                fixture.Options, Policy, deadline.Token);
             Assert.Equal(1, recovered.GetCheckpoint("synthetic-import")!.Version);
             Assert.Equal("cursor-1", recovered.GetCheckpoint("synthetic-import")!.Cursor);
             Assert.Single(recovered.ReadPage(Series, Window, 2, cancellationToken: TestContext.Current.CancellationToken).Bars);
@@ -72,6 +74,23 @@ public sealed partial class HistoryProcessTests
         {
             if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync(CancellationToken.None); }
             await output; await error;
+        }
+    }
+
+    private static async Task<SqliteHistoryStore> OpenWriterAfterChildExitAsync(
+        HistoryStorageOptions options, HistoryAccessPolicy policy, CancellationToken cancellationToken)
+    {
+        // Windows may briefly retain the killed child's exclusive writer.lock handle after WaitForExitAsync returns.
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return SqliteHistoryStore.OpenWriter(options, policy);
+            }
+            catch (IOException) when (attempt < 30)
+            {
+                await Task.Delay(50, cancellationToken);
+            }
         }
     }
 

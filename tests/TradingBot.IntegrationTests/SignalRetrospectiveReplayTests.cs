@@ -10,7 +10,7 @@ public sealed class SignalRetrospectiveReplayTests
     [Fact]
     public void FrozenNativeReplayRetainsBaselineAndConservativeNextOpenAmbiguity()
     {
-        string repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string repo = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(Path.Combine(repo, "signal-only.flow-25.example.json"));
         SignalOnlyConfiguration donchian = SignalOnlyConfiguration.Load(Path.Combine(repo, "signal-only.donchian-flow.example.json"));
         SignalQualityStudyPolicy quality = CoreJsonSerializer.Deserialize<SignalQualityStudyPolicy>(File.ReadAllText(Path.Combine(repo, "signal-quality.shadow.example.json")));

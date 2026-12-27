@@ -1456,7 +1456,7 @@ public sealed partial class NativePublicKlineFeedTests
             setupTimeframe: "1h", contextTimeframe: "4h");
         NativePublicKlineFeed feed = await NativePublicKlineFeed.WarmupSetupOnlyAsync(rest,
             "BTCUSDT", profile, ledger, clock, TestContext.Current.CancellationToken);
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         SignalResearchStrategyPolicy researchStrategies = SignalOnlyConfiguration.Load(
             Path.Combine(root, "signal-only.multitimeframe.example.json")).ResearchStrategies!;
         using SqliteSignalJournalStore journal = SqliteSignalJournalStore.Open(journalDatabase.Path);
@@ -1585,7 +1585,7 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public void DonchianFlowExampleConfigurationLoadsWithoutMultiLane()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration configuration = SignalOnlyConfiguration.Load(
             Path.Combine(root, "signal-only.donchian-flow.example.json"));
         SignalOnlyConfiguration baseline = SignalOnlyConfiguration.Load(
@@ -1619,7 +1619,7 @@ public sealed partial class NativePublicKlineFeedTests
     [Fact]
     public void ThirtyMinuteDonchianProfileIsIsolatedFromHourlyProfile()
     {
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         SignalOnlyConfiguration hourly = SignalOnlyConfiguration.Load(
             Path.Combine(root, "signal-only.donchian-flow.example.json"));
         SignalOnlyConfiguration halfHourly = SignalOnlyConfiguration.Load(

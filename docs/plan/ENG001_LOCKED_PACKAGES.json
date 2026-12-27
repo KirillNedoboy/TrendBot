@@ -1,0 +1,823 @@
+{
+  "schemaVersion": 1,
+  "scope": "Frozen archive Core and Integration static ProjectReference closure. Reads local nupkg bytes; compares both raw ZIP SHA-512 and canonical NuGet GetContentHash (bundled SDK 10.0.401, fallback expressly disabled). Signature presence is not trusted publisher verification; extracted cache, SDK integrity, build or deployed parity not proven.",
+  "archiveSha256": "f55d297a61bddd48cfbb5d9035203bdfd1a39ad71d1acd2d5491b0d95bdd1ae6",
+  "cache": "User profile NuGet packages cache",
+  "projects": {
+    "src/TradingBot.App/TradingBot.App.csproj": {
+      "lock": "src/TradingBot.App/packages.lock.json",
+      "sha256": "75b751117038fb00dfac3bc8a5c224f025a20e3057c707ca25a555a344804bdd"
+    },
+    "src/TradingBot.Backtesting/TradingBot.Backtesting.csproj": {
+      "lock": "src/TradingBot.Backtesting/packages.lock.json",
+      "sha256": "6b920941b8c9cb6747c2f01db41aa8219528ad8c027151a28b2e2c35509fee1d"
+    },
+    "src/TradingBot.Core/TradingBot.Core.csproj": {
+      "lock": "src/TradingBot.Core/packages.lock.json",
+      "sha256": "2241481b7e74dcdcd600303146b730ecc12cbd8e49aa55755ef95ee499fe229a"
+    },
+    "src/TradingBot.Exchange.Binance/TradingBot.Exchange.Binance.csproj": {
+      "lock": "src/TradingBot.Exchange.Binance/packages.lock.json",
+      "sha256": "6b920941b8c9cb6747c2f01db41aa8219528ad8c027151a28b2e2c35509fee1d"
+    },
+    "src/TradingBot.Infrastructure/TradingBot.Infrastructure.csproj": {
+      "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+      "sha256": "e5de9652a3ad455035d40a5ab443e1eaf3bd695f7439c4beb5e31a8d832cb0ca"
+    },
+    "tests/TradingBot.Core.Tests/TradingBot.Core.Tests.csproj": {
+      "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+      "sha256": "15a30d1bf098a01aa7214309ec287b48eab5f524e43c6e87b7122c24cd8eeb01"
+    },
+    "tests/TradingBot.IntegrationTests/TradingBot.IntegrationTests.csproj": {
+      "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+      "sha256": "a24f74cd881476e86573ac26a9913a5a90c341aaab7bc5f888dcf0478a4a5574"
+    }
+  },
+  "totals": {
+    "CanonicalMatch": 34,
+    "CanonicalHashConflict": 0,
+    "RawSha512Match": 0,
+    "Missing": 0,
+    "Signed": 34,
+    "SidecarMatch": 0
+  },
+  "uniquePackages": 34,
+  "physicalNupkgBytes": 53454283,
+  "matchedNupkgBytes": 53454283.0,
+  "packages": [
+    {
+      "id": "communitytoolkit.highperformance",
+      "version": "8.4.2",
+      "bytes": 420645,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "f5QKwN4SCeW/bko2lR0Vv8TeBijzHx+X4i2tCoVpLqIdhN9icRAlzJfleAM6/Kvts5g5QDEbGAFZjJFTHmOGsA==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2hmtrrU18x6NL3mbuAqwy0KpnoEEJOuK6sH5RKQfD/jHijn2pqvqBUC7WGy9dgNBL9BDA7eOC0kirsNPMp2f4Q=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2hmtrrU18x6NL3mbuAqwy0KpnoEEJOuK6sH5RKQfD/jHijn2pqvqBUC7WGy9dgNBL9BDA7eOC0kirsNPMp2f4Q=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2hmtrrU18x6NL3mbuAqwy0KpnoEEJOuK6sH5RKQfD/jHijn2pqvqBUC7WGy9dgNBL9BDA7eOC0kirsNPMp2f4Q=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "2hmtrrU18x6NL3mbuAqwy0KpnoEEJOuK6sH5RKQfD/jHijn2pqvqBUC7WGy9dgNBL9BDA7eOC0kirsNPMp2f4Q=="
+    },
+    {
+      "id": "k4os.compression.lz4",
+      "version": "1.3.8",
+      "bytes": 206853,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "34eaDMthZbtqtcybO1dXpqtIUbpmzUgTeglczK8wUMl8YPj5121wcO3YiEDAqPkt+wKbz6prigXG+Y3tXZyO1Q==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "LhwlPa7c1zs1OV2XadMtAWdImjLIsqFJPoRcIWAadSRn0Ri1DepK65UbWLPmt4riLqx2d40xjXRk0ogpqNtK7g=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "LhwlPa7c1zs1OV2XadMtAWdImjLIsqFJPoRcIWAadSRn0Ri1DepK65UbWLPmt4riLqx2d40xjXRk0ogpqNtK7g=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "LhwlPa7c1zs1OV2XadMtAWdImjLIsqFJPoRcIWAadSRn0Ri1DepK65UbWLPmt4riLqx2d40xjXRk0ogpqNtK7g=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "LhwlPa7c1zs1OV2XadMtAWdImjLIsqFJPoRcIWAadSRn0Ri1DepK65UbWLPmt4riLqx2d40xjXRk0ogpqNtK7g=="
+    },
+    {
+      "id": "microsoft.applicationinsights",
+      "version": "2.23.0",
+      "bytes": 1737910,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "3Ul7+tDGXlSk940qFkTz0IVNTNAd2DulBvjV1TY14oFSx8EyEN1d05hXgKqxRqdiDePrrq2O8SxvhwiGdsIVfw==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "nWArUZTdU7iqZLycLKWe0TDms48KKGE6pONH2terYNa8REXiqixrMOkf1sk5DHGMaUTqONU2YkS4SAXBhLStgw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "nWArUZTdU7iqZLycLKWe0TDms48KKGE6pONH2terYNa8REXiqixrMOkf1sk5DHGMaUTqONU2YkS4SAXBhLStgw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "nWArUZTdU7iqZLycLKWe0TDms48KKGE6pONH2terYNa8REXiqixrMOkf1sk5DHGMaUTqONU2YkS4SAXBhLStgw=="
+    },
+    {
+      "id": "microsoft.bcl.asyncinterfaces",
+      "version": "6.0.0",
+      "bytes": 76354,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "IhoFoMkQ96h7Yg2PODHtOStOuV0RK+4nTTXycAmtKiZEXenXzSNf5vtKA/JVCHS9o7493dlu2vnAhSqcI9ewmQ==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg=="
+    },
+    {
+      "id": "microsoft.codecoverage",
+      "version": "18.10.1",
+      "bytes": 11263911,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "XsrMvqKqOId/2Zi3ocKO9v9aDgxo1YowYb/HDgw9EQ1n9n2dA17bl4J0yuWpVsLKJtQylbtGjN0pf9B/CmuR+g==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "tV7tCyp/t+DuwQugLkCeUN7NBFFB4fEGRPr0gkMQ2nQgAvQQjmGlZZi1dsLzbyoe/A0mbnKybmkIh8qhT9p4Zw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "tV7tCyp/t+DuwQugLkCeUN7NBFFB4fEGRPr0gkMQ2nQgAvQQjmGlZZi1dsLzbyoe/A0mbnKybmkIh8qhT9p4Zw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "tV7tCyp/t+DuwQugLkCeUN7NBFFB4fEGRPr0gkMQ2nQgAvQQjmGlZZi1dsLzbyoe/A0mbnKybmkIh8qhT9p4Zw=="
+    },
+    {
+      "id": "microsoft.data.sqlite",
+      "version": "10.0.12",
+      "bytes": 30207,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "yZ7JQJqVWSICoSZmKJSx0mCm6vgZ2lnIzmPomiEDDfpCKDq93sGY8/d/+7BBPXgeSOdddfqC7GThK6TcV8RSxg==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "xUq9xUc653ue7ac2rMfCaf8UQN+U3zS8poWYlugycpvJllplMM0Mk7v/+MM0CTlu9zGvbGML4BPH8YWhrUOfGw=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "xUq9xUc653ue7ac2rMfCaf8UQN+U3zS8poWYlugycpvJllplMM0Mk7v/+MM0CTlu9zGvbGML4BPH8YWhrUOfGw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "xUq9xUc653ue7ac2rMfCaf8UQN+U3zS8poWYlugycpvJllplMM0Mk7v/+MM0CTlu9zGvbGML4BPH8YWhrUOfGw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "xUq9xUc653ue7ac2rMfCaf8UQN+U3zS8poWYlugycpvJllplMM0Mk7v/+MM0CTlu9zGvbGML4BPH8YWhrUOfGw=="
+    },
+    {
+      "id": "microsoft.data.sqlite.core",
+      "version": "10.0.12",
+      "bytes": 208143,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "U6a1XGw24t9M39INjA7yjncLkGl/UrJBKIFKDaqdjB3JIUYH6HjUDNokXrfVX2XVS0WUDPGjmU/aOhW3E62m9Q==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2aL9eL5HQr0V4b8V909SD+jQAx6qnTTl7sT/v3D8dIvmr2UGdpZIQxqm1pj2Js3e4EYTvpw0oMH7DjapJJuPPw=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2aL9eL5HQr0V4b8V909SD+jQAx6qnTTl7sT/v3D8dIvmr2UGdpZIQxqm1pj2Js3e4EYTvpw0oMH7DjapJJuPPw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "2aL9eL5HQr0V4b8V909SD+jQAx6qnTTl7sT/v3D8dIvmr2UGdpZIQxqm1pj2Js3e4EYTvpw0oMH7DjapJJuPPw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "2aL9eL5HQr0V4b8V909SD+jQAx6qnTTl7sT/v3D8dIvmr2UGdpZIQxqm1pj2Js3e4EYTvpw0oMH7DjapJJuPPw=="
+    },
+    {
+      "id": "microsoft.io.recyclablememorystream",
+      "version": "3.0.1",
+      "bytes": 177094,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "xXlOonyQi1+yRC+qRB6fP4H/o9wp1BoxO1QmQ5I65hBwkFscFcLsrZgJLGubKjtCOsqXnnHtl5covVcrafIKRg==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+    },
+    {
+      "id": "microsoft.net.test.sdk",
+      "version": "18.10.1",
+      "bytes": 40385,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "a6948m6qXF9YN+on655ksENmiL0k9jtYs5WlI8LAI7Ql3rUjid6/yrzxmfamk6YS1GL3uagsvQOFkNFb4Gmlvg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "SxCFvJE/2ltUQgCgv6+Ixagohw4sZc9hM7Wid2foaNM7paBscktoHLoRDz91fW8wbHG87Rg9Ku59/8PXumqUrA=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "SxCFvJE/2ltUQgCgv6+Ixagohw4sZc9hM7Wid2foaNM7paBscktoHLoRDz91fW8wbHG87Rg9Ku59/8PXumqUrA=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "SxCFvJE/2ltUQgCgv6+Ixagohw4sZc9hM7Wid2foaNM7paBscktoHLoRDz91fW8wbHG87Rg9Ku59/8PXumqUrA=="
+    },
+    {
+      "id": "microsoft.testing.extensions.telemetry",
+      "version": "2.4.0",
+      "bytes": 515767,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "ST3awwMrgvN45v7LT9BxY3Rq02kjXCcL4OZ6dW06PZu8DR0fJfH4nK6PU3yV4PnGiPJ62H1pSmsm8FRM608MSg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "JeP1RFqBa11fWmBk8xEfZcMKr4rxWSyI6OZ+659V069CaMkTEOQBW2UdSSeNz3absOsygcn7JJkzerC4LGnZ9w=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "JeP1RFqBa11fWmBk8xEfZcMKr4rxWSyI6OZ+659V069CaMkTEOQBW2UdSSeNz3absOsygcn7JJkzerC4LGnZ9w=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "JeP1RFqBa11fWmBk8xEfZcMKr4rxWSyI6OZ+659V069CaMkTEOQBW2UdSSeNz3absOsygcn7JJkzerC4LGnZ9w=="
+    },
+    {
+      "id": "microsoft.testing.extensions.trxreport.abstractions",
+      "version": "2.4.0",
+      "bytes": 113416,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "3GNiCe/ADxQthdcVT6OpBlUaqLdcUQsV12VIPvVhRq2GhiaYuWLI6wwJ+PH+M4K0cr27eSw2iamzpc5p2WnVxA==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "uRb+4qM42dFDg4kWJZ2kFEcwESNVCRZJjItp5vETorN3rSJGysP617LqYirOcrCYmxg+obPreHMM5JcsNDKtBw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "uRb+4qM42dFDg4kWJZ2kFEcwESNVCRZJjItp5vETorN3rSJGysP617LqYirOcrCYmxg+obPreHMM5JcsNDKtBw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "uRb+4qM42dFDg4kWJZ2kFEcwESNVCRZJjItp5vETorN3rSJGysP617LqYirOcrCYmxg+obPreHMM5JcsNDKtBw=="
+    },
+    {
+      "id": "microsoft.testing.platform",
+      "version": "2.4.0",
+      "bytes": 3582539,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "NhA7Ou1kfqQno1hou4Mh5CVyhvdEn4d3tj8EDqgYMpGyI7NyCQ7alXU38InNnYflYLiJdY1Arm+PQT9bVx9pDg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "dp1N3P1ujb0ztwFgqz2o/ItEvq+pm19/AiA+Xq7Zpcy7oPMcxDBZLYGtf0LlU1MveEBJuKVjZhI+LnkfcH/0jQ=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "dp1N3P1ujb0ztwFgqz2o/ItEvq+pm19/AiA+Xq7Zpcy7oPMcxDBZLYGtf0LlU1MveEBJuKVjZhI+LnkfcH/0jQ=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "dp1N3P1ujb0ztwFgqz2o/ItEvq+pm19/AiA+Xq7Zpcy7oPMcxDBZLYGtf0LlU1MveEBJuKVjZhI+LnkfcH/0jQ=="
+    },
+    {
+      "id": "microsoft.testing.platform.msbuild",
+      "version": "2.4.0",
+      "bytes": 2187308,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "CNk0E1Nr9H8apL3raeoXNYUrcAs//ibzI/9rb7NqgoNddPR18Wn6cm/mV5N8JoeSbLrzLAfr1tAOH9XwDRggqA==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "qr5M6h16YHMJLFDcWELFVMMpGte2BUmveBZKT5YoBV+bmuJRPu9bv/Zqke4yQuOEKRNxoAETrG5jr+/6Rnr3Hg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "qr5M6h16YHMJLFDcWELFVMMpGte2BUmveBZKT5YoBV+bmuJRPu9bv/Zqke4yQuOEKRNxoAETrG5jr+/6Rnr3Hg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "qr5M6h16YHMJLFDcWELFVMMpGte2BUmveBZKT5YoBV+bmuJRPu9bv/Zqke4yQuOEKRNxoAETrG5jr+/6Rnr3Hg=="
+    },
+    {
+      "id": "microsoft.testplatform.objectmodel",
+      "version": "18.10.1",
+      "bytes": 1814769,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "Uq4yA61fmEJkFGw3ai3tkhYGWEF6pnUQUkBQlN/8NtUDOxsNYVlWZ/oRQazwvV3qNjVRN4IO+YSp8UCCXM10Xw==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "o+PuLDRVp1iwiVAPBADZItXgm9Ck23XtPhE4kZtZVi0uYnMiiz1Dx9Cjh75kJ+ijfqnORL3VOTOaQVKi0f/ixg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "o+PuLDRVp1iwiVAPBADZItXgm9Ck23XtPhE4kZtZVi0uYnMiiz1Dx9Cjh75kJ+ijfqnORL3VOTOaQVKi0f/ixg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "o+PuLDRVp1iwiVAPBADZItXgm9Ck23XtPhE4kZtZVi0uYnMiiz1Dx9Cjh75kJ+ijfqnORL3VOTOaQVKi0f/ixg=="
+    },
+    {
+      "id": "microsoft.testplatform.testhost",
+      "version": "18.10.1",
+      "bytes": 5696587,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "rb8uAkgluEbsAOqQzGHKOK4uJppQ5WhUjY2A+OXQexuzCqAyuOKGBw+NCMvfwNY7RhEERs8VfpOj1NETH3sHqA==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "KYz2omqkoz9E2mWa4fdgT+Ycie1wi5968EmyJlusjlp87RxxtA2FvDm8tcBEYIDzLnkWGnsKjE4d13Z7/rxkQA=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "KYz2omqkoz9E2mWa4fdgT+Ycie1wi5968EmyJlusjlp87RxxtA2FvDm8tcBEYIDzLnkWGnsKjE4d13Z7/rxkQA=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "KYz2omqkoz9E2mWa4fdgT+Ycie1wi5968EmyJlusjlp87RxxtA2FvDm8tcBEYIDzLnkWGnsKjE4d13Z7/rxkQA=="
+    },
+    {
+      "id": "microsoft.win32.registry",
+      "version": "5.0.0",
+      "bytes": 354731,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "Rx5mVnzlnMhkda7OeBXQUmEmTOEU4MFoi6JVHdUUlJAfpy3XqPdPjo8PPbp0r4WV8XdVLzwGq7S/znZpIZcHbg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
+    },
+    {
+      "id": "parquet.net",
+      "version": "6.1.0",
+      "bytes": 634432,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "A+wVC4Yv5Ui6FUVZp1bRhp0DIsNcX63kvMxrT6SVN5w/60RVSvLuGVoUdB0IO1Ub8zbH1uiZZhYau6ByP1MDAg==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "tnDAKvPH1d+rBPzE8y0/yz4lRqrOrdk06mhDRXM9WigS2VnSneb8EaIGPxv+kLsp13NX5Pzpg7NcfFw4EpPPDQ=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "tnDAKvPH1d+rBPzE8y0/yz4lRqrOrdk06mhDRXM9WigS2VnSneb8EaIGPxv+kLsp13NX5Pzpg7NcfFw4EpPPDQ=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "tnDAKvPH1d+rBPzE8y0/yz4lRqrOrdk06mhDRXM9WigS2VnSneb8EaIGPxv+kLsp13NX5Pzpg7NcfFw4EpPPDQ=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "tnDAKvPH1d+rBPzE8y0/yz4lRqrOrdk06mhDRXM9WigS2VnSneb8EaIGPxv+kLsp13NX5Pzpg7NcfFw4EpPPDQ=="
+    },
+    {
+      "id": "snappier",
+      "version": "1.3.1",
+      "bytes": 141449,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "uo6Wvo127r6j6zfBayLdR3LxJ6eu82hM4iH+wJBhyKuN79tpCXlTIKDOE8Du0Cohq3VQ4o7GCpoXQtjF37ZC6w==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "DOdDQiO8YZ5rBtVLY+6CmR1yp9WYoJRgEEktPBrR0tEj9QO2djA/zv0O3DX0OZpEAfosbY8pytQ9tQUogwQsEA=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "DOdDQiO8YZ5rBtVLY+6CmR1yp9WYoJRgEEktPBrR0tEj9QO2djA/zv0O3DX0OZpEAfosbY8pytQ9tQUogwQsEA=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "DOdDQiO8YZ5rBtVLY+6CmR1yp9WYoJRgEEktPBrR0tEj9QO2djA/zv0O3DX0OZpEAfosbY8pytQ9tQUogwQsEA=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "DOdDQiO8YZ5rBtVLY+6CmR1yp9WYoJRgEEktPBrR0tEj9QO2djA/zv0O3DX0OZpEAfosbY8pytQ9tQUogwQsEA=="
+    },
+    {
+      "id": "sqlitepclraw.bundle_e_sqlite3",
+      "version": "2.1.12",
+      "bytes": 34064,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "KbeKXtiMrpxd7dFgsnorA1Gci/xVRDCBmkfZNdiiE1la6OdUEMtyTTJ3TBeCn9nIvZgXo5uCd9dVCji3Ay6LuA==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "mAgscpQMLw5/nfA1Q5oJVAT29yROUo1ifZGbbTpx/lwZpSxMUGoYbKfmvdm8oXER+RzxqBmmQzeBEVKfeHv2nw=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "mAgscpQMLw5/nfA1Q5oJVAT29yROUo1ifZGbbTpx/lwZpSxMUGoYbKfmvdm8oXER+RzxqBmmQzeBEVKfeHv2nw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "mAgscpQMLw5/nfA1Q5oJVAT29yROUo1ifZGbbTpx/lwZpSxMUGoYbKfmvdm8oXER+RzxqBmmQzeBEVKfeHv2nw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "mAgscpQMLw5/nfA1Q5oJVAT29yROUo1ifZGbbTpx/lwZpSxMUGoYbKfmvdm8oXER+RzxqBmmQzeBEVKfeHv2nw=="
+    },
+    {
+      "id": "sqlitepclraw.core",
+      "version": "2.1.12",
+      "bytes": 36016,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "WgmgyKwGLTR6ZfIf1+1dFNxsOyp9GmsU9YjjeUjgz+NZnw2hyjVB0U8taT1Z1vv21s5+gvhHQ3vtpZajsMKJYg==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "ETpNw9DY3ckWLgRRAeCHj+GKOuPi61aeczkXhgHexUvqoZBAYg8RYESE2J7O1M7+o6QbdSEZwrw9bfqztUVWXg=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "ETpNw9DY3ckWLgRRAeCHj+GKOuPi61aeczkXhgHexUvqoZBAYg8RYESE2J7O1M7+o6QbdSEZwrw9bfqztUVWXg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "ETpNw9DY3ckWLgRRAeCHj+GKOuPi61aeczkXhgHexUvqoZBAYg8RYESE2J7O1M7+o6QbdSEZwrw9bfqztUVWXg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "ETpNw9DY3ckWLgRRAeCHj+GKOuPi61aeczkXhgHexUvqoZBAYg8RYESE2J7O1M7+o6QbdSEZwrw9bfqztUVWXg=="
+    },
+    {
+      "id": "sqlitepclraw.lib.e_sqlite3",
+      "version": "2.1.12",
+      "bytes": 18762916,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "Dli+ELKNuRX0g72Uq2I2OZa5zgi4fwSXV4Je3wyF7jH9oz6AKRA9wXIzMwuVeW7RfAZdSVgIcEeZZON59LdtiA==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "fWi8Dbknuhgg72fWinIdjXVaqO1hHL4YBBwVLnr7e1c9TAZwJ0QE38j9syW1hwx6HaqEVTwI+O07WPdZn8Rp0w=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "fWi8Dbknuhgg72fWinIdjXVaqO1hHL4YBBwVLnr7e1c9TAZwJ0QE38j9syW1hwx6HaqEVTwI+O07WPdZn8Rp0w=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "fWi8Dbknuhgg72fWinIdjXVaqO1hHL4YBBwVLnr7e1c9TAZwJ0QE38j9syW1hwx6HaqEVTwI+O07WPdZn8Rp0w=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "fWi8Dbknuhgg72fWinIdjXVaqO1hHL4YBBwVLnr7e1c9TAZwJ0QE38j9syW1hwx6HaqEVTwI+O07WPdZn8Rp0w=="
+    },
+    {
+      "id": "sqlitepclraw.provider.e_sqlite3",
+      "version": "2.1.12",
+      "bytes": 60225,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "k4RCblP+Hc1JAc77crV+fFZLiZeJPaY8VjMA8kvki00Z0dohG6xxXw4qkuVyCUC2+HChbhwW+ydhmjmlUZAXUQ==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "W3oH4XIfCzFrgUSDKHhN6N+dgzA5YHOR2VxX8GB6Qy7CyrJJgxPEG8NirgYWlPQC5P2jz2knSsexWu4tDUL33g=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "W3oH4XIfCzFrgUSDKHhN6N+dgzA5YHOR2VxX8GB6Qy7CyrJJgxPEG8NirgYWlPQC5P2jz2knSsexWu4tDUL33g=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "W3oH4XIfCzFrgUSDKHhN6N+dgzA5YHOR2VxX8GB6Qy7CyrJJgxPEG8NirgYWlPQC5P2jz2knSsexWu4tDUL33g=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "W3oH4XIfCzFrgUSDKHhN6N+dgzA5YHOR2VxX8GB6Qy7CyrJJgxPEG8NirgYWlPQC5P2jz2knSsexWu4tDUL33g=="
+    },
+    {
+      "id": "system.security.accesscontrol",
+      "version": "6.0.1",
+      "bytes": 235270,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "4b66cLRfjMWuBv3s82Xwu1tYua9tfHmsz+8VtafHu+9l4Qz58plBjrQTqshv/vqg6rnZFlDOd8w5jTkPBZftQg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw=="
+    },
+    {
+      "id": "xunit.analyzers",
+      "version": "2.1.0",
+      "bytes": 335684,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "B7KJdQG0pMU0Nc9MhRty4baggNplOrkOpPcAM3lWFyCd0Q3WBAcNiQxthoSM2AZRTMnVfH0Yszs5uyjptDdMOA==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "X7QXEcZQGz0G/HL4HUyK+aAvNa/IMGbOCnFIq4jD/Evktq12xANKwzOUr7b08vCmC1LXu/47qHWOdjm3KfaJ0A=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "X7QXEcZQGz0G/HL4HUyK+aAvNa/IMGbOCnFIq4jD/Evktq12xANKwzOUr7b08vCmC1LXu/47qHWOdjm3KfaJ0A=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "X7QXEcZQGz0G/HL4HUyK+aAvNa/IMGbOCnFIq4jD/Evktq12xANKwzOUr7b08vCmC1LXu/47qHWOdjm3KfaJ0A=="
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "4.0.0",
+      "bytes": 1390337,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "+uqyEZQt1G/tWjSyXkvCs7Xn3XXbnPyRz688bINaJUzEwflYHGZXcJK2E9dVVXxJDYoOdXlzQOUjwl15xKaeOQ==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "kzLFyBYUnoidpGOXvpNOfIo8C92gVgVR6X8ncHwhcrDYugiOut5rrhDkr0L3cWHd7J2pKXf6LgaeXoBBDlx1ag=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "kzLFyBYUnoidpGOXvpNOfIo8C92gVgVR6X8ncHwhcrDYugiOut5rrhDkr0L3cWHd7J2pKXf6LgaeXoBBDlx1ag=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "kzLFyBYUnoidpGOXvpNOfIo8C92gVgVR6X8ncHwhcrDYugiOut5rrhDkr0L3cWHd7J2pKXf6LgaeXoBBDlx1ag=="
+    },
+    {
+      "id": "xunit.v3",
+      "version": "4.0.1",
+      "bytes": 32100,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "20X21QzOidd8u+A0gXm8kJmxa622kaQvFJ7f4oCRMznZ0q8dAbXLSyTqSdp2LZc4uQ0tgX8yc2hW/mxnAfY8SQ==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "KpDYf6jFjYfOchuRJOAXPOpwN03hLE1AF4kWzCUSnhr8JZMiGH4BT1YidCcm6BE1H4E90GyJzuKoCwXbg9PXmA=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "KpDYf6jFjYfOchuRJOAXPOpwN03hLE1AF4kWzCUSnhr8JZMiGH4BT1YidCcm6BE1H4E90GyJzuKoCwXbg9PXmA=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "KpDYf6jFjYfOchuRJOAXPOpwN03hLE1AF4kWzCUSnhr8JZMiGH4BT1YidCcm6BE1H4E90GyJzuKoCwXbg9PXmA=="
+    },
+    {
+      "id": "xunit.v3.assert",
+      "version": "4.0.1",
+      "bytes": 293854,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "GoOqww7yNAalu9oZdWzNVqNI6xi1c+yDe1q4Erp7TGzgRbbJOjHYQExdwi8Rw/nvG9GyY1vjfRk6apb0GWz3BQ==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "nC7d3cY06Oo7hkdwWPZkBR0Ud75xNhgx0P7i0GmMMZC3puCGlc4szFiT30biH03IN/eDnr8h+nv3A1UD17bk/A=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "nC7d3cY06Oo7hkdwWPZkBR0Ud75xNhgx0P7i0GmMMZC3puCGlc4szFiT30biH03IN/eDnr8h+nv3A1UD17bk/A=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "nC7d3cY06Oo7hkdwWPZkBR0Ud75xNhgx0P7i0GmMMZC3puCGlc4szFiT30biH03IN/eDnr8h+nv3A1UD17bk/A=="
+    },
+    {
+      "id": "xunit.v3.common",
+      "version": "4.0.1",
+      "bytes": 169400,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "iAqLu4E61Nnw8NE0s/Hhcg1FGDQpVSf1Xg4iO0EiWnJM1oavctC2VbRm4Qnkmc6TJHxkp3xyA1eg+q6ELUVFXg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "Qf25TVdadDQYf9zVxSd7L9RNQhuP0jCUHmo96XTmIKLxGefylIEV63jRbXBPFzdXmV09TCdcurk+AQ9LiWS2Hg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "Qf25TVdadDQYf9zVxSd7L9RNQhuP0jCUHmo96XTmIKLxGefylIEV63jRbXBPFzdXmV09TCdcurk+AQ9LiWS2Hg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "Qf25TVdadDQYf9zVxSd7L9RNQhuP0jCUHmo96XTmIKLxGefylIEV63jRbXBPFzdXmV09TCdcurk+AQ9LiWS2Hg=="
+    },
+    {
+      "id": "xunit.v3.core.mtp-v2",
+      "version": "4.0.1",
+      "bytes": 432990,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "mOCxzTnZAC7Ww4VZLyflA4NL++sHm1dh7rQ2OrAgVDLN7dLupcYwxzOrEtpiSwLaeo867QfxVbDKvb2MMDsEog==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "7qfTfrIfS2wybpSVyRLmhXHbSudD2eNw66LfukixmKsRCTcfvOrLsx0qGL/lObcEh3Z2F4SIXgoFnLIiB8yfjQ=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "7qfTfrIfS2wybpSVyRLmhXHbSudD2eNw66LfukixmKsRCTcfvOrLsx0qGL/lObcEh3Z2F4SIXgoFnLIiB8yfjQ=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "7qfTfrIfS2wybpSVyRLmhXHbSudD2eNw66LfukixmKsRCTcfvOrLsx0qGL/lObcEh3Z2F4SIXgoFnLIiB8yfjQ=="
+    },
+    {
+      "id": "xunit.v3.extensibility.core",
+      "version": "4.0.1",
+      "bytes": 381667,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "UlGa9DiKn9je+YurUxTOby3JHv/44+K0V2wFKuVqaa4bH4G4+tOutMaR6PkCGFsr6N+qwzIJMlZ6UjZVVT5SSg==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "J0d5OfFcp920nZxCRIvU14+TZhiSPQR0wvqEMZ3MRiJLPu1VmYlcRNkmcSW0i1DwkB81gAHc+fHUQf/cU64MYg=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "J0d5OfFcp920nZxCRIvU14+TZhiSPQR0wvqEMZ3MRiJLPu1VmYlcRNkmcSW0i1DwkB81gAHc+fHUQf/cU64MYg=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "J0d5OfFcp920nZxCRIvU14+TZhiSPQR0wvqEMZ3MRiJLPu1VmYlcRNkmcSW0i1DwkB81gAHc+fHUQf/cU64MYg=="
+    },
+    {
+      "id": "xunit.v3.mtp-v2",
+      "version": "4.0.1",
+      "bytes": 32231,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "uiDGLppKB0hRnCNp0eExkC8+l1nMtbtHFGFUo4w5lD+UUudT2u04fzVmtmqOStubV1NX9CKCi7UpziBPPLZSng==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "s88KiWwDDYgOWV3A+ViJiqCe9cLU/Rt6Gb5TfOC7Abv/HKSoj4IHVPcOQk7jPt7HhZHHEts5IuaVpB30eO5B1w=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "s88KiWwDDYgOWV3A+ViJiqCe9cLU/Rt6Gb5TfOC7Abv/HKSoj4IHVPcOQk7jPt7HhZHHEts5IuaVpB30eO5B1w=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "s88KiWwDDYgOWV3A+ViJiqCe9cLU/Rt6Gb5TfOC7Abv/HKSoj4IHVPcOQk7jPt7HhZHHEts5IuaVpB30eO5B1w=="
+    },
+    {
+      "id": "xunit.v3.runner.common",
+      "version": "4.0.1",
+      "bytes": 531577,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "Z1JGnAq5lOZmpEfNuD2GzYPWQgnk1OkiVkLHX206rTKR+axp1nrgkd8Ah6XzeUhgyUWgKRELJGdQQxgtm0jm8w==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "p9AyfBpj2e5Iws8B57SbLiSngg7mEdvegHInKR4T2cjt2mis9h8htVgCnmu//agZO4zri6p6VQOj5EkHHTy3gA=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "p9AyfBpj2e5Iws8B57SbLiSngg7mEdvegHInKR4T2cjt2mis9h8htVgCnmu//agZO4zri6p6VQOj5EkHHTy3gA=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "p9AyfBpj2e5Iws8B57SbLiSngg7mEdvegHInKR4T2cjt2mis9h8htVgCnmu//agZO4zri6p6VQOj5EkHHTy3gA=="
+    },
+    {
+      "id": "xunit.v3.runner.inproc.console",
+      "version": "4.0.1",
+      "bytes": 134430,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "KB4zSRKhQKstkYwQsnGTH9ZNTOlsqi/gqLqQC10FpXfk8lLiqZg0YFDierwJPh7yrhMiryE4W06a3DuwM/6e1g==",
+      "expected": [
+        {
+          "lock": "tests/TradingBot.Core.Tests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "Hqwfd6ehMIhPmVWUQ2dgmknzuLFTWeyp8ES1q3D4YR5bQVyiXDcaIoaFwqAz2zgLr49WaW4Mz7VVncP7u/Q8/Q=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "Hqwfd6ehMIhPmVWUQ2dgmknzuLFTWeyp8ES1q3D4YR5bQVyiXDcaIoaFwqAz2zgLr49WaW4Mz7VVncP7u/Q8/Q=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "Hqwfd6ehMIhPmVWUQ2dgmknzuLFTWeyp8ES1q3D4YR5bQVyiXDcaIoaFwqAz2zgLr49WaW4Mz7VVncP7u/Q8/Q=="
+    },
+    {
+      "id": "zstdsharp.port",
+      "version": "0.8.8",
+      "bytes": 1389022,
+      "status": "CanonicalMatch",
+      "actualSha512Base64": "i6O1GP8E6Mh0frx9gryhb6s2sOWiOAi2h4aB4TDOof+39OE5aWTKiyU37vE6YXDvHM4MkNbIU2untq2W+g4m+w==",
+      "expected": [
+        {
+          "lock": "src/TradingBot.App/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
+        },
+        {
+          "lock": "src/TradingBot.Infrastructure/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
+        },
+        {
+          "lock": "tests/TradingBot.IntegrationTests/packages.lock.json",
+          "target": "net10.0",
+          "sha512Base64": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
+        }
+      ],
+      "nugetIsSigned": true,
+      "nugetCanonicalSha512Base64": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
+    }
+  ]
+}

@@ -28,11 +28,18 @@ internal static class HistoryArchiveFixture
     }
     internal static byte[] Zip(HistoryArchiveKey key, string csv, string? member = null, bool extraMember = false)
     {
+        DateTimeOffset fixedTimestamp = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
         using MemoryStream bytes = new();
         using (ZipArchive archive = new(bytes, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using (StreamWriter writer = new(archive.CreateEntry(member ?? key.CsvName).Open(), new UTF8Encoding(false))) writer.Write(csv);
-            if (extraMember) archive.CreateEntry("extra.txt");
+            ZipArchiveEntry entry = archive.CreateEntry(member ?? key.CsvName);
+            entry.LastWriteTime = fixedTimestamp;
+            using (StreamWriter writer = new(entry.Open(), new UTF8Encoding(false))) writer.Write(csv);
+            if (extraMember)
+            {
+                ZipArchiveEntry extra = archive.CreateEntry("extra.txt");
+                extra.LastWriteTime = fixedTimestamp;
+            }
         }
         return bytes.ToArray();
     }

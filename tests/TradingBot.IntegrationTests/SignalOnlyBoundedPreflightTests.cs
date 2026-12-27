@@ -43,7 +43,7 @@ public sealed class SignalOnlyBoundedPreflightTests
     public async Task HourlyDonchianConfigurationCannotRunThroughLegacyBoundedComposition()
     {
         using Fixture fixture = new();
-        string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        string root = TestRepositoryPaths.FindRoot();
         fixture.Envelope["configuration"] = JsonNode.Parse(File.ReadAllText(
             Path.Combine(root, "signal-only.donchian-flow.example.json")));
         fixture.WriteEnvelope();

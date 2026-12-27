@@ -92,6 +92,9 @@ public sealed class HistoryReadTests
         int accepted = await HistoryReadCommands.RunAsync(["history", "query", "--catalog", path], new StringReader(request + "\n"), output,
             TestContext.Current.CancellationToken);
         Assert.Equal(0, accepted); Assert.Equal(2, CoreJsonSerializer.Deserialize<HistoryReadEnvelope>(output.ToString()).Data!.Bars.Length);
+        HistoryReadResponse shared = ImmutableHistoryQuery.Read(fixture.Catalog, fixture.Request("1h", 2), TestContext.Current.CancellationToken);
+        Assert.Equal(CoreJsonSerializer.Serialize(new HistoryReadEnvelope(ImmutableHistoryQuery.Version, "data", shared, null)) + output.NewLine,
+            output.ToString());
         output.GetStringBuilder().Clear();
         int badVersion = await HistoryReadCommands.RunAsync(["history", "query", "--catalog", path],
             new StringReader(CoreJsonSerializer.Serialize(fixture.Request("1h", 2) with { Version = "future" }) + "\n"), output,

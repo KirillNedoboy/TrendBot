@@ -233,6 +233,8 @@ public sealed class CoreFixtureVectorTests
             ["src/TradingBot.App/TradingBot.App.csproj"] =
                 ["TradingBot.Backtesting", "TradingBot.Core", "TradingBot.Exchange.Binance",
                     "TradingBot.Infrastructure"],
+            ["src/TradingBot.Desktop/TradingBot.Desktop.csproj"] =
+                ["TradingBot.Core", "TradingBot.Exchange.Binance", "TradingBot.Infrastructure"],
             ["tools/TradingBot.DataTool/TradingBot.DataTool.csproj"] =
                 ["TradingBot.Backtesting", "TradingBot.Infrastructure"]
         };
@@ -245,17 +247,33 @@ public sealed class CoreFixtureVectorTests
 
     private static string FindRepositoryFile(string relativePath)
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null)
+        string normalized = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        string? metadataRoot = typeof(CoreFixtureVectorTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(static attribute => attribute.Key == "RepositoryRoot")
+            ?.Value;
+        if (!string.IsNullOrWhiteSpace(metadataRoot))
         {
-            string candidate = Path.Combine(directory.FullName,
-                relativePath.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(candidate))
+            string metadataCandidate = Path.Combine(metadataRoot, normalized);
+            if (File.Exists(metadataCandidate))
             {
-                return candidate;
+                return metadataCandidate;
             }
+        }
 
-            directory = directory.Parent;
+        foreach (string start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        {
+            DirectoryInfo? directory = new(start);
+            while (directory is not null)
+            {
+                string candidate = Path.Combine(directory.FullName, normalized);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
         }
 
         throw new FileNotFoundException($"Could not find repository file '{relativePath}'.");
