@@ -45,7 +45,7 @@ public sealed partial class TerminalViewModel
             if (Set(ref _chartFrame, value))
             {
                 Raise(nameof(SnapshotText)); Raise(nameof(HistoryText)); Raise(nameof(CompactIntegrityText)); Raise(nameof(IntegrityBadges));
-                Raise(nameof(HistoryReadiness)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalInspector));
+                Raise(nameof(HistoryReadiness)); Raise(nameof(TechnicalDiagnosticsText)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalInspectorDetailsText)); Raise(nameof(SignalInspector));
                 NotifyCommands();
             }
         }
@@ -61,6 +61,14 @@ public sealed partial class TerminalViewModel
         + $" · показано {VisibleUnifiedSignals.Count} · входы Telegram Ack {_acknowledgedEntries}/{_entryCount} · события Ack {_acknowledgedEvents}/{_outboxEvents}"
         + (_integrityIssues == 0 ? "" : $" · несогласованных связей: {_integrityIssues}")
         + (_journal.DeliveryError is null ? "" : " · Telegram receipt: Unknown");
+    public string SignalInspectorDetailsText => SelectedSignal switch
+    {
+        null => "Выберите сигнал в таблице; новые значения не рассчитываются.",
+        { IsCandidate: true } => SignalInspectorText,
+        { VariantTrade: not null } or { FourHour: not null } => SignalLifecycle,
+        _ => SignalInspectorText
+    };
+
     public string SignalInspectorText
     {
         get
@@ -510,7 +518,7 @@ public sealed partial class TerminalViewModel
         else
         {
             _selectedSignal = selected;
-            Raise(nameof(SelectedSignal)); Raise(nameof(SignalInspector)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalLifecycle));
+            Raise(nameof(SelectedSignal)); Raise(nameof(SignalInspector)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalLifecycle)); Raise(nameof(SignalInspectorDetailsText));
             ChartRevision++;
         }
         Raise(nameof(SignalSummary));

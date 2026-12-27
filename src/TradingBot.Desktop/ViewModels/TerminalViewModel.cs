@@ -177,6 +177,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
             Raise(nameof(SelectedInspectorScenario));
             Raise(nameof(ExitPolicyChoices)); Raise(nameof(SelectedExitPolicy)); Raise(nameof(SelectedExitSummary)); Raise(nameof(SelectedPolicyTarget)); Raise(nameof(FocusedSignalId)); Raise(nameof(SelectedSignalId)); Raise(nameof(SignalInspectorText)); Raise(nameof(SignalInspector));
             Raise(nameof(SignalLifecycle));
+            Raise(nameof(SignalInspectorDetailsText));
             ChartRevision++; OpenSignalChartCommand.Notify();
             if (_candleStore is not null) _ = LoadSignalChartAsync(value);
             if (value is { IsCandidate: false }) _ = OpenSignalChartAsync();
@@ -488,7 +489,7 @@ public sealed partial class TerminalViewModel : ObservableObject, IAsyncDisposab
             nameof(CompactIntegrityText), nameof(IntegrityBadges), nameof(HistoryReadiness), nameof(SignalReadiness), nameof(TechnicalDiagnosticsText),
             nameof(ConnectionText), nameof(LatestPrice), nameof(PriceStateText), nameof(PriceStateBrush), nameof(LiveTimingText), nameof(ChartTitle), nameof(SnapshotText), nameof(AssemblyVersion),
             nameof(StructureText), nameof(HtfText), nameof(RegimeText), nameof(RegimeReason), nameof(LevelsText), nameof(FeatureText),
-            nameof(ExitPolicyChoices), nameof(SelectedExitPolicy), nameof(SelectedExitSummary), nameof(SelectedPolicyTarget), nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId), nameof(SelectedSignalId), nameof(SignalInspectorText), nameof(SignalInspector) }) Raise(property);
+            nameof(ExitPolicyChoices), nameof(SelectedExitPolicy), nameof(SelectedExitSummary), nameof(SelectedPolicyTarget), nameof(AuxiliaryContext), nameof(AdmissionText), nameof(RowCounts), nameof(FocusedSignalId), nameof(SelectedSignalId), nameof(SignalInspectorText), nameof(SignalInspectorDetailsText), nameof(SignalInspector) }) Raise(property);
         Raise(nameof(ClosedPriceText));
         Raise(nameof(HasAnalyticalWarning)); Raise(nameof(AnalyticalWarning)); Raise(nameof(RuntimeColor)); Raise(nameof(HistoryText));
         NotifyCommands();

@@ -150,8 +150,7 @@
                     <DataGridTextColumn Header="Net" Binding="{Binding Net}" />
                     <DataGridTextColumn Header="R" Binding="{Binding R}" />
                   </DataGrid.Columns></DataGrid>
-                  <TextBlock Text="{Binding SignalInspectorText}" Classes="muted" TextWrapping="Wrap" FontSize="11.5" />
-                  <TextBlock Text="{Binding SignalLifecycle}" Classes="muted" TextWrapping="Wrap" FontSize="11.5" />
+                  <TextBlock Text="{Binding SignalInspectorDetailsText}" Classes="muted" TextWrapping="Wrap" FontSize="11.5" />
                 </StackPanel></ScrollViewer>
               </Border>
             </Grid>

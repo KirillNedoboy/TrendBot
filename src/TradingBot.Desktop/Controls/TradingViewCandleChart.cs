@@ -66,6 +66,62 @@ internal static class TradingViewChartLayout
         return overlay.StopSteps.Any(s => overlay.InitialStop is null || s.Price != overlay.InitialStop);
     }
 
+    public static double[] LayoutPriceBadges(
+        IReadOnlyList<double> desiredY,
+        double plotHeight,
+        double badgeHeight = 17.0,
+        double minGap = 1.0)
+    {
+        int count = desiredY.Count;
+        if (count == 0) return [];
+
+        double spacing = badgeHeight + minGap;
+        double minY = badgeHeight / 2.0;
+        double maxY = Math.Max(minY, plotHeight - badgeHeight / 2.0);
+
+        double BlockTop((int Start, int End, double Sum) block)
+        {
+            int size = block.End - block.Start + 1;
+            double span = (size - 1) * spacing;
+            double center = block.Sum / size;
+            double top = center - span / 2.0;
+            return Math.Clamp(top, minY, Math.Max(minY, maxY - span));
+        }
+
+        List<(int Start, int End, double Sum)> blocks = new(count);
+        for (int i = 0; i < count; i++)
+        {
+            blocks.Add((i, i, Math.Clamp(desiredY[i], minY, maxY)));
+            while (blocks.Count >= 2)
+            {
+                var curr = blocks[^1];
+                var prev = blocks[^2];
+                int prevSize = prev.End - prev.Start + 1;
+                if (BlockTop(prev) + prevSize * spacing > BlockTop(curr) + 1e-9)
+                {
+                    blocks[^2] = (prev.Start, curr.End, prev.Sum + curr.Sum);
+                    blocks.RemoveAt(blocks.Count - 1);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+
+        double[] result = new double[count];
+        foreach (var block in blocks)
+        {
+            double top = BlockTop(block);
+            for (int idx = block.Start; idx <= block.End; idx++)
+            {
+                result[idx] = Math.Clamp(top + (idx - block.Start) * spacing, minY, maxY);
+            }
+        }
+
+        return result;
+    }
+
     public static ChartViewport AutoFit(int candleCount, int? focusIndex, int? exitIndex = null)
     {
         if (candleCount <= 0) return new(0, 0);
@@ -836,7 +892,34 @@ public sealed class TradingViewCandleChart : Control
                 double pillY = Math.Max(TopHudPadding + 36, exY - (ft.Height + 6) / 2.0);
                 context.FillRectangle(exitBrush, new Rect(pillX, pillY, ft.Width + 10, ft.Height + 4), 3);
                 context.DrawText(ft, new Point(pillX + 5, pillY + 2));
-                badges.Add(new PriceBadge(exY, $"Exit {TradingViewChartLayout.FormatPrice(exitPrice)}", exitBrush, Priority: 1));
+                string exitFormatted = TradingViewChartLayout.FormatPrice(exitPrice);
+                int matchIdx = -1;
+                string? mergedLabel = null;
+                string[] levelPrefixes = ["SL ", "CurSL ", "TP ", "TP1 ", "TP2 "];
+                for (int bi = 0; bi < badges.Count; bi++)
+                {
+                    string existing = badges[bi].Text;
+                    foreach (string prefix in levelPrefixes)
+                    {
+                        if (string.Equals(existing, prefix + exitFormatted, StringComparison.Ordinal))
+                        {
+                            matchIdx = bi;
+                            mergedLabel = $"{prefix.TrimEnd()}·Exit {exitFormatted}";
+                            break;
+                        }
+                    }
+
+                    if (matchIdx >= 0) break;
+                }
+
+                if (matchIdx >= 0 && mergedLabel is not null)
+                {
+                    badges[matchIdx] = badges[matchIdx] with { Text = mergedLabel };
+                }
+                else
+                {
+                    badges.Add(new PriceBadge(exY, $"Exit {exitFormatted}", exitBrush, Priority: 1));
+                }
             }
         }
     }
@@ -870,29 +953,20 @@ public sealed class TradingViewCandleChart : Control
         if (badges.Count == 0) return;
         const double badgeHeight = 17.0;
         List<PriceBadge> sorted = badges
-            .OrderByDescending(static b => b.Priority)
-            .ThenBy(static b => b.Y)
+            .OrderBy(static b => b.Y)
+            .ThenByDescending(static b => b.Priority)
             .ToList();
 
-        List<double> placed = [];
-        foreach (PriceBadge badge in sorted)
-        {
-            double y = Math.Clamp(badge.Y, badgeHeight / 2.0, plotHeight - badgeHeight / 2.0);
-            while (placed.Any(py => Math.Abs(py - y) < badgeHeight + 1.0))
-            {
-                if (y + badgeHeight + 1.0 <= plotHeight - badgeHeight / 2.0)
-                {
-                    y += badgeHeight + 1.0;
-                }
-                else
-                {
-                    y -= badgeHeight + 1.0;
-                    if (y < badgeHeight / 2.0) break;
-                }
-            }
+        double[] placedY = TradingViewChartLayout.LayoutPriceBadges(
+            sorted.Select(static b => b.Y).ToArray(),
+            plotHeight,
+            badgeHeight,
+            1.0);
 
-            placed.Add(y);
-            DrawSingleAxisBadge(context, plotWidth + 1, y, PriceAxisWidth - 2, badge.Text, badge.Background, WhiteTextBrush, plotHeight);
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            PriceBadge badge = sorted[i];
+            DrawSingleAxisBadge(context, plotWidth + 1, placedY[i], PriceAxisWidth - 2, badge.Text, badge.Background, WhiteTextBrush, plotHeight);
         }
     }
 

@@ -4,11 +4,15 @@
 
 ## Актуальное состояние (2026-12-27)
 
-- **Активный релиз Desktop**: `trendbot-unified20-v3-20261227-111345`
-  - Каталог: `C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-unified20-v3-20261227-111345`
-  - Manifest SHA-256: `6d8b141287dddbdf4f987425bcf7f0d48d91506ad659e30b83d9fd493b14a29b`
-  - Схема: `trendbot-windows-release-v2`, профиль `chartless-v1` (70 файлов / `153 025 390` байт).
-  - Ярлык `TrendBot Desktop.lnk` обновлён (резервная копия: `C:\Users\Администратор\AppData\Local\TrendBot\desktop-shortcut-recovery-20261227-111345`).
+- **Активный релиз Desktop**: `trendbot-unified20-v4-20261227-133319` (предыдущий `trendbot-unified20-v3-20261227-111345` сохранён для отката)
+  - Каталог: `C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-unified20-v4-20261227-133319`
+  - Manifest SHA-256: `a8fe5a8971a255d113bdee34a075d53a8be7c5aff88f16454e2bc7c2e2a20ac0`
+  - Схема: `trendbot-windows-release-v2`, профиль `chartless-v1` (70 файлов / `153 024 878` байт).
+  - Ярлык `TrendBot Desktop.lnk` обновлён (резервная копия: `C:\Users\Администратор\AppData\Local\TrendBot\desktop-shortcut-recovery-20261227-133319`).
+  - Исправления в v4 (выкатано без остановки живых воркеров `1H` / `4H`):
+    - `TradingViewCandleChart`: монотонная раскладка плашек правой ценовой оси (`LayoutPriceBadges`, 1D Pool-Adjacent-Violators, порядок от большей цены к меньшей) и объединение совпадающих `Exit` с уровнями (`SL·Exit`, `TP·Exit`).
+    - Инспектор сигнала (`MainWindow.axaml`, `TerminalViewModel`, `TerminalViewModel.Journal.cs`): добавлен `SignalInspectorDetailsText`, убрано дублирование заголовка/жизненного цикла для `variant`/`4h` сигналов (свойства `SignalInspectorText` и `SignalLifecycle` сохранены).
+    - Регрессионные тесты в `TradingViewChartTests.cs`; `TradingBot.Desktop.Tests`: `129 / 129 PASS`.
   - Бэкап перед миграцией 4H: `C:\Users\Администратор\AppData\Local\TrendBot\four-hour-local-backup-20261227-111345`.
 - **Единая 20-монетная вселенная OKX USDT-SWAP / 13 стратегий** (`execution = none`, `telegram = false`):
   - Общий `TradingBot.App.dll` (`SHA-256: DD1C633B908E1B30CBCB4758ADCA9A183D9F5C6823DB318BC69EC7AA62402E0F`) синхронизируется автоматически в `tools/trendbot-desktop-runtime.ps1`.

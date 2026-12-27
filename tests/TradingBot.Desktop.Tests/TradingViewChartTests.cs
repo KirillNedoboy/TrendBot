@@ -266,4 +266,76 @@ public sealed class TradingViewChartTests
         Assert.Equal(120m, overlay.Tp1);
         Assert.Equal(130m, overlay.Tp2);
     }
+
+    [Fact]
+    public void LayoutPriceBadgesPreservesMonotonicPriceOrderAndSeparatesClusters()
+    {
+        // Reproduces SHORT LTCUSDT order (high price -> low price): 42.72, SL 42.20, Entry 41.65, TP 40.24
+        double[] desired = [100.0, 110.0, 120.0, 220.0];
+        double[] placed = TradingViewChartLayout.LayoutPriceBadges(desired, plotHeight: 300.0, badgeHeight: 17.0, minGap: 1.0);
+
+        Assert.Equal(4, placed.Length);
+        Assert.True(placed[0] < placed[1]);
+        Assert.True(placed[1] < placed[2]);
+        Assert.True(placed[2] < placed[3]);
+        Assert.True(placed[1] - placed[0] >= 18.0 - 1e-6);
+        Assert.True(placed[2] - placed[1] >= 18.0 - 1e-6);
+        Assert.Equal(220.0, placed[3], precision: 6);
+        // Cluster centered symmetrically around mean (110.0)
+        Assert.Equal(110.0, placed[1], precision: 6);
+    }
+
+    [Fact]
+    public async Task SignalInspectorDetailsTextAvoidsDuplicateHeadlineAndLifecycleForVariantAndCoreSignals()
+    {
+        DesktopFrame frame = SignalInspectorTests.WithMarket(DesktopFixtures.Frame());
+        string signalId = new('e', 64);
+        string at = DesktopFixtures.Origin.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        SignalOnlySignalCard coreSignal = SignalInspectorTests.SignalCard(signalId, "Long", at, 90m, 120m) with { Venue = "BINANCE_USDM" };
+        SignalExitScenarioData trailing = DesktopFixtures.Scenario("trailing21", false);
+        SignalScenarioPolicySet policies = new(1, new(1, "expiry", TimeSpan.FromDays(1)),
+            new(1, "rearm", TimeSpan.Zero, true), new(1, "invalidate", true, true));
+        SignalScenarioEvent update = SignalScenarioEvent.CreateExitScenarioEvent(SignalScenarioEventKind.ExitScenarioUpdated,
+            new('f', 64), SignalScenarioInput.Observe(frame.Selection.StreamId, "bar:1", trailing.UpdatedAt,
+                trailing.AvailabilityTime, trailing.StableSequence), trailing, policies, "trailing-stop-adjusted");
+        frame = frame with
+        {
+            View = frame.View with { Signals = [coreSignal] },
+            Snapshot = frame.Snapshot with { ScenarioEvents = new([update]) }
+        };
+        TestReader reader = new((_, _) => Task.FromResult(frame));
+        await using TerminalViewModel model = new(reader, new TestRuntime(), action =>
+        {
+            action();
+            return Task.CompletedTask;
+        }, new TestClock(frame.LastClosedAt!.Value), new TestLiveFeed(), TestJournalReader.WithFrames(frame), new TestHistoryService());
+        await model.RefreshAsync(TestContext.Current.CancellationToken);
+
+        // Core signal keeps full SignalInspectorText
+        model.SelectedSignal = Assert.Single(TerminalPresentation.Signals(frame));
+        Assert.Equal(model.SignalInspectorText, model.SignalInspectorDetailsText);
+
+        // Variant signal shows only lifecycle (no duplicated Headline / StatusMessage)
+        DateTimeOffset dec = DesktopFixtures.Origin;
+        UnifiedVariantTrade trade = new(
+            "var-dup-check", "TRXUSDT", "Donchian", "accepted-close-breakout", "1h", "Long",
+            "market-next-open", "trailing21", "Live", "Active",
+            dec, dec, dec, dec.AddHours(1), 0.28715m, 0.28566m, 0.28566m, null,
+            dec, null, null, null, null, null, null, null, null, "open",
+            [new(dec, 0.28566m)], []);
+        SignalRow variantRow = new("var-dup-check", "27.12 10:00:00", "Donchian", "Long", "0.28715", "0.28566", "—", "Active")
+        {
+            Symbol = "TRXUSDT",
+            Timeframe = "1h",
+            Variant = "accepted-close-breakout",
+            VariantTrade = trade,
+            DecisionAt = dec
+        };
+
+        model.SelectedSignal = variantRow;
+        Assert.Equal(model.SignalLifecycle, model.SignalInspectorDetailsText);
+        Assert.DoesNotContain(model.SignalInspector.Headline, model.SignalInspectorDetailsText, StringComparison.Ordinal);
+        Assert.DoesNotContain(model.SignalInspector.StatusMessage, model.SignalInspectorDetailsText, StringComparison.Ordinal);
+        Assert.Contains("начальный SL", model.SignalInspectorDetailsText, StringComparison.Ordinal);
+    }
 }
