@@ -89,6 +89,9 @@ internal static partial class ConfirmedBreakoutObserver
                 }
             }
 
+            bool enableAcceptedBreakoutV2 = !string.Equals(
+                Environment.GetEnvironmentVariable(UnifiedVariantModelEngine.AcceptedBreakoutV2DisableEnvVar),
+                "1", StringComparison.Ordinal);
             bool first = true;
             while (!Stopping())
             {
@@ -124,7 +127,7 @@ internal static partial class ConfirmedBreakoutObserver
                                         prior.Candles.Count == 0 ? null : prior.Candles[^1].CloseUtc, null, prior.PrefixHash);
                                     var source = ReadHours(ledger, symbol, clock.GetUtcNow(), cursor, modelCloseOrder: true);
                                     var observed = clock.GetUtcNow();
-                                    var calculated = UnifiedVariantModelEngine.Evaluate(symbol, source.Bars, observed, cancellationToken);
+                                    var calculated = UnifiedVariantModelEngine.Evaluate(symbol, source.Bars, observed, enableAcceptedBreakoutV2, cancellationToken);
                                     var merged = MergeVariantTrades(symbol, calculated, source.AvailableAt, variantBook,
                                         started, observed, source.LiveFourHourCloses);
                                     variantCache[symbol] = (refreshed.LastSequence, merged);
@@ -167,7 +170,19 @@ internal static partial class ConfirmedBreakoutObserver
                 first = false;
                 bool degraded = issue is not null || streams.Exists(s => s.State is "error" or "stale");
                 string state = degraded ? "degraded" : "running";
-                if (book is null || !streams.SequenceEqual(book.Streams) || variantBook is null || !hasSqliteMeta)
+                var allTrades = nextVariantBySymbol.Values
+                    .SelectMany(static list => list)
+                    .OrderBy(static t => t.DecisionUtc)
+                    .ThenBy(static t => t.Symbol, StringComparer.Ordinal)
+                    .ThenBy(static t => t.Variant, StringComparer.Ordinal)
+                    .ThenBy(static t => t.SignalId, StringComparer.Ordinal)
+                    .ToArray();
+                bool variantsChanged = variantBook is null
+                    || (book is not null
+                        && !string.Equals(
+                            UnifiedVariantBook.Create(digest, book.UpdatedUtc, allTrades).TradesSha256,
+                            variantBook.TradesSha256, StringComparison.Ordinal));
+                if (book is null || !streams.SequenceEqual(book.Streams) || variantsChanged || !hasSqliteMeta)
                 {
                     var next = new FourHourBook(1, clock.GetUtcNow(), state, "okx", "none", streams);
                     FourHourBookValidation.Validate(next);
@@ -194,13 +209,6 @@ internal static partial class ConfirmedBreakoutObserver
                     UnifiedVariantBook? nextVariants = null;
                     try
                     {
-                        var allTrades = nextVariantBySymbol.Values
-                            .SelectMany(static list => list)
-                            .OrderBy(static t => t.DecisionUtc)
-                            .ThenBy(static t => t.Symbol, StringComparer.Ordinal)
-                            .ThenBy(static t => t.Variant, StringComparer.Ordinal)
-                            .ThenBy(static t => t.SignalId, StringComparer.Ordinal)
-                            .ToArray();
                         var candidateVariants = UnifiedVariantBook.Create(newDigest, next.UpdatedUtc, allTrades);
                         candidateVariants.Validate(next, newDigest);
                         nextVariants = candidateVariants;
@@ -211,6 +219,32 @@ internal static partial class ConfirmedBreakoutObserver
                     }
                     try
                     {
+                        if (variantsChanged)
+                        {
+                            if (variantBook is null)
+                            {
+                                changedSymbols.UnionWith(FourHourUniverse.AllSymbols);
+                            }
+                            else
+                            {
+                                var priorBySymbol = variantBook.Trades
+                                    .OrderBy(static t => t.DecisionUtc)
+                                    .ThenBy(static t => t.Symbol, StringComparer.Ordinal)
+                                    .ThenBy(static t => t.Variant, StringComparer.Ordinal)
+                                    .ThenBy(static t => t.SignalId, StringComparer.Ordinal)
+                                    .ToLookup(static t => t.Symbol, StringComparer.Ordinal);
+                                var nextBySymbol = allTrades.ToLookup(static t => t.Symbol, StringComparer.Ordinal);
+                                foreach (string symbol in FourHourUniverse.AllSymbols)
+                                {
+                                    if (changedSymbols.Contains(symbol))
+                                        continue;
+                                    byte[] priorBytes = JsonSerializer.SerializeToUtf8Bytes(priorBySymbol[symbol].ToArray());
+                                    byte[] nextBytes = JsonSerializer.SerializeToUtf8Bytes(nextBySymbol[symbol].ToArray());
+                                    if (!priorBytes.AsSpan().SequenceEqual(nextBytes))
+                                        changedSymbols.Add(symbol);
+                                }
+                            }
+                        }
                         sqliteStore.SaveIncremental(next, newDigest, changedSymbols, nextCompanion, nextVariants);
                         hasSqliteMeta = true;
                         if (nextVariants is not null) variantBook = nextVariants;

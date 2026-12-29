@@ -115,6 +115,18 @@ public static class SignalOnlyCommand
                 or "confirmed-breakout-study")
             return PrizrakStudyCommand.Run(args, output, error, cancellationToken);
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == AcceptedBreakoutV2StudyCommand.SubcommandName)
+            return AcceptedBreakoutV2StudyCommand.Run(args, output, error, cancellationToken);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == FailedBreakoutV2StudyCommand.SubcommandName)
+            return FailedBreakoutV2StudyCommand.Run(args, output, error, cancellationToken);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == CompressionV4StudyCommand.SubcommandName)
+            return CompressionV4StudyCommand.Run(args, output, error, cancellationToken);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == StrategyValidationAuditCommand.SubcommandName)
+            return StrategyValidationAuditCommand.Run(args, output, error, cancellationToken);
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

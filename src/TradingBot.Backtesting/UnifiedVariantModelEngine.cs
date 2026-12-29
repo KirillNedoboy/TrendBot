@@ -11,7 +11,17 @@ namespace TradingBot.Backtesting;
 public static class UnifiedVariantModelEngine
 {
     public const string ModelVersion = "unified-variant-models-v1";
+    public const string AcceptedBreakoutV2CoreBe15Variant = "accepted-close-breakout-v2-core-be1.5";
+    public const string AcceptedBreakoutV2DisableEnvVar = "TRADINGBOT_DISABLE_ACCEPTED_BREAKOUT_V2";
     private static readonly int[] PercentLevels = [1, 2, 3, 5];
+
+    private static readonly PriceContextFeatureConfiguration DonchianV2HtfContext = new(
+        "1h", "4h",
+        new(PriceContextFeatureCalculator.BranchRecoveryAlgorithmVersion),
+        2, 2, 14, PriceContextAtrMode.Rma,
+        PriceContextChannelCenterKind.Ema, 20, null,
+        PriceContextChannelWidthKind.Atr, 14, 1m, 1m, 9, 21,
+        PriceContextMovingAverageKind.Ema, 2, null, null, null);
 
     private static readonly PriceContextFeatureConfiguration CompressionContext = new(
         "1h", "4h",
@@ -33,6 +43,14 @@ public static class UnifiedVariantModelEngine
         string symbol,
         IReadOnlyList<ScreenerBar> hourly,
         DateTimeOffset observed,
+        CancellationToken cancellationToken) =>
+        Evaluate(symbol, hourly, observed, enableAcceptedBreakoutV2: true, cancellationToken);
+
+    public static IReadOnlyList<UnifiedVariantTrade> Evaluate(
+        string symbol,
+        IReadOnlyList<ScreenerBar> hourly,
+        DateTimeOffset observed,
+        bool enableAcceptedBreakoutV2,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
@@ -68,7 +86,7 @@ public static class UnifiedVariantModelEngine
                 occupiedUntil[trade.Variant] = trade.ExpiresUtc;
         }
 
-        EvaluateDonchian(symbol, hourly, atr, filters, tickSize, observed, TryAdd, cancellationToken);
+        EvaluateDonchian(symbol, hourly, atr, filters, tickSize, observed, enableAcceptedBreakoutV2, TryAdd, cancellationToken);
         EvaluateCompression(symbol, hourly, atr, filters, tickSize, observed, TryAdd, cancellationToken);
         EvaluateFourHourVariants(symbol, hourly, byClose, atr, filters, tickSize, observed, TryAdd, cancellationToken);
 
@@ -86,15 +104,41 @@ public static class UnifiedVariantModelEngine
         ResearchSymbolFilters filters,
         decimal tickSize,
         DateTimeOffset observed,
+        bool enableAcceptedBreakoutV2,
         Action<UnifiedVariantTrade> add,
         CancellationToken cancellationToken)
     {
         if (hourly.Count <= ResearchDonchian.Lookback) return;
+
+        ScreenerBar[] fourHour = [];
+        int higherCount = 0;
+        int computedHigher = 0;
+        PriceContextHtfRegime? coreRegime = null;
+        bool coreReady = false;
+        if (enableAcceptedBreakoutV2)
+        {
+            ScreenerBar first = hourly[0];
+            fourHour = ConfirmedBreakoutStrategy.AggregateFourHour(hourly)
+                .Select(b => new ScreenerBar(first.SourceId, b.Bar, b.QuoteVolume, b.ReceiveTime, b.AvailabilityTime, b.StableSequence))
+                .ToArray();
+        }
+
         for (int i = ResearchDonchian.Lookback; i < hourly.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ScreenerBar bar = hourly[i];
             var cut = new CausalEventCursor(bar.ClosedValueAvailableAt, bar.StableSequence);
+
+            if (enableAcceptedBreakoutV2 && fourHour.Length > 0)
+            {
+                while (higherCount < fourHour.Length
+                    && fourHour[higherCount].CloseTime.Value <= bar.CloseTime.Value
+                    && fourHour[higherCount].IsEligible(cut))
+                {
+                    higherCount++;
+                }
+            }
+
             DonchianResearchCut detected = ResearchDonchian.Detect(hourly, cut, i);
             if (detected.Status != DonchianResearchStatus.Ready || detected.Events.Count != 1) continue;
             DonchianResearchEvent ev = detected.Events[0];
@@ -108,6 +152,41 @@ public static class UnifiedVariantModelEngine
                 add(FollowMarketHourly(symbol, "Donchian", "accepted-close-breakout", "1h",
                     ev.Direction, "trailing21", i, rawStop.Value, target: null,
                     trailing21: true, hourly, atr, filters, tickSize, observed));
+
+                if (enableAcceptedBreakoutV2 && higherCount > 0
+                    && bar.CloseTime.Value - fourHour[higherCount - 1].CloseTime.Value < TimeSpan.FromHours(4))
+                {
+                    if (higherCount != computedHigher)
+                    {
+                        ScreenerBar first = hourly[0];
+                        var htfInput = new PriceContextFeatureInput(first.SourceId, first.InstrumentId, "1h",
+                            first.Bar.OpenTime, [], "4h", fourHour[0].Bar.OpenTime,
+                            new ArraySegment<ScreenerBar>(fourHour, 0, higherCount), []);
+                        var ctx = PriceContextFeatureCalculator.CalculateArchiveHtf(htfInput, cut, DonchianV2HtfContext);
+                        if (ctx.IsReady && ctx.CurrentBar == fourHour[higherCount - 1] && ctx.ConfirmedRegime is { } confirmed)
+                        {
+                            coreRegime = confirmed;
+                            coreReady = true;
+                        }
+                        else
+                        {
+                            coreRegime = null;
+                            coreReady = false;
+                        }
+                        computedHigher = higherCount;
+                    }
+
+                    bool aligned = coreReady && (ev.Direction == Direction.Long
+                        ? coreRegime == PriceContextHtfRegime.Bull
+                        : coreRegime == PriceContextHtfRegime.Bear);
+                    if (aligned)
+                    {
+                        add(FollowMarketHourly(symbol, "Donchian", AcceptedBreakoutV2CoreBe15Variant, "1h",
+                            ev.Direction, "be1.5pct-trailing21", i, rawStop.Value, target: null,
+                            trailing21: true, hourly, atr, filters, tickSize, observed,
+                            breakevenTriggerPercent: 1.5m, breakevenCostBufferPercent: 0.16m));
+                    }
+                }
             }
             else if (ev.FailedBreakoutReversalSide is { } reversal)
             {
@@ -339,7 +418,9 @@ public static class UnifiedVariantModelEngine
         decimal?[] atr,
         ResearchSymbolFilters filters,
         decimal tickSize,
-        DateTimeOffset observed)
+        DateTimeOffset observed,
+        decimal? breakevenTriggerPercent = null,
+        decimal breakevenCostBufferPercent = 0.16m)
     {
         bool buy = side == Direction.Long;
         decimal Sign(decimal v) => buy ? v : -v;
@@ -377,6 +458,7 @@ public static class UnifiedVariantModelEngine
         decimal? exitPrice = null, gross = null, net = null, netR = null;
         DateTimeOffset? exitUtc = null;
         string state = "Active", reason = "open";
+        bool beTriggered = false;
         var costs = FourHourSignalEngine.GetCosts;
 
         void UpdateExcursions(decimal favorable, decimal adverse)
@@ -443,6 +525,21 @@ public static class UnifiedVariantModelEngine
             }
 
             UpdateExcursions(favorable, adverse);
+
+            // Strictly causal bar-close breakeven activation: applies starting bar i + 1 only.
+            if (breakevenTriggerPercent is decimal beTrigger && !beTriggered && mfe >= beTrigger)
+            {
+                decimal rawBe = entry * (1m + Sign(breakevenCostBufferPercent / 100m));
+                decimal beStop = filters.ConservativePrice(side, ResearchFillRole.Stop, rawBe);
+                if (buy ? beStop > currentStop && beStop < b.Close.Value
+                    : beStop < currentStop && beStop > b.Close.Value)
+                {
+                    currentStop = beStop;
+                    beTriggered = true;
+                    stops.Add(new(b.CloseTime.Value, currentStop));
+                }
+            }
+
             int elapsed = i + 1 - first;
             if (elapsed >= PrizrakComparison.MaximumHours)
             {

@@ -2,6 +2,7 @@
 using System.Text.Json;
 using TradingBot.App;
 using TradingBot.Core;
+using TradingBot.Exchange.Binance;
 using TradingBot.Infrastructure;
 using Xunit;
 
@@ -121,5 +122,143 @@ public sealed partial class ConfirmedBreakoutObserverTests
         Assert.ThrowsAny<InvalidOperationException>(() => Record(done, later, later, expired with { Limit = 101m }));
         Assert.ThrowsAny<InvalidOperationException>(() => ConfirmedBreakoutObserver.MergeFourHourSignals(
             [], availability, done, later, later, liveCloses));
+    }
+
+    [Fact]
+    public async Task DesktopPersistsAcceptedBreakoutV2DeduplicatesAndRecoversAcrossRestart()
+    {
+        Task<int> ObserveDesktop(DateTimeOffset now) => ConfirmedBreakoutObserver.RunDesktopAsync(
+            ["signal-only", "desktop-four-hour", "--observer", "once"], TextWriter.Null, TextWriter.Null,
+            _root.FullName, new Clock(now), TestContext.Current.CancellationToken);
+
+        static void AppendOhlc(SqliteNativeBarInputLedger ledger, int hour, int seq, string symbol,
+            decimal o, decimal h, decimal l, decimal c, decimal v)
+        {
+            DateTimeOffset start = First.AddHours(hour);
+            UtcTimestamp end = new(start.AddHours(1));
+            BinanceKline kline = new(start.ToUnixTimeMilliseconds(), o, h, l, c,
+                v, end.Value.ToUnixTimeMilliseconds() - 1, c * v, 1, 0m, 0m, "0", "1h", true);
+            string stream = SignalOnlyStreamId.For(symbol, "1h");
+            BinanceKlineSourceMetadata sourceMetadata = new(BinanceKlineSourceKind.Rest, stream, null, end, end, seq);
+            var revision = BinanceKlineIngestionBoundary.Evaluate(symbol, kline, sourceMetadata);
+            Assert.NotNull(revision.CoreBar);
+            string payload = JsonSerializer.Serialize(new { formatVersion = 1, symbol, kline, sourceMetadata }, LedgerJson);
+            Assert.True(ledger.Append(stream, new(seq, revision.Identity.EventId, revision.RevisionHash,
+                NativeBarInputReceiptStatus.Accepted, payload, null, null, null, null)));
+        }
+
+        using var db = Prepare();
+        decimal price = 50000m;
+        decimal unit = price * 0.002m;
+        int btcCount = 360;
+        for (int i = 0; i < btcCount; i++)
+        {
+            decimal delta = i < 100 ? unit * 0.2m
+                : i < 150 ? unit * 2.5m
+                : i < 190 ? -unit * 1.2m
+                : i < 240 ? -unit * 2.2m
+                : i < 290 ? unit * 2.8m
+                : -unit * 1.8m;
+            decimal next = Math.Max(price * 0.5m, price + delta);
+            decimal hi = Math.Max(price, next) + unit * 0.8m;
+            decimal lo = Math.Min(price, next) - unit * 0.8m;
+            AppendOhlc(db, i, i + 1, Symbol, price, hi, lo, next, i >= 100 ? 4000m : 1000m);
+            price = next;
+        }
+        foreach (string sym in FourHourUniverse.AllSymbols.Where(static s => s != Symbol))
+        {
+            for (int i = 0; i < 8; i++)
+                AppendOhlc(db, i, i + 1, sym, 100m, 101m, 99m, 100m, 1000m);
+        }
+
+        var folder = Path.Combine(_root.FullName, ConfirmedBreakoutObserver.DesktopDirectory);
+        var heartbeatPath = Path.Combine(folder, "status.json");
+        var journalPath = Path.Combine(folder, "journal.json");
+        var sqlitePath = Path.Combine(folder, SqliteFourHourJournalStore.FileName);
+
+        var t0 = First.AddHours(btcCount);
+        _ = await ObserveDesktop(t0);
+        var status0 = JsonSerializer.Deserialize<FourHourHeartbeat>(File.ReadAllBytes(heartbeatPath), LedgerJson)!;
+        Assert.Equal("none", status0.Execution);
+        var book0 = JsonSerializer.Deserialize<FourHourBook>(File.ReadAllBytes(journalPath), LedgerJson)!;
+        using var reader0 = SqliteFourHourJournalStore.OpenReadOnly(sqlitePath);
+        var snap0 = reader0.ReadSnapshot()!;
+        Assert.NotNull(snap0.Variants);
+        snap0.Variants!.Validate(book0, status0.JournalSha256);
+
+        var v2First = snap0.Variants.Trades
+            .Where(static t => t.Variant == "accepted-close-breakout-v2-core-be1.5")
+            .OrderBy(static t => t.DecisionUtc)
+            .ToArray();
+        Assert.NotEmpty(v2First);
+        Assert.All(v2First, static t => Assert.Equal("History", t.Origin));
+        string[] firstIds = v2First.Select(static t => t.SignalId).ToArray();
+        Assert.Equal(firstIds.Length, firstIds.Distinct(StringComparer.Ordinal).Count());
+
+        // Second run with NO new bars: dedup preserves exact SignalIds, counts, and Origins.
+        _ = await ObserveDesktop(t0.AddMinutes(5));
+        using var reader1 = SqliteFourHourJournalStore.OpenReadOnly(sqlitePath);
+        var snap1 = reader1.ReadSnapshot()!;
+        var status1 = JsonSerializer.Deserialize<FourHourHeartbeat>(File.ReadAllBytes(heartbeatPath), LedgerJson)!;
+        var book1 = JsonSerializer.Deserialize<FourHourBook>(File.ReadAllBytes(journalPath), LedgerJson)!;
+        snap1.Variants!.Validate(book1, status1.JournalSha256);
+        var v2Second = snap1.Variants.Trades
+            .Where(static t => t.Variant == "accepted-close-breakout-v2-core-be1.5")
+            .OrderBy(static t => t.DecisionUtc)
+            .ToArray();
+        Assert.Equal(firstIds, v2Second.Select(static t => t.SignalId).ToArray());
+        Assert.All(v2Second, static t => Assert.Equal("History", t.Origin));
+
+        // Simulate strategy toggle with NO new bars (changedSymbols empty): rows and SHA-256 MUST stay consistent.
+        string? prevToggle = Environment.GetEnvironmentVariable(TradingBot.Backtesting.UnifiedVariantModelEngine.AcceptedBreakoutV2DisableEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(TradingBot.Backtesting.UnifiedVariantModelEngine.AcceptedBreakoutV2DisableEnvVar, "1");
+            _ = await ObserveDesktop(t0.AddMinutes(6));
+            using var readerOff = SqliteFourHourJournalStore.OpenReadOnly(sqlitePath);
+            var snapOff = readerOff.ReadSnapshot()!;
+            var statusOff = JsonSerializer.Deserialize<FourHourHeartbeat>(File.ReadAllBytes(heartbeatPath), LedgerJson)!;
+            var bookOff = JsonSerializer.Deserialize<FourHourBook>(File.ReadAllBytes(journalPath), LedgerJson)!;
+            snapOff.Variants!.Validate(bookOff, statusOff.JournalSha256);
+            Assert.DoesNotContain(snapOff.Variants.Trades, static t => t.Variant == "accepted-close-breakout-v2-core-be1.5");
+
+            Environment.SetEnvironmentVariable(TradingBot.Backtesting.UnifiedVariantModelEngine.AcceptedBreakoutV2DisableEnvVar, null);
+            _ = await ObserveDesktop(t0.AddMinutes(7));
+            using var readerOn = SqliteFourHourJournalStore.OpenReadOnly(sqlitePath);
+            var snapOn = readerOn.ReadSnapshot()!;
+            var statusOn = JsonSerializer.Deserialize<FourHourHeartbeat>(File.ReadAllBytes(heartbeatPath), LedgerJson)!;
+            var bookOn = JsonSerializer.Deserialize<FourHourBook>(File.ReadAllBytes(journalPath), LedgerJson)!;
+            snapOn.Variants!.Validate(bookOn, statusOn.JournalSha256);
+            var v2Restored = snapOn.Variants.Trades
+                .Where(static t => t.Variant == "accepted-close-breakout-v2-core-be1.5")
+                .OrderBy(static t => t.DecisionUtc)
+                .ToArray();
+            Assert.Equal(firstIds, v2Restored.Select(static t => t.SignalId).ToArray());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(TradingBot.Backtesting.UnifiedVariantModelEngine.AcceptedBreakoutV2DisableEnvVar, prevToggle);
+        }
+
+        // Append 2 more closed bars after restart: historical signals remain History/Recovery, never re-emitted as Live.
+        for (int i = btcCount; i < btcCount + 2; i++)
+        {
+            decimal next = price - unit * 1.5m;
+            AppendOhlc(db, i, i + 1, Symbol, price, price + unit * 0.5m, next - unit * 0.5m, next, 3000m);
+            price = next;
+        }
+        _ = await ObserveDesktop(First.AddHours(btcCount + 2));
+        using var reader2 = SqliteFourHourJournalStore.OpenReadOnly(sqlitePath);
+        var snap2 = reader2.ReadSnapshot()!;
+        var v2Third = snap2.Variants!.Trades
+            .Where(static t => t.Variant == "accepted-close-breakout-v2-core-be1.5")
+            .ToDictionary(static t => t.SignalId, StringComparer.Ordinal);
+        foreach (string id in firstIds)
+        {
+            Assert.True(v2Third.ContainsKey(id));
+            // Re-enabling after a toggle with an existing journal labels historical rows "Recovery" (never "Live").
+            Assert.NotEqual("Live", v2Third[id].Origin);
+            Assert.True(v2Third[id].Origin is "History" or "Recovery");
+        }
     }
 }
