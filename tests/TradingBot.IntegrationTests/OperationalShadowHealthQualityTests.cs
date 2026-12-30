@@ -179,8 +179,12 @@ public sealed class OperationalShadowHealthQualityTests
                 });
             using CancellationTokenSource cancellation = new();
             Task run = runtime.RunAsync(cancellation.Token);
-            await Task.Delay(TimeSpan.FromMilliseconds(35),
-                TestContext.Current.CancellationToken);
+            DateTime deadlineUtc = DateTime.UtcNow.AddSeconds(2);
+            while (store.ReadHealthEvidence(runtime.RunId).Count < 2 && DateTime.UtcNow < deadlineUtc)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(10),
+                    TestContext.Current.CancellationToken);
+            }
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
 
