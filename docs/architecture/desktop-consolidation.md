@@ -213,7 +213,7 @@ Legacy дополнительно запускал публичный OKX chart 
 
 Итог: **trendbot-clean-final-20261225-061025**, версия `1.0.0+p15m09t004.clean.20261225061025` плюс исходный HEAD.
 
-- Каталог: `C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025`.
+- Каталог: `%LOCALAPPDATA%\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025`.
 - Manifest SHA-256: `cf84182b0cf08a208bb637eddc7238b0fa5cf999f2938b843c7860a1dd5859da`.
 - Схема `trendbot-windows-release-v2`, профиль `chartless-v1`.
 - Промежуточный: `trendbot-chartless-intermediate-20261222`, manifest
@@ -224,12 +224,12 @@ Legacy дополнительно запускал публичный OKX chart 
   сохранены в evidence, payload вынесен при очистке 26.12.
 - Прежний итог `trendbot-consolidated-20261223-073508` и остальные попытки
   также вынесены. Единственный пакет в активном каталоге — итог выше.
-- Внешний архив восстановления: `C:\Users\Администратор\AppData\Local\TrendBot\cleanup-recovery-20261225-055229`.
+- Внешний архив восстановления: `%LOCALAPPDATA%\TrendBot\cleanup-recovery-20261225-055229`.
 
 Из корня проекта (PowerShell 7.5+, .NET 10 x64):
 
 ```powershell
-$release = 'C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025'
+$release = Join-Path $env:LOCALAPPDATA 'TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025'
 $hash = 'cf84182b0cf08a208bb637eddc7238b0fa5cf999f2938b843c7860a1dd5859da'
 pwsh -NoProfile -File tools/trendbot-release.ps1 -Action Verify -ReleasePath $release -ManifestSha256 $hash
 pwsh -NoProfile -File tools/trendbot-release.ps1 -Action Open -ReleasePath $release -ManifestSha256 $hash -WorkspaceRoot $PWD.Path -RuntimeRoot "$env:USERPROFILE/.dotnet"
@@ -246,13 +246,13 @@ Locked restore App/Desktop выполняется с `-r win-x64 -p:SelfContaine
 с фиксированным manifest hash. Проверены запуск на рабочих журналах, режим
 чтения и SHA-256 всех семи файлов журнала до и после.
 Два прежних ярлыка (основной от 20.12 и rollback от 18.12) перенесены в
-`C:\Users\Администратор\AppData\Local\TrendBot\desktop-shortcut-recovery-20261226-074943-e5e32d8c`.
+`%LOCALAPPDATA%\TrendBot\desktop-shortcut-recovery-20261226-074943-e5e32d8c`.
 26.12 владелец также запросил удаление самих устаревших версий. Вынесены
 20 прежних релизов, 6 папок дубликатов publish, 93 сборочных каталога,
 37 старых payload-каталогов, 4 отдельных бинарных файла, 2 ZIP-пакета и
 3 старых локальных ярлыка. Итого 165 целей, 8149 файлов / 8301480437 байт.
 У старых манифестов, сборочных журналов и update receipt сохранены копии.
-Файлы находятся в `C:\Users\Администратор\AppData\Local\TrendBot-retired-builds-20261226-080422-cf6c104f`.
+Файлы находятся в `%LOCALAPPDATA%\TrendBot-retired-builds-20261226-080422-cf6c104f`.
 Автоматическая проверка среды отклонила необратимое удаление
 (`blocked by policy`), поэтому выполнен обратимый перенос. Для фактического
 освобождения места необходимо удалить эту внешнюю папку.
@@ -264,7 +264,7 @@ Locked restore App/Desktop выполняется с `-r win-x64 -p:SelfContaine
 Восстановлен точный исходный `tools/run-research-profile.ps1`, необходимый
 для `trendbot-local.ps1` и `trendbot-desktop-runtime.ps1`; fixture проверки
 трёх профилей, credential guard и lock guard прошли.
-Артефакты проверки: `C:\Users\Администратор\AppData\Local\TrendBot\version-cleanup-20261226-080422-cf6c104f`.
+Артефакты проверки: `%LOCALAPPDATA%\TrendBot\version-cleanup-20261226-080422-cf6c104f`.
 
 Прежние пакеты можно вернуть из внешней папки до её окончательного удаления.
 После удаления остаётся неизменный source snapshot и манифесты старых версий.
@@ -278,10 +278,10 @@ Locked restore App/Desktop выполняется с `-r win-x64 -p:SelfContaine
 Это изменения относительно сохранённой **рабочей копии**, не весь dirty diff
 к HEAD. Предшествовавшие пользовательские изменения не присваиваются задаче.
 Полный перечень изменённых/добавленных/вынесенных путей —
-[cleanup-changed-files.csv](C:/Users/Администратор/AppData/Local/TrendBot/direct-consolidation/cleanup-changed-files.csv).
+`%LOCALAPPDATA%\TrendBot\direct-consolidation\cleanup-changed-files.csv`.
 248 отдельных переносов перечислены в
-[cleanup-plan.json](C:/Users/Администратор/AppData/Local/TrendBot/cleanup-recovery-20261225-055229/cleanup-plan.json); старые output-каталоги —
-[retired-output-receipt.json](C:/Users/Администратор/AppData/Local/TrendBot/cleanup-recovery-20261225-055229/retired-output-receipt.json).
+`%LOCALAPPDATA%\TrendBot\cleanup-recovery-20261225-055229\cleanup-plan.json`; старые output-каталоги —
+`%LOCALAPPDATA%\TrendBot\cleanup-recovery-20261225-055229\retired-output-receipt.json`.
 
 Основные действующие компоненты:
 
