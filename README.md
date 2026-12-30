@@ -1,78 +1,61 @@
 # TrendBot
 
-TrendBot — модульный монолит на C#/.NET 10 для исследования рынка, сохранения
-сигналов, детерминированного replay и модельных сценариев. Desktop читает
-существующие журналы. Сохранённые сценарии и кандидаты сами по себе не создают
-биржевые заявки.
+TrendBot — модульный монолит на C#/.NET 10 для детерминированного исследования рынка бессрочных фьючерсов (Binance USD-M / OKX USDT-SWAP), signal-only мониторинга (`execution = none`), воспроизводимого replay/backtesting и чтения журналов через Avalonia-приложение `TradingBot.Desktop`.
 
-## Текущий Desktop
+> Реальная автоторговля заблокирована явными gates: `execution` остаётся `none`, сохранённые сигналы и модельные сценарии сами по себе не создают биржевые заявки.
 
-Шесть разделов: **Обзор, Рынок, Сигналы, Сделки, Статистика, Настройки и диагностика**.
-Сигналы и кандидаты показаны вместе с отдельными ID; сделки и альтернативные
-выходы читаются из сохранённых журналов. Статистика разделяет вариант, режим,
-источник и происхождение результата. Недостающие значения остаются Unknown.
+## Основные возможности
 
-Отдельный BTC Archive/Replay, графические контролы и их зависимости удалены.
-BTC остаётся инструментом, общие History/Replay/Backtesting и восстановление
-данных сохранены. Независимый поток котировок Desktop использует только пять
-тикеров; свечные данные для графиков больше не загружаются. В attachment
-котировки и управление процессами отключены.
+- **Модульная архитектура:** `TradingBot.Core` (только BCL, без I/O), `TradingBot.Exchange.Binance`, `TradingBot.Infrastructure`, `TradingBot.Backtesting`, `TradingBot.App`, `TradingBot.Desktop`.
+- **Единая вселенная 20 инструментов OKX USDT-SWAP / 13 стратегий:**
+  - `1H` Core signal-only контур и `4H` наблюдатель с инкрементальным хранилищем `four-hour-journal.sqlite` (WAL).
+  - Альтернативные сценарии выходов одного сигнала хранятся отдельно и не суммируются как независимые позиции.
+  - Безопасное освобождение инструментов после `Ambiguous`-свечей (одновременное касание SL/TP) без фиктивного PnL и дубликатов `SignalId`.
+- **`TradingBot.Desktop` (read-only reader):**
+  - Разделы: **Обзор, Рынок, Сигналы, Сделки, Статистика, Настройки и диагностика**.
+  - Нативный свечной график `TradingViewCandleChart` (Avalonia Skia, без WebView2/ScottPlot и лишних NuGet-пакетов).
+  - Явное разделение `Origin` (`Live`, `Recovery`, `History`), реализованного и нереализованного PnL, R:R по выбранному сценарию и кэширование SQLite-чтения.
+- **Исследовательские команды replay/аудита:** `FailedBreakoutStopAudit`, `FailedBreakoutDeepResearch`, `PositionManagementStudy` — детерминированные инструменты для анализа сохранённых сигналов и исторических котировок.
 
-Сохранены четыре семейства и 13 вариантов. Девять новых вариантов остаются
-кандидатами до отдельного утверждения полного execution/exit/sizing-профиля.
-Фактическая готовность каждого варианта, инварианты и проверенные ограничения:
-[итог консолидации](docs/architecture/desktop-consolidation.md).
+## Структура репозитория
 
-## Готовый пакет и запуск
+- `src/` — проекты модульного монолита (`Core`, `Exchange.Binance`, `Infrastructure`, `Backtesting`, `App`, `Desktop`).
+- `tests/` — модульные, replay, Desktop и интеграционные тесты (`TradingBot.*.Tests`).
+- `tools/` — PowerShell-скрипты релиза/запуска (`trendbot-release.ps1`, `trendbot-four-hour.ps1`, `validate-docs.ps1`), утилиты `TradingBot.DataTool`, `TradingBot.T008Capture` и Python-проверки `okx_capture_safety`.
+- `configs/` — безопасные примеры конфигураций (без секретов).
+- `deploy/` — шаблоны развёртывания.
+- `docs/` — спецификации, планы, ADR и замороженный канонический контракт `docs/sources/FINAL_TECH_SPEC.md` (проверяется по SHA-256).
 
-Итоговый выпуск: **trendbot-clean-final-20261225-061025**. Windows x64, framework-dependent;
-нужны PowerShell 7.5+ и локальный .NET 10 x64.
+## Актуальный релиз Desktop
+
+- Выпуск: **`trendbot-unified20-v5-20261230`** (Windows x64, framework-dependent, `chartless-v1`).
+- Manifest SHA-256: `81399e84091e7e9d7fedad9db40aa652169f100f91c79c7de659eb70932aed50`.
+- Путь по умолчанию: `%LOCALAPPDATA%\TrendBot\ConsolidationReleases\trendbot-unified20-v5-20261230`.
 
 ```powershell
-$release = 'C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025'
-$hash = 'cf84182b0cf08a208bb637eddc7238b0fa5cf999f2938b843c7860a1dd5859da'
+$release = Join-Path $env:LOCALAPPDATA 'TrendBot\ConsolidationReleases\trendbot-unified20-v5-20261230'
+$hash = '81399e84091e7e9d7fedad9db40aa652169f100f91c79c7de659eb70932aed50'
 pwsh -NoProfile -File tools/trendbot-release.ps1 -Action Verify -ReleasePath $release -ManifestSha256 $hash
-pwsh -NoProfile -File tools/trendbot-release.ps1 -Action Open -ReleasePath $release -ManifestSha256 $hash -WorkspaceRoot $PWD.Path -RuntimeRoot "$env:USERPROFILE/.dotnet"
+pwsh -NoProfile -File tools/trendbot-release.ps1 -Action Open -ReleasePath $release -ManifestSha256 $hash -WorkspaceRoot $PWD.Path -RuntimeRoot "$env:USERPROFILE\.dotnet"
 ```
-
-Выполнять из корня проекта. `Open` открывает отдельное окно в режиме чтения
-существующих локальных журналов и не запускает observers. Источники без
-доступного сохранённого среза показывают Unknown. С 26 декабря единственный
-ярлык TrendBot Desktop на рабочем столе открывает `trendbot-clean-final-20261225-061025`
-через этот же проверенный release guard. Старые ярлыки перенесены в архив
-восстановления. Правила отката приведены в итоговом отчёте.
-
-В активных каталогах релизов оставлен только `trendbot-clean-final-20261225-061025`.
-Устаревшие пакеты, дубликаты публикаций и сборочные файлы вынесены
-в отдельную папку. Рабочие данные и необходимые локальные App-компоненты
-сохранены. Сведения об очистке и оставшихся данных приведены в отчёте.
 
 ## Сборка и проверки
 
-Версия SDK зафиксирована в `global.json`; версии пакетов — в
-`Directory.Packages.props`. Для win-x64 используются отдельные
-`packages.win-x64.lock.json`, обычные lock-файлы сохраняют собственный граф.
+Версия SDK зафиксирована в `global.json`; централизованные версии пакетов — в `Directory.Packages.props` с lock-файлами.
 
 ```powershell
-$env:DOTNET_ROOT = Join-Path $env:USERPROFILE '.dotnet'
-$dotnetExe = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
-$buildRoot = Join-Path $env:LOCALAPPDATA 'TrendBot/dev-build'
-& $dotnetExe restore TradingBot.slnx --locked-mode --artifacts-path $buildRoot
-& $dotnetExe build TradingBot.slnx -c Release --no-restore --warnaserror --artifacts-path $buildRoot -m:1 -p:UseSharedCompilation=false
-& $dotnetExe test TradingBot.slnx -c Release --no-build --no-restore --artifacts-path $buildRoot
+dotnet restore TradingBot.slnx --locked-mode
+dotnet format TradingBot.slnx --no-restore --verify-no-changes
+dotnet build TradingBot.slnx -c Release --no-restore --warnaserror
+dotnet test TradingBot.slnx -c Release --no-build --no-restore
+pwsh -NoProfile -File tools/tests/validate-docs.Tests.ps1
 pwsh -NoProfile -File tools/validate-docs.ps1
 ```
 
-Запускать проверки затронутых компонентов; полный набор — для релиза или
-изменений с широким риском. Последний полный профиль Desktop: **109/109**.
-Исходный технический контракт неизменяем; рабочие спецификации и зависимости
-задач: [PROJECT_SPEC](docs/PROJECT_SPEC.md), [EXECUTION_PLAN](docs/EXECUTION_PLAN.md),
-[TASKS](docs/TASKS.md), [HANDOFF](HANDOFF.md).
+## Документация и контракты
 
-## Состав папки
-
-`src`, `tests`, `tools`, `deploy`, конфигурационные примеры и контрактные документы
-сохранены для работы, сборки и сопровождения. Рабочие SQLite, сырые архивы,
-журналы и данные процессов сохранены. Старые исследования, книги, отчёты,
-копии исходников и графический код вынесены из проекта в проверенный внешний
-архив: `C:\Users\Администратор\AppData\Local\TrendBot\cleanup-recovery-20261225-055229`.
+- [AGENTS.md](AGENTS.md) — правила работы агентов, границы модулей и gates.
+- [HANDOFF.md](HANDOFF.md) — актуальное состояние релизов, проверок и ограничений.
+- [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) — спецификация проекта.
+- [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) — план выполнения фаз.
+- [docs/TASKS.md](docs/TASKS.md) — граф задач и статусы.

@@ -1,19 +1,42 @@
 # TrendBot — текущее состояние
 
-Обновлено 2026-12-27 UTC. Репозиторий `KirillNedoboy/TrendBot`.
+Обновлено 2026-12-30 UTC. Репозиторий `KirillNedoboy/TrendBot`.
 
-## Актуальное состояние (2026-12-27)
+## Актуальное состояние (2026-12-30)
 
-- **Активный релиз Desktop**: `trendbot-unified20-v4-20261227-133319` (предыдущий `trendbot-unified20-v3-20261227-111345` сохранён для отката)
-  - Каталог: `C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-unified20-v4-20261227-133319`
+- **Активный релиз Desktop**: `trendbot-unified20-v5-20261230` (предыдущий `trendbot-unified20-v4-20261227-133319` сохранён для отката)
+  - Каталог: `%LOCALAPPDATA%\TrendBot\ConsolidationReleases\trendbot-unified20-v5-20261230`
+  - Manifest SHA-256: `81399e84091e7e9d7fedad9db40aa652169f100f91c79c7de659eb70932aed50`
+  - Схема: `trendbot-windows-release-v2`, профиль `chartless-v1` (70 файлов / `154 252 654` байт).
+  - Запуск в режиме `--local --attach-read-only`; `execution = none`.
+- **Исправления Desktop (v5, 10 дефектов + 6 регрессионных тестов в `DesktopAuditDefectRegressionTests.cs`)**:
+  - `FourHourBookReader`: сохранение `_cachedVariants` и предупреждения `_cachedVariantWarning` между опросами при ошибке/несовпадении хеша, очистка кэша при подтверждённом отсутствии файла вариантов.
+  - `TerminalPresentation` / `ModelTradeProjection`: корректное отображение биржи `OKX` / `OKX · journal` вместо `BINANCE · journal` и передача `ClosedCandleVenue` в `ReadHourlyRows`.
+  - `TerminalViewModel.Chart` / `TerminalViewModel.Journal`: fallback `ExitPresentation.SelectPolicy`, `ExitedAt ?? UpdatedAt`, обновление инспектора при смене `SelectedInspectorScenario`, расчёт R:R по выбранному сценарию и `UnifiedVariantTrade`, русская локализация причины `fixed-structural-target-unavailable`, явная пометка `история SL не ведётся (фикс. Initial SL)` на `FourHourExitAlternative`, явные метки `Origin`, разделение `Realized Net` и `Mark (нереал.)`.
+- **Исправление `Ambiguous` в `UnifiedVariantModelEngine` (`desktop-four-hour`)**:
+  - Устранена бесконечная блокировка инструмента после `Ambiguous`-свечи при одновременном касании SL/TP внутри одной свечи (регрессионные тесты в `AmbiguousOccupancyRegressionTests.cs`).
+  - Разблокирован `TRXUSDT` (`2026-11-23T18:00Z` сохранён как `Ambiguous` с NULL exit/PnL, `+46` восстановленных записей с `Origin=Recovery`, `0` дубликатов `SignalId`, `0` повторных LIVE-уведомлений, все `Origin=Live` сохранены).
+- **Исследовательские инструменты (без изменения действующих LIVE-стратегий)**:
+  - Добавлены команды и движки `FailedBreakoutStopAudit`, `FailedBreakoutDeepResearch`, `FailedBreakoutSelfAudit`, `PositionManagementStudy` с регрессионными тестами.
+- **Исправления GitHub Actions CI**:
+  - `.gitattributes`: `docs/research/CONFIRMED_BREAKOUT_PROTOCOL.md -text`, чтобы на `windows-latest` сохранялись `LF` и совпадал SHA-256 протокола.
+  - `HistorySyncProcessTests`: кроссплатформенное разрешение `dotnet` вместо хардкода `~/.dotnet/dotnet.exe`.
+  - `HistoryArchiveProcessTests`: ожидание освобождения `*.part` дескриптора после `child.Kill` на Windows.
+
+---
+
+## Предыдущее состояние (2026-12-27)
+
+- **Предыдущий релиз Desktop**: `trendbot-unified20-v4-20261227-133319` (предыдущий `trendbot-unified20-v3-20261227-111345` сохранён для отката)
+  - Каталог: `%LOCALAPPDATA%\TrendBot\ConsolidationReleases\trendbot-unified20-v4-20261227-133319`
   - Manifest SHA-256: `a8fe5a8971a255d113bdee34a075d53a8be7c5aff88f16454e2bc7c2e2a20ac0`
   - Схема: `trendbot-windows-release-v2`, профиль `chartless-v1` (70 файлов / `153 024 878` байт).
-  - Ярлык `TrendBot Desktop.lnk` обновлён (резервная копия: `C:\Users\Администратор\AppData\Local\TrendBot\desktop-shortcut-recovery-20261227-133319`).
+  - Ярлык `TrendBot Desktop.lnk` обновлён (резервная копия: `%LOCALAPPDATA%\TrendBot\desktop-shortcut-recovery-20261227-133319`).
   - Исправления в v4 (выкатано без остановки живых воркеров `1H` / `4H`):
     - `TradingViewCandleChart`: монотонная раскладка плашек правой ценовой оси (`LayoutPriceBadges`, 1D Pool-Adjacent-Violators, порядок от большей цены к меньшей) и объединение совпадающих `Exit` с уровнями (`SL·Exit`, `TP·Exit`).
     - Инспектор сигнала (`MainWindow.axaml`, `TerminalViewModel`, `TerminalViewModel.Journal.cs`): добавлен `SignalInspectorDetailsText`, убрано дублирование заголовка/жизненного цикла для `variant`/`4h` сигналов (свойства `SignalInspectorText` и `SignalLifecycle` сохранены).
     - Регрессионные тесты в `TradingViewChartTests.cs`; `TradingBot.Desktop.Tests`: `129 / 129 PASS`.
-  - Бэкап перед миграцией 4H: `C:\Users\Администратор\AppData\Local\TrendBot\four-hour-local-backup-20261227-111345`.
+  - Бэкап перед миграцией 4H: `%LOCALAPPDATA%\TrendBot\four-hour-local-backup-20261227-111345`.
 - **Единая 20-монетная вселенная OKX USDT-SWAP / 13 стратегий** (`execution = none`, `telegram = false`):
   - Общий `TradingBot.App.dll` (`SHA-256: DD1C633B908E1B30CBCB4758ADCA9A183D9F5C6823DB318BC69EC7AA62402E0F`) синхронизируется автоматически в `tools/trendbot-desktop-runtime.ps1`.
   - История 5 базовых монет в `signal-journal.sqlite` и `native-bars.sqlite` сохранена без ротации (`ComputeLegacyFiveToTwentyProfileHash` в `SignalOnlyInstrumentConsumer.cs`).
@@ -38,7 +61,7 @@
 ## Поставка
 
 - Итоговый пакет: `trendbot-clean-final-20261225-061025`.
-- Каталог: `C:\Users\Администратор\AppData\Local\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025`.
+- Каталог: `%LOCALAPPDATA%\TrendBot\ConsolidationReleases\trendbot-clean-final-20261225-061025`.
 - Manifest SHA-256: `cf84182b0cf08a208bb637eddc7238b0fa5cf999f2938b843c7860a1dd5859da`.
 - Схема `trendbot-windows-release-v2`, профиль `chartless-v1`,
   70 файлов / 152782845 байт payload. Stage и Verify прошли.
@@ -48,14 +71,14 @@
 - С 26.12 единственный ярлык TrendBot Desktop открывает итоговый пакет выше.
   Два старых ярлыка перенесены в архив. Запуск проверен на рабочих журналах
   в attachment: семь файлов совпали по размеру и SHA-256.
-  Архив ярлыков: `C:\Users\Администратор\AppData\Local\TrendBot\desktop-shortcut-recovery-20261226-074943-e5e32d8c`.
+  Архив ярлыков: `%LOCALAPPDATA%\TrendBot\desktop-shortcut-recovery-20261226-074943-e5e32d8c`.
 - Очистка версий 26.12: из рабочих путей вынесены 20 прежних релизов,
   дубликаты publish, промежуточные сборки, старые исполняемые файлы и два
   ZIP-пакета, всего 165 целей, 8149 файлов / 8301480437 байт.
-  Папка для удаления: `C:\Users\Администратор\AppData\Local\TrendBot-retired-builds-20261226-080422-cf6c104f`.
+  Папка для удаления: `%LOCALAPPDATA%\TrendBot-retired-builds-20261226-080422-cf6c104f`.
   Необратимое удаление отклонено средой (`blocked by policy`), поэтому
   файлы перенесены обратимо. Место освободится после удаления этой папки.
-  Инвентаризация и квитанции: `C:\Users\Администратор\AppData\Local\TrendBot\version-cleanup-20261226-080422-cf6c104f`.
+  Инвентаризация и квитанции: `%LOCALAPPDATA%\TrendBot\version-cleanup-20261226-080422-cf6c104f`.
   Текущий пакет повторно прошёл Verify и запуск через рабочий ярлык.
   Хеши 20 защищённых файлов совпали. Локальные runtime и 4H worker нужны
   штатным контроллерам, frozen engine files сохраняют доказательства исследований.
@@ -116,7 +139,7 @@ CPU и время запуска — одиночные наблюдения; pr
 Рабочие базы, сырые архивы, process state, shared History/Replay и активные
 стратегии сохранены. `graft/`, секреты и Git history не затрагивались.
 
-Архив: `C:\Users\Администратор\AppData\Local\TrendBot\cleanup-recovery-20261225-055229`.
+Архив: `%LOCALAPPDATA%\TrendBot\cleanup-recovery-20261225-055229`.
 `cleanup-plan.json` и receipts содержат исходные пути; `files/` — проверенная
 копия, `moved/` — перенесённые оригиналы, `before-edits/` — документы/исходники
 до текущей очистки, `retired-output-directories/` — старые результаты и `.cache`.
