@@ -127,6 +127,15 @@ public static class SignalOnlyCommand
         if (args.Length >= 2 && args[0] == CommandName && args[1] == StrategyValidationAuditCommand.SubcommandName)
             return StrategyValidationAuditCommand.Run(args, output, error, cancellationToken);
 
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == FailedBreakoutStopAuditCommand.SubcommandName)
+            return await FailedBreakoutStopAuditCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == FailedBreakoutDeepResearchCommand.SubcommandName)
+            return await FailedBreakoutDeepResearchCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
+        if (args.Length >= 2 && args[0] == CommandName && args[1] == PositionManagementStudyCommand.SubcommandName)
+            return await PositionManagementStudyCommand.RunAsync(args, output, error, cancellationToken).ConfigureAwait(false);
+
         if (args.Length >= 2
             && StringComparer.Ordinal.Equals(args[0], CommandName)
             && StringComparer.Ordinal.Equals(args[1], "preflight"))

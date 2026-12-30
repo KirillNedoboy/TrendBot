@@ -182,11 +182,13 @@ public static class FailedBreakoutV2Replay
             }
 
             FailedBreakoutV2Trade trade = FollowMarketHourlyFixedTarget(
-                symbol, policy, reversal, i, roundedStop, target, hourly, atr, filters);
+                symbol, policy, reversal, i, roundedStop, target, hourly, atr, filters, out DateTimeOffset? terminalBarCloseUtc);
             results.Add(trade);
 
             if (trade.State == "Closed" && trade.ExitUtc.HasValue)
                 occupiedUntil = trade.ExitUtc.Value;
+            else if (trade.State == "Ambiguous" && terminalBarCloseUtc.HasValue)
+                occupiedUntil = terminalBarCloseUtc.Value;
             else if (trade.State is "Active" or "Pending" or "Ambiguous")
                 occupiedUntil = DateTimeOffset.MaxValue;
         }
@@ -203,8 +205,10 @@ public static class FailedBreakoutV2Replay
         decimal rawTarget,
         IReadOnlyList<ScreenerBar> hourly,
         decimal?[] atr,
-        ResearchSymbolFilters filters)
+        ResearchSymbolFilters filters,
+        out DateTimeOffset? terminalBarCloseUtc)
     {
+        terminalBarCloseUtc = null;
         bool buy = side == Direction.Long;
         decimal Sign(decimal v) => buy ? v : -v;
 
@@ -292,6 +296,7 @@ public static class FailedBreakoutV2Replay
             {
                 state = "Ambiguous";
                 reason = "same-bar-stop-and-target";
+                terminalBarCloseUtc = b.CloseTime.Value;
                 break;
             }
             if (hitStop)
