@@ -1,2 +1,3 @@
 *.cs text eol=crlf
 docs/sources/FINAL_TECH_SPEC.md -text whitespace=cr-at-eol
+docs/research/CONFIRMED_BREAKOUT_PROTOCOL.md -text

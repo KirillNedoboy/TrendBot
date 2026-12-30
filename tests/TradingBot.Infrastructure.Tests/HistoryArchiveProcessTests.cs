@@ -43,7 +43,9 @@ public sealed partial class HistoryProcessTests
                 await Task.Delay(25, deadline.Token);
             }
             child.Kill(entireProcessTree: true); await child.WaitForExitAsync(deadline.Token);
-            Assert.Single(Directory.GetFiles(Path.Combine(fixture.Options.DataRoot, "archive-cache"), "*.part"));
+            string archiveCache = Path.Combine(fixture.Options.DataRoot, "archive-cache");
+            Assert.Single(Directory.GetFiles(archiveCache, "*.part"));
+            await WaitForStagingFilesUnlockedAsync(archiveCache, deadline.Token);
             using SqliteHistoryStore recovered = await OpenWriterAfterChildExitAsync(
                 fixture.Options, HistoryArchiveFixture.Policy(key), deadline.Token);
             Assert.Null(recovered.GetArchiveReceipt(key));
@@ -52,12 +54,32 @@ public sealed partial class HistoryProcessTests
                 HistoryArchiveFixture.Options, HistoryArchiveFixture.After(key), HistoryArchiveFixture.Serve(key, zip));
             HistoryArchiveImportResult result = await resume.ImportAsync(key, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(1, result.NewlyCommittedRows); Assert.Equal(HistoryArchiveState.Verified, result.Receipt.State);
-            Assert.Empty(Directory.GetFiles(Path.Combine(fixture.Options.DataRoot, "archive-cache"), "*.part"));
+            Assert.Empty(Directory.GetFiles(archiveCache, "*.part"));
         }
         finally
         {
             if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync(CancellationToken.None); }
             await output; await error;
+        }
+    }
+
+    private static async Task WaitForStagingFilesUnlockedAsync(string archiveCacheDir, CancellationToken cancellationToken)
+    {
+        // Windows may briefly retain the killed child's open .part handle after WaitForExitAsync returns.
+        foreach (string partFile in Directory.GetFiles(archiveCacheDir, "*.part"))
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    using FileStream _ = new(partFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    break;
+                }
+                catch (IOException) when (attempt < 30)
+                {
+                    await Task.Delay(50, cancellationToken);
+                }
+            }
         }
     }
 
