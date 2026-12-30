@@ -100,13 +100,31 @@ public sealed partial class TerminalViewModel
                     .Where(x => x.SignalId == row.SignalId && x.UpdatedAt.Value <= cut && x.AvailabilityTime.Value <= cut))
                 .OrderBy(x => x.AvailabilityTime.Value).ThenBy(x => x.StableSequence).ToArray();
             decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
+            SignalExitScenarioData[] distinctScenarios = snapshots.GroupBy(s => s.ScenarioId, StringComparer.Ordinal).Select(group => group.Last()).ToArray();
+            string? selectedPolicyKey = SelectedInspectorScenario?.Policy
+                ?? ExitPresentation.SelectPolicy(distinctScenarios.Select(static s => s.PolicyKey), _preferredPolicy);
+            SignalExitScenarioData? selectedSnapshot = selectedPolicyKey is null
+                ? null
+                : distinctScenarios.FirstOrDefault(s => StringComparer.Ordinal.Equals(s.PolicyKey, selectedPolicyKey));
+            var decisionOrigins = ExitModelJournalProjection.DecisionOrigins(frame.View);
+            string fallbackDecisionOrigin = decisionOrigins[signal.SignalId].Distinct(StringComparer.Ordinal).ToArray() is [var singleOrigin]
+                ? singleOrigin : "Unknown";
+            string originLabel = FormatOriginLabel(selectedSnapshot is not null
+                ? ExitModelJournalProjection.ResolveOrigin(selectedSnapshot, decisionOrigins[signal.SignalId])
+                : fallbackDecisionOrigin);
+            string venueLabel = TerminalPresentation.DisplayVenue(signal.Venue,
+                frame.ClosedCandleVenue ?? (_journal.Scope == DesktopScope.Local ? _journal.FourHour?.MarketData : null));
             List<string> lines =
             [
-                $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {signal.Venue} · {signal.SetupTimeframe} · {signal.Family}",
+                $"{signal.Direction.ToUpperInvariant()} · {signal.Instrument} · {venueLabel} · {signal.SetupTimeframe} · {signal.Family} · {originLabel}",
                 $"Цена сигнала {DisplayText.Number(signal.ReferencePrice.Price)} · Entry {DisplayText.Number(ExitPresentation.CommonEntry(snapshots))} · Initial SL {DisplayText.Number(initialStop)} · TP1 {DisplayText.Number(signal.PriceLevels.TakeProfit1)} · TP2 {DisplayText.Number(signal.PriceLevels.TakeProfit2)}"
             ];
-            decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
-            if (ExitPresentation.CommonEntry(snapshots) is { } entry && initialStop is { } initial && target is { } takeProfit)
+            decimal? target = selectedSnapshot?.Target ?? signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            decimal? rrEntry = selectedSnapshot is not null && ExitPresentation.HasModeledEntry(selectedSnapshot)
+                ? selectedSnapshot.Entry
+                : ExitPresentation.CommonEntry(snapshots);
+            decimal? rrStop = selectedSnapshot?.InitialStop ?? initialStop;
+            if (rrEntry is { } entry && rrStop is { } initial && target is { } takeProfit)
             {
                 decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
                 bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
@@ -123,8 +141,15 @@ public sealed partial class TerminalViewModel
                     lines.Add($"SL history · {DisplayText.Utc(item.AvailabilityTime.Value)} · {scenario.PolicyKey} · {DisplayText.Number(scenario.CurrentStop)}");
                 previousStops[scenario.ScenarioId] = scenario.CurrentStop;
             }
-            foreach (SignalExitScenarioData scenario in snapshots.GroupBy(s => s.ScenarioId, StringComparer.Ordinal).Select(group => group.Last()))
-                lines.Add($"{scenario.PolicyKey} · Initial SL {DisplayText.Number(scenario.InitialStop)} · Current SL {DisplayText.Number(scenario.CurrentStop)} · TP {DisplayText.Number(scenario.Target)} · MFE {DisplayText.Percent(scenario.MaximumFavorablePercent)} · MAE {DisplayText.Percent(scenario.MaximumAdversePercent)} · {scenario.TerminalReason ?? scenario.OutcomeState}");
+            foreach (SignalExitScenarioData scenario in distinctScenarios)
+            {
+                string pnlText = ExitPresentation.Realized(scenario)
+                    ? $"Realized Net {DisplayText.CompactPercent(scenario.NetBasePercent)}"
+                    : scenario.State == SignalExitScenarioState.Active
+                        ? $"Mark (нереал.) {DisplayText.CompactPercent(scenario.MarkGrossPercent)}"
+                        : "Result n/a";
+                lines.Add($"{scenario.PolicyKey} · {pnlText} · Initial SL {DisplayText.Number(scenario.InitialStop)} · Current SL {DisplayText.Number(scenario.CurrentStop)} · TP {DisplayText.Number(scenario.Target)} · MFE {DisplayText.Percent(scenario.MaximumFavorablePercent)} · MAE {DisplayText.Percent(scenario.MaximumAdversePercent)} · {HumanizeReason(scenario.TerminalReason ?? scenario.OutcomeState)}");
+            }
             lines.Add("Lifecycle · " + (events.Length == 0 ? "Unknown: нет доступных событий" : string.Join(" → ", events
                 .Select(e => $"{DisplayText.Utc(e.AvailabilityTime.Value)} {e.Kind}"
                     + (string.IsNullOrWhiteSpace(e.ReasonCode) ? string.Empty : " · " + e.ReasonCode)))));
@@ -165,9 +190,28 @@ public sealed partial class TerminalViewModel
                     .Where(x => x.SignalId == row.SignalId && x.UpdatedAt.Value <= cut && x.AvailabilityTime.Value <= cut))
                 .OrderBy(x => x.AvailabilityTime.Value).ThenBy(x => x.StableSequence).ToArray();
             decimal? initialStop = snapshots.FirstOrDefault()?.InitialStop ?? signal.PriceLevels.StopLoss;
-            decimal? target = signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            SignalExitScenarioData[] distinctScenarios = snapshots
+                .GroupBy(s => s.ScenarioId, StringComparer.Ordinal)
+                .Select(group => group.Last())
+                .ToArray();
+            string? selectedPolicyKey = SelectedInspectorScenario?.Policy
+                ?? ExitPresentation.SelectPolicy(distinctScenarios.Select(static s => s.PolicyKey), _preferredPolicy);
+            SignalExitScenarioData? selectedSnapshot = selectedPolicyKey is null
+                ? null
+                : distinctScenarios.FirstOrDefault(s => StringComparer.Ordinal.Equals(s.PolicyKey, selectedPolicyKey));
+            var decisionOrigins = ExitModelJournalProjection.DecisionOrigins(frame.View);
+            string fallbackDecisionOrigin = decisionOrigins[signal.SignalId].Distinct(StringComparer.Ordinal).ToArray() is [var singleOrigin]
+                ? singleOrigin : "Unknown";
+            string originLabel = FormatOriginLabel(selectedSnapshot is not null
+                ? ExitModelJournalProjection.ResolveOrigin(selectedSnapshot, decisionOrigins[signal.SignalId])
+                : fallbackDecisionOrigin);
+            decimal? target = selectedSnapshot?.Target ?? signal.PriceLevels.TakeProfit1 ?? signal.PriceLevels.TakeProfit2;
+            decimal? rrEntry = selectedSnapshot is not null && ExitPresentation.HasModeledEntry(selectedSnapshot)
+                ? selectedSnapshot.Entry
+                : ExitPresentation.CommonEntry(snapshots);
+            decimal? rrStop = selectedSnapshot?.InitialStop ?? initialStop;
             string riskReward = DisplayText.Unknown;
-            if (ExitPresentation.CommonEntry(snapshots) is { } entry && initialStop is { } initial && target is { } takeProfit)
+            if (rrEntry is { } entry && rrStop is { } initial && target is { } takeProfit)
             {
                 decimal risk = Math.Abs(entry - initial), reward = Math.Abs(takeProfit - entry);
                 bool directional = signal.Direction.Equals("Long", StringComparison.OrdinalIgnoreCase)
@@ -184,9 +228,7 @@ public sealed partial class TerminalViewModel
                     stopHistory.Add($"{DisplayText.Utc(item.AvailabilityTime.Value)} · {scenario.PolicyKey} → {DisplayText.Price(scenario.CurrentStop)}");
                 previousStops[scenario.ScenarioId] = scenario.CurrentStop;
             }
-            SignalInspectorScenarioRow[] scenarios = snapshots
-                .GroupBy(s => s.ScenarioId, StringComparer.Ordinal)
-                .Select(group => group.Last())
+            SignalInspectorScenarioRow[] scenarios = distinctScenarios
                 .Select(s => new SignalInspectorScenarioRow(
                     s.PolicyKey,
                     DisplayText.Price(s.InitialStop),
@@ -213,7 +255,7 @@ public sealed partial class TerminalViewModel
                     ExitValue = ExitPresentation.Exit(s),
                     NetValue = ExitPresentation.Realized(s) ? s.NetBasePercent : null,
                     EntryUtcValue = s.EnteredAt?.Value,
-                    ExitUtcValue = ExitPresentation.Realized(s) ? s.UpdatedAt.Value : null
+                    ExitUtcValue = ExitPresentation.Realized(s) ? s.ExitedAt?.Value ?? s.UpdatedAt.Value : null
                 })
                 .ToArray();
             string[] lifecycle = events.Length == 0
@@ -226,19 +268,13 @@ public sealed partial class TerminalViewModel
                 DisplayText.Price(initialStop),
                 DisplayText.Price(signal.PriceLevels.TakeProfit1),
                 DisplayText.Price(signal.PriceLevels.TakeProfit2),
-                riskReward, $"Сигнал {DisplayText.Utc(decision)} UTC · цена {DisplayText.Price(signal.ReferencePrice.Price)} · модельный вход {DisplayText.Utc(snapshots.FirstOrDefault(ExitPresentation.HasModeledEntry)?.EnteredAt?.Value)} UTC · риск {DisplayText.CompactPercent(ExitPresentation.Risk(ExitPresentation.CommonEntry(snapshots), initialStop))}", scenarios, stopHistory, lifecycle);
+                riskReward, $"{originLabel} · Сигнал {DisplayText.Utc(decision)} UTC · цена {DisplayText.Price(signal.ReferencePrice.Price)} · модельный вход {DisplayText.Utc(snapshots.FirstOrDefault(ExitPresentation.HasModeledEntry)?.EnteredAt?.Value)} UTC · риск {DisplayText.CompactPercent(ExitPresentation.Risk(ExitPresentation.CommonEntry(snapshots), initialStop))}", scenarios, stopHistory, lifecycle);
         }
     }
 
     private static SignalInspectorView InspectFourHour(SignalRow row, FourHourSignal signal, DesktopFrame chart)
     {
-        string origin = signal.Origin switch
-        {
-            "Live" => "Наблюдение",
-            "History" => "Реконструкция истории",
-            "Recovery" => "Восстановление после паузы",
-            _ => DisplayText.Unknown
-        };
+        string origin = FormatOriginLabel(signal.Origin);
         decimal? signalPrice = chart.FourHour?.Candles.FirstOrDefault(x => x.CloseUtc == signal.DecisionUtc
             && x.AvailableUtc <= chart.FourHourCut)?.Close;
         string status = $"{origin} · решение {DisplayText.Utc(signal.DecisionUtc)} UTC · цена сигнала {DisplayText.Price(signalPrice)} · риск {DisplayText.CompactPercent(signal.EntryUtc is null ? null : ExitPresentation.Risk(signal.Limit, signal.InitialStop))} · модель OKX · {row.State} · лимит {DisplayText.Number(signal.Limit)} · динамический выход";
@@ -251,7 +287,7 @@ public sealed partial class TerminalViewModel
         lifecycle.AddRange(signal.Stops.Where(s => s.AtUtc > signal.DecisionUtc)
             .Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}"));
         if (signal.ExitUtc is { } exit)
-            lifecycle.Add($"{DisplayText.Utc(exit)} UTC · выход {DisplayText.Number(signal.ExitPrice)} · net {DisplayText.Percent(signal.NetPercent)}");
+            lifecycle.Add($"{DisplayText.Utc(exit)} UTC · выход {DisplayText.Number(signal.ExitPrice)} · Realized Net {DisplayText.Percent(signal.NetPercent)}");
         if (signal.Reason is { } reason) lifecycle.Add(HumanizeReason(reason));
         string initial = DisplayText.Price(signal.InitialStop);
         return new(true, $"{signal.Side.ToUpperInvariant()} · {signal.Symbol} · 4h · {signal.Strategy}",
@@ -272,31 +308,42 @@ public sealed partial class TerminalViewModel
                 NetValue = signal.State == "Closed" ? signal.NetPercent : null,
                 EntryUtcValue = signal.EntryUtc,
                 ExitUtcValue = signal.ExitUtc
-            }, .. FourHourJournalProjection.VisibleAlternatives(chart, signal).Select(x => new SignalInspectorScenarioRow(x.Model,
-                DisplayText.Price(x.InitialStop), DisplayText.Price(x.InitialStop), DisplayText.Price(x.Target),
-                DisplayText.CompactPercent(x.MfePercent), DisplayText.CompactPercent(x.MaePercent), (x.Reason ?? x.Status) + " · " + x.Origin)
+            }, .. FourHourJournalProjection.VisibleAlternatives(chart, signal).Select(x =>
+            {
+                bool closed = x.Status == "Closed" && x.ExitedAt.HasValue;
+                return new SignalInspectorScenarioRow(x.Model,
+                    DisplayText.Price(x.InitialStop), DisplayText.Price(x.InitialStop), DisplayText.Price(x.Target),
+                    DisplayText.CompactPercent(x.MfePercent), DisplayText.CompactPercent(x.MaePercent),
+                    $"{HumanizeReason(x.Reason ?? x.Status)} · {FormatOriginLabel(x.Origin)} · история SL не ведётся (фикс. Initial SL)")
                 {
-                    Entry = DisplayText.Price(x.Entry), Exit = DisplayText.Price(x.ExitPrice), State = x.Status,
-                    Mark = DisplayText.CompactPercent(x.MtmPercent), Gross = DisplayText.CompactPercent(x.GrossPercent),
-                    Net = DisplayText.CompactPercent(x.NetPercent), R = DisplayText.Number(x.NetR),
+                    Entry = DisplayText.Price(x.Entry), Exit = DisplayText.Price(closed ? x.ExitPrice : null), State = x.Status,
+                    Mark = DisplayText.CompactPercent(!closed ? x.MtmPercent : null),
+                    Gross = DisplayText.CompactPercent(closed ? x.GrossPercent : null),
+                    Net = DisplayText.CompactPercent(closed ? x.NetPercent : null),
+                    R = closed ? DisplayText.Number(x.NetR) : DisplayText.Unknown,
                     Duration = DisplayText.Number(x.DurationHours) + " ч", Levels = ExitPresentation.Levels(x.ReachedPercent, x.UnknownPercent),
                     EntryValue = x.Entry, InitialStopValue = x.InitialStop, CurrentStopValue = x.InitialStop,
-                    TargetValue = x.Target, ExitValue = x.ExitPrice, NetValue = x.NetPercent,
-                    EntryUtcValue = x.EnteredAt, ExitUtcValue = x.ExitedAt
-                })], history, lifecycle);
+                    TargetValue = x.Target, ExitValue = closed ? x.ExitPrice : null, NetValue = closed ? x.NetPercent : null,
+                    EntryUtcValue = x.EnteredAt, ExitUtcValue = closed ? x.ExitedAt : null
+                };
+            })], history, lifecycle);
     }
 
     private static SignalInspectorView InspectVariantTrade(SignalRow row, UnifiedVariantTrade trade)
     {
-        string origin = trade.Origin switch
-        {
-            "Live" => "Наблюдение",
-            "History" => "Реконструкция истории",
-            "Recovery" => "Восстановление после паузы",
-            _ => DisplayText.Unknown
-        };
+        string origin = FormatOriginLabel(trade.Origin);
         decimal? risk = trade.EntryUtc.HasValue && trade.EntryPrice is > 0m
             ? ExitPresentation.Risk(trade.EntryPrice, trade.InitialStop) : null;
+        string riskReward = DisplayText.Unknown;
+        if (trade.EntryUtc.HasValue && trade.EntryPrice is > 0m and { } entry
+            && trade.InitialStop > 0m && trade.Target is > 0m and { } target)
+        {
+            decimal riskAbs = Math.Abs(entry - trade.InitialStop), rewardAbs = Math.Abs(target - entry);
+            bool directional = trade.Side.Equals("Long", StringComparison.OrdinalIgnoreCase)
+                ? trade.InitialStop < entry && target > entry
+                : trade.Side.Equals("Short", StringComparison.OrdinalIgnoreCase) && trade.InitialStop > entry && target < entry;
+            if (directional && riskAbs > 0) riskReward = (rewardAbs / riskAbs).ToString("0.00", CultureInfo.InvariantCulture);
+        }
         string status = $"{origin} · {trade.Variant} · {trade.EntryKind} · {trade.ExitPolicy} · решение {DisplayText.Utc(trade.DecisionUtc)} UTC · риск {DisplayText.CompactPercent(risk)} · {row.State}";
         string[] history = trade.Stops.Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}").ToArray();
         List<string> lifecycle = [$"{DisplayText.Utc(trade.DecisionUtc)} UTC · решение · начальный SL {DisplayText.Number(trade.InitialStop)}"];
@@ -305,7 +352,7 @@ public sealed partial class TerminalViewModel
         lifecycle.AddRange(trade.Stops.Where(s => s.AtUtc > trade.DecisionUtc)
             .Select(s => $"{DisplayText.Utc(s.AtUtc)} UTC · SL {DisplayText.Number(s.Price)}"));
         if (trade.ExitUtc is { } ex)
-            lifecycle.Add($"{DisplayText.Utc(ex)} UTC · выход {DisplayText.Number(trade.ExitPrice)} · net {DisplayText.Percent(trade.NetPercent)}");
+            lifecycle.Add($"{DisplayText.Utc(ex)} UTC · выход {DisplayText.Number(trade.ExitPrice)} · Realized Net {DisplayText.Percent(trade.NetPercent)}");
         lifecycle.Add(HumanizeReason(trade.Reason));
         var scenarios = new List<SignalInspectorScenarioRow>
         {
@@ -332,27 +379,29 @@ public sealed partial class TerminalViewModel
         };
         foreach (FourHourExitAlternative x in trade.ExitAlternatives)
         {
+            bool closed = x.Status == "Closed" && x.ExitedAt.HasValue;
             scenarios.Add(new(x.Model, DisplayText.Price(x.InitialStop), DisplayText.Price(x.InitialStop),
                 DisplayText.Price(x.Target), DisplayText.CompactPercent(x.MfePercent),
-                DisplayText.CompactPercent(x.MaePercent), $"{x.Reason} · {x.Origin}")
+                DisplayText.CompactPercent(x.MaePercent),
+                $"{HumanizeReason(x.Reason ?? x.Status)} · {FormatOriginLabel(x.Origin)} · история SL не ведётся (фикс. Initial SL)")
             {
                 Entry = DisplayText.Price(x.Entry),
-                Exit = DisplayText.Price(x.ExitPrice),
+                Exit = DisplayText.Price(closed ? x.ExitPrice : null),
                 State = x.Status,
-                Mark = DisplayText.CompactPercent(x.MtmPercent),
-                Gross = DisplayText.CompactPercent(x.GrossPercent),
-                Net = DisplayText.CompactPercent(x.NetPercent),
-                R = DisplayText.Number(x.NetR),
+                Mark = DisplayText.CompactPercent(!closed ? x.MtmPercent : null),
+                Gross = DisplayText.CompactPercent(closed ? x.GrossPercent : null),
+                Net = DisplayText.CompactPercent(closed ? x.NetPercent : null),
+                R = closed ? DisplayText.Number(x.NetR) : DisplayText.Unknown,
                 Duration = DisplayText.Number(x.DurationHours) + " ч",
                 Levels = ExitPresentation.Levels(x.ReachedPercent, x.UnknownPercent),
                 EntryValue = x.Entry,
                 InitialStopValue = x.InitialStop,
                 CurrentStopValue = x.InitialStop,
                 TargetValue = x.Target,
-                ExitValue = x.ExitPrice,
-                NetValue = x.NetPercent,
+                ExitValue = closed ? x.ExitPrice : null,
+                NetValue = closed ? x.NetPercent : null,
                 EntryUtcValue = x.EnteredAt,
-                ExitUtcValue = x.ExitedAt
+                ExitUtcValue = closed ? x.ExitedAt : null
             });
         }
         return new(true, $"{trade.Side.ToUpperInvariant()} · {trade.Symbol} · {trade.Timeframe} · {trade.Family} · {trade.Variant}",
@@ -360,12 +409,23 @@ public sealed partial class TerminalViewModel
             DisplayText.Price(trade.EntryUtc.HasValue ? trade.EntryPrice : null),
             DisplayText.Price(trade.InitialStop),
             DisplayText.Price(trade.Target),
-            "—", DisplayText.Unknown, status, scenarios, history, lifecycle);
+            "—", riskReward, status, scenarios, history, lifecycle);
     }
+
+    private static string FormatOriginLabel(string? origin) => origin switch
+    {
+        "Live" => "Live (наблюдение)",
+        "History" => "History (реконструкция)",
+        "Recovery" => "Recovery (восстановление)",
+        "Replay" => "Replay (история)",
+        _ => DisplayText.Unknown
+    };
 
     private static string HumanizeReason(string? reason) => string.IsNullOrWhiteSpace(reason)
         ? DisplayText.Unknown
-        : reason.Replace('-', ' ');
+        : string.Equals(reason, "fixed-structural-target-unavailable", StringComparison.OrdinalIgnoreCase)
+            ? "Фиксированный структурный TP недоступен (fixed-structural-target-unavailable)"
+            : reason.Replace('-', ' ');
 
     public bool HasAnalyticalWarning => IsLocalFourHour ? CurrentFrame?.FourHour is not { } series || !FourHourReady(series) || IsAnalyticallyLate
         : (!_attachReadOnly && !Status.IsRunning) || SelectedStream?.FaultStage is not null
@@ -456,10 +516,16 @@ public sealed partial class TerminalViewModel
         Dictionary<(string Stream, string Outbox), SignalOutboxDeliverySnapshot> deliveries = journal.Deliveries
             .ToDictionary(d => (d.StreamId, d.OutboxId));
         _entryCount = _acknowledgedEntries = _outboxEvents = _acknowledgedEvents = _integrityIssues = 0;
+        string? localMarketVenue = journal.Scope == DesktopScope.Local
+            && journal.FourHour?.MarketData?.StartsWith("okx", StringComparison.OrdinalIgnoreCase) == true
+            ? DesktopMarket.OkxVenue : null;
         foreach (DesktopStreamJournal stream in journal.Streams)
         {
             DesktopFrame frame = new(stream.Selection, stream.Snapshot.Checkpoint?.CommitHash ?? "unavailable",
-                stream.View, stream.Snapshot, [], [], null);
+                stream.View, stream.Snapshot, [], [], null)
+            {
+                ClosedCandleVenue = localMarketVenue
+            };
             foreach (SignalRow row in TerminalPresentation.Signals(frame))
             {
                 SignalJournalOutboxItem[] entries = stream.Snapshot.Outbox.Where(o => o.ScenarioEvent.SignalId == row.SignalId

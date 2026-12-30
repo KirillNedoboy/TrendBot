@@ -43,6 +43,11 @@ public sealed partial class TerminalViewModel
         {
             if (_applyingSignalRows || !Set(ref _selectedInspectorScenario, value)) return;
             RebuildSignalChartOverlayOnly();
+            Raise(nameof(SignalInspector));
+            Raise(nameof(SignalInspectorText));
+            Raise(nameof(SignalInspectorDetailsText));
+            Raise(nameof(SelectedExitSummary));
+            Raise(nameof(SelectedPolicyTarget));
         }
     }
 
@@ -93,7 +98,7 @@ public sealed partial class TerminalViewModel
     private void RebuildSignalChartOverlayOnly()
     {
         if (SelectedSignal is not { } row || _signalCandles.Count == 0) return;
-        ChartSignalOverlay? overlay = BuildSignalOverlay(row, _selectedInspectorScenario, _journal);
+        ChartSignalOverlay? overlay = BuildSignalOverlay(row, _selectedInspectorScenario, _journal, _preferredPolicy);
         string subtitle = FormatSignalSubtitle(row, overlay);
         SignalChart = new SignalChartSnapshot(
             row.Symbol,
@@ -170,7 +175,7 @@ public sealed partial class TerminalViewModel
                 }
                 else
                 {
-                    ChartSignalOverlay? overlay = BuildSignalOverlay(row, _selectedInspectorScenario, _journal);
+                    ChartSignalOverlay? overlay = BuildSignalOverlay(row, _selectedInspectorScenario, _journal, _preferredPolicy);
                     SignalChart = new SignalChartSnapshot(
                         symbol,
                         timeframe,
@@ -239,7 +244,8 @@ public sealed partial class TerminalViewModel
     internal static ChartSignalOverlay? BuildSignalOverlay(
         SignalRow row,
         SignalInspectorScenarioRow? selectedScenario,
-        DesktopJournalState journal)
+        DesktopJournalState journal,
+        string? preferredPolicy = null)
     {
         if (row.IsCandidate)
         {
@@ -424,10 +430,19 @@ public sealed partial class TerminalViewModel
                     .LastOrDefault();
             }
 
-            chosen ??= scenarios
+            SignalExitScenarioData[] distinctScenarios = scenarios
                 .GroupBy(s => s.ScenarioId, StringComparer.Ordinal)
                 .Select(g => g.Last())
-                .FirstOrDefault();
+                .ToArray();
+            if (chosen is null && distinctScenarios.Length > 0)
+            {
+                string? defaultPolicy = ExitPresentation.SelectPolicy(
+                    distinctScenarios.Select(static s => s.PolicyKey), preferredPolicy);
+                chosen = defaultPolicy is null
+                    ? distinctScenarios[0]
+                    : distinctScenarios.FirstOrDefault(s => StringComparer.Ordinal.Equals(s.PolicyKey, defaultPolicy))
+                        ?? distinctScenarios[0];
+            }
 
             string policyLabel = chosen?.PolicyKey ?? "Базовый сигнал";
             List<ChartStopStep> dedupedStops = [];
@@ -458,7 +473,7 @@ public sealed partial class TerminalViewModel
             DateTimeOffset? entryUtc = chosen?.EnteredAt?.Value
                 ?? scenarios.FirstOrDefault(ExitPresentation.HasModeledEntry)?.EnteredAt?.Value;
             DateTimeOffset? exitUtc = chosen is not null && ExitPresentation.Realized(chosen)
-                ? chosen.UpdatedAt.Value : null;
+                ? chosen.ExitedAt?.Value ?? chosen.UpdatedAt.Value : null;
             decimal? exitPrice = chosen is not null ? ExitPresentation.Exit(chosen) : null;
             decimal? netPercent = chosen is not null && ExitPresentation.Realized(chosen) ? chosen.NetBasePercent : null;
 

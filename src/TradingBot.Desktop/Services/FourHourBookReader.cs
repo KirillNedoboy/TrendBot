@@ -24,6 +24,7 @@ internal sealed class FourHourBookReader(string repositoryRoot)
         "artifacts", "trendbot-four-hour-local");
     private FourHourBook? _cached;
     private UnifiedVariantBook? _cachedVariants;
+    private string? _cachedVariantWarning;
     private (string Hash, DateTime Modified, long Length, long CompanionModified, long CompanionLength) _identity;
     private (string Hash, long VariantsModified, long VariantsLength, long SqliteModified, long SqliteLength, long SqliteWalModified, long SqliteWalLength) _variantIdentity;
 
@@ -81,6 +82,8 @@ internal sealed class FourHourBookReader(string repositoryRoot)
             {
                 _variantIdentity = vIdentity;
                 bool loadedFromSqlite = false;
+                bool loadedVariants = false;
+                bool variantReadFailed = false;
                 if (sqliteInfo.Exists)
                 {
                     try
@@ -101,67 +104,79 @@ internal sealed class FourHourBookReader(string repositoryRoot)
                                 {
                                     snap.Variants.Validate(currentBook, status.JournalSha256);
                                     _cachedVariants = snap.Variants;
-                                }
-                                else
-                                {
-                                    _cachedVariants = null;
+                                    loadedVariants = true;
                                 }
                                 loadedFromSqlite = true;
                             }
+                            else
+                            {
+                                variantReadFailed = true;
+                            }
+                        }
+                        else
+                        {
+                            variantReadFailed = true;
                         }
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
                         or ArgumentException or OverflowException or JsonException or SqliteException)
                     {
                         loadedFromSqlite = false;
+                        variantReadFailed = true;
                     }
                 }
-                if (!loadedFromSqlite)
+                if (!loadedFromSqlite && bookRefreshed)
                 {
-                    if (bookRefreshed)
+                    try
                     {
-                        try
+                        var companion = JsonSerializer.Deserialize<FourHourExitCompanion>(
+                            Read(FourHourExitCompanion.FileName, FourHourExitCompanion.MaxBytes), Json);
+                        if (companion is not null)
                         {
-                            var companion = JsonSerializer.Deserialize<FourHourExitCompanion>(
-                                Read(FourHourExitCompanion.FileName, FourHourExitCompanion.MaxBytes), Json);
-                            if (companion is not null)
-                            {
-                                currentBook = companion.Bind(currentBook, status.JournalSha256);
-                                _cached = currentBook;
-                            }
-                        }
-                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
-                            or ArgumentException or OverflowException or JsonException)
-                        {
-                            // No valid companion; no alternative outcomes are exposed.
+                            currentBook = companion.Bind(currentBook, status.JournalSha256);
+                            _cached = currentBook;
                         }
                     }
-                    _cachedVariants = null;
-                    if (variantInfo.Exists)
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
+                        or ArgumentException or OverflowException or JsonException)
                     {
-                        try
-                        {
-                            var variants = JsonSerializer.Deserialize<UnifiedVariantBook>(
-                                Read(UnifiedVariantBook.FileName, UnifiedVariantBook.MaxBytes), Json);
-                            if (variants is not null)
-                            {
-                                variants.Validate(currentBook, status.JournalSha256);
-                                _cachedVariants = variants;
-                            }
-                        }
-                        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
-                            or ArgumentException or OverflowException or JsonException)
-                        {
-                            _cachedVariants = null;
-                        }
+                        // No valid companion; no alternative outcomes are exposed.
                     }
                 }
+                if (!loadedVariants && variantInfo.Exists)
+                {
+                    try
+                    {
+                        var variants = JsonSerializer.Deserialize<UnifiedVariantBook>(
+                            Read(UnifiedVariantBook.FileName, UnifiedVariantBook.MaxBytes), Json);
+                        if (variants is not null)
+                        {
+                            variants.Validate(currentBook, status.JournalSha256);
+                            _cachedVariants = variants;
+                            loadedVariants = true;
+                        }
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException
+                        or ArgumentException or OverflowException or JsonException)
+                    {
+                        variantReadFailed = true;
+                    }
+                }
+                if (bookRefreshed && !loadedVariants && !variantReadFailed)
+                {
+                    _cachedVariants = null;
+                }
+                _cachedVariantWarning = !loadedVariants && variantReadFailed
+                    ? _cachedVariants is not null
+                        ? "Модели 4h: ошибка обновления; показан предыдущий подтверждённый срез"
+                        : "Модели 4h: ошибка чтения"
+                    : null;
             }
             if (status.State is "stopped" or "completed") return Result("Наблюдатель 4h остановлен");
             if (journal.ReadAt - status.UpdatedUtc > TimeSpan.FromSeconds(75)) return Result("Нет связи с наблюдателем 4h");
             if (currentBook.UpdatedUtc > status.UpdatedUtc || currentBook.State != status.State)
                 return Result("Снимок 4h не подтверждён");
-            return Result(null);
+            return Result(_cachedVariantWarning);
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {

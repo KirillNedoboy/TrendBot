@@ -70,7 +70,7 @@ public static class UnifiedVariantModelEngine
         var results = new List<UnifiedVariantTrade>();
         var occupiedUntil = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
 
-        void TryAdd(UnifiedVariantTrade trade)
+        void TryAdd(UnifiedVariantTrade trade, DateTimeOffset? terminalBarCloseUtc = null)
         {
             if (occupiedUntil.TryGetValue(trade.Variant, out DateTimeOffset until)
                 && trade.DecisionUtc <= until)
@@ -80,6 +80,8 @@ public static class UnifiedVariantModelEngine
             results.Add(trade);
             if (trade.State == "Closed" && trade.ExitUtc.HasValue)
                 occupiedUntil[trade.Variant] = trade.ExitUtc.Value;
+            else if (trade.State == "Ambiguous" && terminalBarCloseUtc.HasValue)
+                occupiedUntil[trade.Variant] = terminalBarCloseUtc.Value;
             else if (trade.State is "Active" or "Pending" or "Ambiguous")
                 occupiedUntil[trade.Variant] = DateTimeOffset.MaxValue;
             else if (trade.State == "Expired")
@@ -105,7 +107,7 @@ public static class UnifiedVariantModelEngine
         decimal tickSize,
         DateTimeOffset observed,
         bool enableAcceptedBreakoutV2,
-        Action<UnifiedVariantTrade> add,
+        Action<UnifiedVariantTrade, DateTimeOffset?> add,
         CancellationToken cancellationToken)
     {
         if (hourly.Count <= ResearchDonchian.Lookback) return;
@@ -149,9 +151,10 @@ public static class UnifiedVariantModelEngine
                 (decimal? lower13, decimal? upper13) = DonchianFlowSignalEvaluator.PriorChannel(hourly, i, 13, cut);
                 decimal? rawStop = ev.Direction == Direction.Long ? lower13 : upper13;
                 if (rawStop is not > 0m) continue;
-                add(FollowMarketHourly(symbol, "Donchian", "accepted-close-breakout", "1h",
+                var acbTrade = FollowMarketHourly(symbol, "Donchian", "accepted-close-breakout", "1h",
                     ev.Direction, "trailing21", i, rawStop.Value, target: null,
-                    trailing21: true, hourly, atr, filters, tickSize, observed));
+                    trailing21: true, hourly, atr, filters, tickSize, observed, out DateTimeOffset? acbTerm);
+                add(acbTrade, acbTerm);
 
                 if (enableAcceptedBreakoutV2 && higherCount > 0
                     && bar.CloseTime.Value - fourHour[higherCount - 1].CloseTime.Value < TimeSpan.FromHours(4))
@@ -181,10 +184,11 @@ public static class UnifiedVariantModelEngine
                         : coreRegime == PriceContextHtfRegime.Bear);
                     if (aligned)
                     {
-                        add(FollowMarketHourly(symbol, "Donchian", AcceptedBreakoutV2CoreBe15Variant, "1h",
+                        var v2Trade = FollowMarketHourly(symbol, "Donchian", AcceptedBreakoutV2CoreBe15Variant, "1h",
                             ev.Direction, "be1.5pct-trailing21", i, rawStop.Value, target: null,
-                            trailing21: true, hourly, atr, filters, tickSize, observed,
-                            breakevenTriggerPercent: 1.5m, breakevenCostBufferPercent: 0.16m));
+                            trailing21: true, hourly, atr, filters, tickSize, observed, out DateTimeOffset? v2Term,
+                            breakevenTriggerPercent: 1.5m, breakevenCostBufferPercent: 0.16m);
+                        add(v2Trade, v2Term);
                     }
                 }
             }
@@ -193,9 +197,10 @@ public static class UnifiedVariantModelEngine
                 decimal rawStop = ev.Extreme + (reversal == Direction.Short ? tickSize : -tickSize);
                 decimal target = ev.Level + (ev.OppositeLevel - ev.Level) / 2m;
                 if (rawStop <= 0m || target <= 0m) continue;
-                add(FollowMarketHourly(symbol, "Donchian", "failed-breakout-reversal-candidate", "1h",
+                var fbTrade = FollowMarketHourly(symbol, "Donchian", "failed-breakout-reversal-candidate", "1h",
                     reversal, "fixed-target", i, rawStop, target,
-                    trailing21: false, hourly, atr, filters, tickSize, observed));
+                    trailing21: false, hourly, atr, filters, tickSize, observed, out DateTimeOffset? fbTerm);
+                add(fbTrade, fbTerm);
             }
         }
     }
@@ -207,7 +212,7 @@ public static class UnifiedVariantModelEngine
         ResearchSymbolFilters filters,
         decimal tickSize,
         DateTimeOffset observed,
-        Action<UnifiedVariantTrade> add,
+        Action<UnifiedVariantTrade, DateTimeOffset?> add,
         CancellationToken cancellationToken)
     {
         const int minimumHours = 94;
@@ -293,9 +298,10 @@ public static class UnifiedVariantModelEngine
                     ? Math.Min(reference - minDist, extreme - buffer)
                     : Math.Max(reference + minDist, extreme + buffer);
                 if (stop <= 0m) continue;
-                add(FollowMarketHourly(symbol, "Compression", armName, "1h",
+                var compTrade = FollowMarketHourly(symbol, "Compression", armName, "1h",
                     side, "trailing21", i, stop, target: null,
-                    trailing21: true, hourly, atr, filters, tickSize, observed));
+                    trailing21: true, hourly, atr, filters, tickSize, observed, out DateTimeOffset? compTerm);
+                add(compTrade, compTerm);
             }
         }
     }
@@ -308,7 +314,7 @@ public static class UnifiedVariantModelEngine
         ResearchSymbolFilters filters,
         decimal tickSize,
         DateTimeOffset observed,
-        Action<UnifiedVariantTrade> add,
+        Action<UnifiedVariantTrade, DateTimeOffset?> add,
         CancellationToken cancellationToken)
     {
         ScreenerBar[] four = ConfirmedBreakoutStrategy.AggregateFourHour(hourly).ToArray();
@@ -347,7 +353,7 @@ public static class UnifiedVariantModelEngine
                 var exec = new PrizrakCExecution(cFrames, d.DecisionIndex,
                     Adaptive: true, Limit: true, AsymmetricExit: true, FourHourSetup: four);
                 add(FollowFourHour(symbol, FourHourStrategies.Prizrak, variant, "Limit",
-                    d.Retest.Side, d.ChannelStop, exec, four, hourly, byClose, atr, filters, tickSize, observed));
+                    d.Retest.Side, d.ChannelStop, exec, four, hourly, byClose, atr, filters, tickSize, observed), null);
             }
         }
 
@@ -376,12 +382,12 @@ public static class UnifiedVariantModelEngine
                     {
                         add(FollowFourHour(symbol, FourHourStrategies.Retest, variant, "Limit",
                             order.Side, order.InitialStop, exec, four, hourly, byClose, atr, filters, tickSize,
-                            observed, explicitLimit: limitPrice));
+                            observed, explicitLimit: limitPrice), null);
                     }
                     else if (!isLimit && byClose.TryGetValue(four[i].CloseTime.Value, out int hourIdx))
                     {
                         add(FollowFourHourMarket(symbol, FourHourStrategies.Retest, variant,
-                            order.Side, order.InitialStop, exec, four, hourIdx, hourly, atr, filters, tickSize, observed));
+                            order.Side, order.InitialStop, exec, four, hourIdx, hourly, atr, filters, tickSize, observed), null);
                     }
                 }
             }
@@ -419,9 +425,11 @@ public static class UnifiedVariantModelEngine
         ResearchSymbolFilters filters,
         decimal tickSize,
         DateTimeOffset observed,
+        out DateTimeOffset? terminalBarCloseUtc,
         decimal? breakevenTriggerPercent = null,
         decimal breakevenCostBufferPercent = 0.16m)
     {
+        terminalBarCloseUtc = null;
         bool buy = side == Direction.Long;
         decimal Sign(decimal v) => buy ? v : -v;
         DateTimeOffset decisionUtc = hourly[signalIndex].CloseTime.Value;
@@ -509,6 +517,7 @@ public static class UnifiedVariantModelEngine
             {
                 state = "Ambiguous";
                 reason = "same-bar-stop-and-target";
+                terminalBarCloseUtc = b.CloseTime.Value;
                 break;
             }
             if (hitStop)

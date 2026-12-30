@@ -63,7 +63,7 @@ public static class TerminalPresentation
                 },
                 Version = signal.FamilyAlgorithmVersion,
                 Mode = signal.ProfileVersion,
-                Source = signal.Venue + " · journal",
+                Source = DisplayVenue(signal.Venue, frame.ClosedCandleVenue) + " · journal",
                 Reason = signal.PriceLevels.UnknownReason ?? string.Join("; ", signal.QualityReasons),
                 Timeframe = signal.SetupTimeframe,
                 DecisionAt = DateTimeOffset.Parse(signal.DecisionAt, CultureInfo.InvariantCulture),
@@ -129,6 +129,12 @@ public static class TerminalPresentation
         return diagnostics.Concat(scenarios).OrderBy(static item => item.At).TakeLast(500).Reverse()
             .Select(item => item.Row with { Symbol = frame.Selection.Symbol, Timeframe = frame.Selection.Timeframe, ObservedAt = item.At }).ToArray();
     }
+
+    internal static string DisplayVenue(string? signalVenue, string? frameClosedCandleVenue) =>
+        !string.IsNullOrWhiteSpace(frameClosedCandleVenue)
+        && frameClosedCandleVenue.StartsWith("okx", StringComparison.OrdinalIgnoreCase)
+            ? "OKX"
+            : string.IsNullOrWhiteSpace(signalVenue) ? DisplayText.Unknown : signalVenue;
 
     public static string Family(string family) => family switch
     {

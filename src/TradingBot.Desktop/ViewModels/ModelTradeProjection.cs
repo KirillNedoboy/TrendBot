@@ -25,6 +25,9 @@ internal static class ModelTradeProjection
     internal static IReadOnlyList<ModelTradeRow> Read(DesktopJournalState journal, DateTimeOffset now)
     {
         List<ModelTradeRow> rows = [];
+        string? localMarketVenue = journal.Scope == DesktopScope.Local
+            && journal.FourHour?.MarketData?.StartsWith("okx", StringComparison.OrdinalIgnoreCase) == true
+            ? "OKX" : null;
         foreach (var stream in journal.Streams)
         {
             var origins = ExitModelJournalProjection.DecisionOrigins(stream.View);
@@ -59,7 +62,7 @@ internal static class ModelTradeProjection
                 {
                     EnteredAt = entered ? s.EnteredAt?.Value : null,
                     ExitedAt = realized ? s.ExitedAt?.Value : null,
-                    Source = card.Venue + " · journal",
+                    Source = (localMarketVenue ?? card.Venue) + " · journal",
                     ExitBasis = !realized ? DisplayText.Unknown : s.ExitPrice.HasValue ? "Сохранённая модельная цена"
                         : ExitPresentation.Exit(s).HasValue ? "Legacy: восстановлена из gross" : DisplayText.Unknown
                 });
