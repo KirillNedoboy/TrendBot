@@ -54,6 +54,8 @@ pwsh -NoProfile -File tools/validate-docs.ps1
 
 ## Документация и контракты
 
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — актуальная архитектура модулей, процессов, SQLite-хранилищ и Desktop.
+- [docs/STRATEGIES.md](docs/STRATEGIES.md) — полное описание действующих LIVE-стратегий, модельных вариантов, SL/TP/BE/trailing и сценариев выхода.
 - [AGENTS.md](AGENTS.md) — правила работы агентов, границы модулей и gates.
 - [HANDOFF.md](HANDOFF.md) — актуальное состояние релизов, проверок и ограничений.
 - [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) — спецификация проекта.
